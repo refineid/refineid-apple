@@ -69,7 +69,7 @@ extension VirtualIDCard {
         pin2: CredentialState(value: "12345", attemptsRemaining: allowance),
         puk: CredentialState(value: "12345678", attemptsRemaining: allowance),
         holderName: "TAMM MARI",
-        electronicClientIdentifier: "48001010001",
+        electronicClientIdentifier: "48001010005",
         chipSerialText: "AA1234567",
         authenticationCertificate: .valid,
         signatureCertificate: .valid,

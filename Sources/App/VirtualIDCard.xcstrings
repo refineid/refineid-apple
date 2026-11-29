@@ -962,7 +962,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ursprunglig signaturkod 2 måste bytas före signering"
+            "value" : "Ursprunglig signaturkod 2 måste bytas före underteckning"
           }
         }
       }
