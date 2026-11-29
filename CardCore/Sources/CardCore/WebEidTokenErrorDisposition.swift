@@ -18,16 +18,18 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
   }
 
   private static let maxUnderlyingErrorDepth = 8
+  private static let maxVisitedErrorNodes = 64
 
   /// Classifies a full `NSError` chain with explicit security precedence.
   ///
   /// Walks `NSUnderlyingErrorKey` and `NSMultipleUnderlyingErrorsKey` up to
-  /// `maxUnderlyingErrorDepth`:
+  /// `maxUnderlyingErrorDepth` and `maxVisitedErrorNodes`:
   /// 1. Explicit authentication/PIN refusal (`errSecAuthFailed`,
-  ///    `TKError.authenticationFailed`, `LAError.authenticationFailed`) always
-  ///    wins as `.nativeFatal`.
-  /// 2. Truncated chains fail closed as `.nativeFatal` so an unvisited PIN
-  ///    refusal cannot be downgraded to app handoff.
+  ///    `TKError.authenticationFailed`, `LAError.authenticationFailed`) and
+  ///    explicit cryptographic/SM integrity failures (`TKError.corruptedData`)
+  ///    always win as `.nativeFatal`.
+  /// 2. Truncated chains fail closed as `.nativeFatal` so an unvisited fatal
+  ///    error cannot be downgraded to app handoff.
   /// 3. Explicit user cancellation survives generic Security wrappers as
   ///    `.userCancelled`.
   /// 4. Recoverable missing/non-interactive/unavailable errors map to
@@ -35,7 +37,7 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
   /// 5. Everything else fails closed as `.nativeFatal`.
   public static func classify(_ error: NSError) -> Self {
     let traversal = Self.collectErrorChain(from: error)
-    if traversal.pairs.contains(where: Self.isExplicitAuthenticationRefusal) {
+    if traversal.pairs.contains(where: Self.isExplicitFatal) {
       return .nativeFatal
     }
     if traversal.truncated {
@@ -54,7 +56,7 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
   /// pair `(domain, code)`.
   public static func classify(domain: String, code: Int) -> Self {
     let pair = (domain, code)
-    if Self.isExplicitAuthenticationRefusal(pair) {
+    if Self.isExplicitFatal(pair) {
       return .nativeFatal
     }
     if Self.isExplicitCancellation(pair) {
@@ -69,9 +71,15 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
   private static func collectErrorChain(from root: NSError) -> ErrorChainTraversal {
     var result: [(String, Int)] = []
     var queue: [(NSError, Int)] = [(root, 0)]
+    var cursor = 0
     var truncated = false
-    while !queue.isEmpty {
-      let (current, depth) = queue.removeFirst()
+    while cursor < queue.count {
+      guard result.count < Self.maxVisitedErrorNodes else {
+        truncated = true
+        break
+      }
+      let (current, depth) = queue[cursor]
+      cursor += 1
       result.append((current.domain, current.code))
       let children = Self.underlyingChildren(of: current)
       guard !children.isEmpty else { continue }
@@ -97,13 +105,14 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
     return children
   }
 
-  private static func isExplicitAuthenticationRefusal(_ pair: (String, Int)) -> Bool {
+  private static func isExplicitFatal(_ pair: (String, Int)) -> Bool {
     if pair.0 == NSOSStatusErrorDomain {
       guard let status = OSStatus(exactly: pair.1) else { return false }
       return status == errSecAuthFailed
     }
     if pair.0 == TKError.errorDomain {
       return pair.1 == TKError.Code.authenticationFailed.rawValue
+        || pair.1 == TKError.Code.corruptedData.rawValue
     }
     if pair.0 == LAError.errorDomain {
       return pair.1 == LAError.authenticationFailed.rawValue

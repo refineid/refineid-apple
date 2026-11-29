@@ -6,25 +6,36 @@ import Foundation
   import Darwin
 #endif
 
-/// Synchronous, sandbox-authenticated App Group store for immutable
-/// per-ceremony ``WebEidFreshPinLease`` and ``WebEidFreshPinReceipt`` files.
+/// Synchronous, sandbox-authenticated App Group store for per-ceremony
+/// ``WebEidFreshPinLease`` and ``WebEidFreshPinReceipt`` files.
 ///
-/// All state transitions (`writeLease`, `revokeLease`, `removeLease`,
-/// `writeReceipt`, `takeReceipt`, and `inspectLeases`) serialize cross-process
-/// through an advisory `flock` on the never-unlinked lock file in the `0700`
-/// App Group bridge directory. This prevents revoke-vs-unlink orphan
-/// resurrection, receipt publication after revocation/expiry/consumption, and
-/// concurrent double-consumption.
+/// All state transitions serialize cross-process via non-blocking bounded
+/// `flock` on the never-unlinked lock file in the `0700` App Group directory,
+/// sampling wall-clock time inside the lock. Terminal lease tombstones remain
+/// on disk through the CTK retry window so delayed callbacks abort instead of
+/// falling back to cached mTLS.
 public final class WebEidFreshPinLeaseStore: Sendable {
+  /// Outcome of attempting to publish a new active lease.
+  public enum WriteResult: Equatable, Sendable {
+    /// A matching cross-process cancellation tombstone already existed.
+    case cancelled
+
+    /// Container/lock/file I/O failed or lease was invalid/expired/duplicate.
+    case storageFailure
+
+    /// Lease was published exclusively and clamped to the maximum TTL.
+    case written
+  }
+
   /// Outcome of attempting to revoke a persisted lease file.
   public enum RevocationResult: Equatable, Sendable {
-    /// Lease file had already been unlinked by worker cleanup; nothing recreated.
+    /// Lease file had already been unlinked; nothing recreated.
     case notFound
 
-    /// Lease is now in a terminal persisted state (`revoked` or already `consumed`).
+    /// Lease is now in a terminal persisted state (`revoked` or `consumed`).
     case revoked
 
-    /// Container or file I/O failed; caller should retain the lease handle to retry.
+    /// Container, directory access, lock, or file I/O failed.
     case storageFailure
   }
 
@@ -107,35 +118,68 @@ public final class WebEidFreshPinLeaseStore: Sendable {
       .appendingPathComponent(WebEidValues.bridgeDirectoryName, isDirectory: true)
   }
 
-  /// Exclusively persists a new unexpired active lease (`EEXIST` refuses overwrites).
+  /// Exclusively persists a new unexpired active lease after verifying no
+  /// cross-process cancellation tombstone matches `lease.cancellationKeyHash`.
   @discardableResult
-  public func writeLease(_ lease: WebEidFreshPinLease, now: Date = Date()) -> Bool {
+  public func writeLease(
+    _ lease: WebEidFreshPinLease,
+    now: () -> Date = Date.init
+  ) -> WriteResult {
     guard
       lease.state == .active,
-      lease.expiresAt > now,
       let directory = directoryProvider(),
-      Self.ensurePrivateDirectory(directory),
-      let encoded = try? JSONEncoder().encode(lease)
+      Self.ensurePrivateDirectory(directory)
     else {
-      return false
+      return .storageFailure
     }
     return Self.withStoreLock(in: directory, exclusive: true) {
-      Self.sweepStaleFiles(in: directory, now: now)
+      let currentNow = now()
+      guard lease.expiresAt > currentNow else { return .storageFailure }
+      Self.sweepStaleFiles(in: directory, now: currentNow)
+      if let cancelHash = lease.cancellationKeyHash,
+        Self.hasActiveCancellationLocked(
+          in: directory,
+          cancellationKeyHash: cancelHash,
+          now: currentNow
+        )
+      {
+        return .cancelled
+      }
+      let maxExpiry = currentNow.addingTimeInterval(
+        WebEidValues.maximumBridgeTimeoutSeconds + WebEidValues.responseDeliveryGraceSeconds
+      )
+      let clampedLease =
+        lease.expiresAt > maxExpiry
+        ? WebEidFreshPinLease(
+          leaseID: lease.leaseID,
+          digestSHA256: lease.digestSHA256,
+          expiresAt: maxExpiry,
+          cancellationKeyHash: lease.cancellationKeyHash
+        )
+        : lease
+      guard let encoded = try? JSONEncoder().encode(clampedLease) else {
+        return .storageFailure
+      }
       let target = Self.leaseFileURL(in: directory, leaseID: lease.leaseID)
-      return Self.writePrivateExclusive(encoded, to: target)
-    } ?? false
+      return Self.writePrivateExclusive(encoded, to: target) ? .written : .storageFailure
+    } ?? .storageFailure
   }
 
   /// Atomically marks an existing active lease revoked without ever recreating
-  /// a lease already unlinked by worker cleanup.
+  /// a lease already unlinked, distinguishing `ENOENT` from access errors.
   @discardableResult
   public func revokeLease(leaseID: UUID) -> RevocationResult {
     guard let directory = directoryProvider() else { return .storageFailure }
-    var isDir: ObjCBool = false
-    guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir) else {
+    switch Self.directoryStatus(at: directory) {
+    case .missing:
       return .notFound
+
+    case .inaccessible:
+      return .storageFailure
+
+    case .exists:
+      break
     }
-    guard isDir.boolValue else { return .storageFailure }
     return Self.withStoreLock(in: directory, exclusive: true) {
       let target = Self.leaseFileURL(in: directory, leaseID: leaseID)
       switch Self.readPrivateFile(at: target) {
@@ -163,26 +207,24 @@ public final class WebEidFreshPinLeaseStore: Sendable {
     } ?? .storageFailure
   }
 
-  /// Removes only this ceremony's immutable lease file under the exclusive lock.
-  public func removeLease(leaseID: UUID) {
-    guard let directory = directoryProvider() else { return }
-    _ = Self.withStoreLock(in: directory, exclusive: true) {
-      unlink(Self.leaseFileURL(in: directory, leaseID: leaseID).path)
-    }
-  }
-
   /// Scans all per-ceremony lease files under a shared read lock without unlinking.
   public func inspectLeases(
     matchingDigest signingDigest: Data? = nil,
-    now: Date = Date()
+    now: () -> Date = Date.init
   ) -> ActiveLeaseSnapshot {
     guard let directory = directoryProvider() else { return .failClosed }
-    var isDir: ObjCBool = false
-    guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir) else {
+    switch Self.directoryStatus(at: directory) {
+    case .missing:
       return .empty
+
+    case .inaccessible:
+      return .failClosed
+
+    case .exists:
+      break
     }
-    guard isDir.boolValue else { return .failClosed }
     return Self.withStoreLock(in: directory, exclusive: false) {
+      let currentNow = now()
       guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else {
         return .failClosed
       }
@@ -190,7 +232,7 @@ public final class WebEidFreshPinLeaseStore: Sendable {
         names.filter(Self.isLeaseFileName),
         in: directory,
         matchingDigest: signingDigest,
-        now: now
+        now: currentNow
       )
     } ?? .failClosed
   }
@@ -198,7 +240,10 @@ public final class WebEidFreshPinLeaseStore: Sendable {
   /// Exclusively writes the token extension's positive fresh-PIN receipt ONLY
   /// while the matching lease file is still active, unexpired, and digest-matched.
   @discardableResult
-  public func writeReceipt(_ receipt: WebEidFreshPinReceipt, now: Date = Date()) -> Bool {
+  public func writeReceipt(
+    _ receipt: WebEidFreshPinReceipt,
+    now: () -> Date = Date.init
+  ) -> Bool {
     guard
       let directory = directoryProvider(),
       Self.ensurePrivateDirectory(directory),
@@ -207,12 +252,13 @@ public final class WebEidFreshPinLeaseStore: Sendable {
       return false
     }
     return Self.withStoreLock(in: directory, exclusive: true) {
+      let currentNow = now()
       let leaseURL = Self.leaseFileURL(in: directory, leaseID: receipt.leaseID)
       guard
         let lease = Self.decodeLease(at: leaseURL),
         lease.leaseID == receipt.leaseID,
         lease.state == .active,
-        lease.expiresAt > now,
+        lease.expiresAt > currentNow,
         lease.digestSHA256 == receipt.digestSHA256
       else {
         return false
@@ -222,31 +268,32 @@ public final class WebEidFreshPinLeaseStore: Sendable {
     } ?? false
   }
 
-  /// Atomically verifies the lease is still active and unexpired, claims and
-  /// removes the single-use confirmation receipt, and marks the lease `.consumed`
-  /// so no second receipt can ever be published or consumed for `leaseID`.
-  public func takeReceipt(leaseID: UUID, now: Date = Date()) -> WebEidFreshPinReceipt? {
-    guard let directory = directoryProvider() else { return nil }
-    var isDir: ObjCBool = false
+  /// Crash-consistently validates the active lease and receipt, persists the
+  /// lease as `.consumed`, and only then unlinks the single-use receipt file.
+  public func takeReceipt(
+    leaseID: UUID,
+    now: () -> Date = Date.init
+  ) -> WebEidFreshPinReceipt? {
     guard
-      FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir),
-      isDir.boolValue
+      let directory = directoryProvider(),
+      Self.directoryStatus(at: directory) == .exists
     else {
       return nil
     }
     let taken = Self.withStoreLock(in: directory, exclusive: true) { () -> WebEidFreshPinReceipt? in
+      let currentNow = now()
       let leaseURL = Self.leaseFileURL(in: directory, leaseID: leaseID)
       guard
         let lease = Self.decodeLease(at: leaseURL),
         lease.leaseID == leaseID,
         lease.state == .active,
-        lease.expiresAt > now
+        lease.expiresAt > currentNow
       else {
         return nil
       }
       let receiptURL = Self.receiptFileURL(in: directory, leaseID: leaseID)
       guard
-        let data = Self.takePrivateData(at: receiptURL),
+        let data = Self.readPrivateData(at: receiptURL),
         let receipt = Self.decodeReceipt(from: data),
         receipt.leaseID == leaseID,
         let consumedEncoded = try? JSONEncoder().encode(lease.consumed()),
@@ -254,15 +301,21 @@ public final class WebEidFreshPinLeaseStore: Sendable {
       else {
         return nil
       }
+      unlink(receiptURL.path)
       return receipt
     }
-    guard let taken else { return nil }
-    return taken
+    if let inner = taken {
+      return inner
+    }
+    return nil
   }
 
   /// Removes any unconsumed confirmation receipt for `leaseID` under the lock.
   public func removeReceipt(leaseID: UUID) {
-    guard let directory = directoryProvider() else { return }
+    guard
+      let directory = directoryProvider(),
+      Self.directoryStatus(at: directory) == .exists
+    else { return }
     _ = Self.withStoreLock(in: directory, exclusive: true) {
       unlink(Self.receiptFileURL(in: directory, leaseID: leaseID).path)
     }

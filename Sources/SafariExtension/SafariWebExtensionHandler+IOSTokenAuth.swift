@@ -89,6 +89,16 @@
       }
     }
 
+    private static func cancellationKeyHash(for request: IOSTokenAuthRequest) -> Data? {
+      request.requestId.map { requestId in
+        WebEidFreshPinLease.cancellationKeyHash(
+          requestId: requestId,
+          origin: request.origin.value,
+          tabId: request.tabId
+        )
+      }
+    }
+
     private static func runNativeAuthentication(
       active: ActiveNativeAuth,
       request: IOSTokenAuthRequest
@@ -96,6 +106,18 @@
       guard !active.isFinished else { return }
       guard active.remainingTimeoutSeconds() > 0 else {
         Self.completeTimeoutIfUnclaimed(active)
+        return
+      }
+      let cancelHash = Self.cancellationKeyHash(for: request)
+      if WebEidFreshPinLeaseStore.shared.isCancelledOrRevoked(
+        leaseID: nil,
+        cancellationKeyHash: cancelHash
+      ) {
+        Self.completeErrorIfWithinDeadline(
+          active: active,
+          code: .userCancelled,
+          message: "User cancelled the Web eID request"
+        )
         return
       }
       switch Self.selectTokenIdentity(authContext: active.authContext) {
@@ -114,6 +136,17 @@
         )
 
       case .fallbackToApp:
+        if WebEidFreshPinLeaseStore.shared.isCancelledOrRevoked(
+          leaseID: nil,
+          cancellationKeyHash: cancelHash
+        ) {
+          Self.completeErrorIfWithinDeadline(
+            active: active,
+            code: .userCancelled,
+            message: "User cancelled the Web eID request"
+          )
+          return
+        }
         Self.handoffIfUnclaimed(active: active, request: request)
 
       case .selected(let identity):
@@ -222,8 +255,9 @@
     }
 
     private static func deliverTimeout(_ active: ActiveNativeAuth) {
-      active.revokeActiveLease()
+      // Dismiss the native PIN UI immediately before bounded lease revocation.
       active.authContext.invalidate()
+      active.revokeActiveLease()
       Self.traceDebug(.iosSecKeyAuth(errorCode: .userTimeout))
       Self.completeError(
         active.extensionContext,

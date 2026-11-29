@@ -287,24 +287,21 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
         + "issuer=\(material.identity.issuerDER?.count ?? -1)B "
         + "registration=\(match.isRegistrationField)"
     )
-    let fieldNeed = resolveFieldNeed(for: match)
+    let fieldPlan = resolveFieldPlan(for: match)
     TokenLog.trace(
-      "mintFromPrime: signing field needed=\(fieldNeed.needsSigningField) "
-        + "(pendingSign=\(fieldNeed.isPendingSign))"
+      "mintFromPrime: signing field needed=\(fieldPlan.shouldHoldSession) "
+        + "(pendingSign=\(fieldPlan.isPendingSign))"
     )
     return try Token(
       primedSmartCard: smartCard,
       aid: aid,
       tokenDriver: tokenDriver,
       material: material,
-      shouldHoldSession: fieldNeed.needsSigningField,
-      isPendingSign: fieldNeed.isPendingSign
+      fieldPlan: fieldPlan
     )
   }
 
-  private func resolveFieldNeed(
-    for match: FieldPrime
-  ) -> (needsSigningField: Bool, isPendingSign: Bool) {
+  private func resolveFieldPlan(for match: FieldPrime) -> Token.FieldMintPlan {
     let leaseSnapshot = activeLeaseSnapshot()
     Pin1Memory.shared.removeLeasedCandidates(leaseIDs: leaseSnapshot.terminatedLeaseIDs)
     PendingSigningState.shared.clear(
@@ -324,7 +321,11 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
       isPendingSign: isPendingSign,
       suppressCachedPin: leaseSnapshot.suppressesCachedPin1
     )
-    return (needsSigningField, isPendingSign)
+    return Token.FieldMintPlan(
+      shouldHoldSession: needsSigningField,
+      isPendingSign: isPendingSign,
+      contactlessEpoch: contactlessEpoch
+    )
   }
 
   private func validatedPrimedMaterial(

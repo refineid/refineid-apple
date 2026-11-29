@@ -93,6 +93,9 @@ public enum WebEidValues {
   /// Filename prefix for per-ceremony iOS token fresh-PIN confirmation receipts.
   public static let freshPinReceiptFilePrefix = "fresh-pin-ack-"
 
+  /// Filename prefix for cross-process early cancellation tombstones.
+  public static let freshPinCancelFilePrefix = "fresh-pin-cancel-"
+
   /// Filename suffix for fresh-PIN lease and receipt files.
   public static let freshPinFileSuffix = ".json"
 

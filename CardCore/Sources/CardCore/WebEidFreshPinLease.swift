@@ -68,6 +68,19 @@ public struct WebEidFreshPinLease: Codable, Equatable, Sendable {
     self.cancellationKeyHash = cancellationKeyHash
   }
 
+  internal init(
+    leaseID: UUID,
+    digestSHA256: Data,
+    expiresAt: Date,
+    cancellationKeyHash: Data?
+  ) {
+    self.leaseID = leaseID
+    self.digestSHA256 = digestSHA256
+    self.expiresAt = expiresAt
+    self.state = .active
+    self.cancellationKeyHash = cancellationKeyHash
+  }
+
   private init(
     leaseID: UUID,
     digestSHA256: Data,

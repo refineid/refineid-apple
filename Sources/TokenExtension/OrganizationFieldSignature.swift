@@ -52,35 +52,12 @@ internal struct OrganizationFieldSignature {
     let lease = try token.heldSession.plainChannel()
     defer { _ = lease.channel }
     try policy.beforePinCommand()
-    let opening: OrganizationCardOpening.Pin1Opening
-    do {
-      opening = try OrganizationCardOpening.pin1(
-        over: lease.channel,
-        entered: entered,
-        serial: serial,
-        records: OrganizationCardOpening.Pin1Records(
-          memory: Pin1Memory.shared,
-          rejected: CredentialMemory.rejectedPins,
-          owner: token.pin1Owner,
-          contactlessEpoch: token.contactlessEpoch))
-    } catch OrganizationCardOpening.Pin1Unsettled.entryRequired {
-      throw TokenError.authenticationRequired
-    } catch OrganizationCardOpening.Pin1Unsettled.knownRejected {
-      throw TokenError.pinAlreadyRejected
-    } catch let failure as PaceEstablishment.Failure {
-      // A handshake that broke part way may have spent a try the card
-      // returns only on completion: drop ONLY an unleased candidate.
-      if origin == .candidate {
-        Pin1Memory.shared.clearCandidate(serial: serial)
-      }
-      let refusal = OrganizationSignature.refusal(failure, pin: .pin1)
-      throw refusal is PaceEstablishment.Failure ? TokenError.signRefused : refusal
-    } catch {
-      if origin == .candidate {
-        Pin1Memory.shared.clearCandidate(serial: serial)
-      }
-      throw error
-    }
+    let opening = try openChannel(
+      over: lease.channel,
+      entered: entered,
+      origin: origin,
+      policy: policy
+    )
     let signature = try sign(request, in: opening.opened.operations, policy: policy)
     if policy.allowCachedPin1, let acceptance = opening.acceptance {
       Pin1Memory.shared.commit(acceptance, after: opening.opened.pinState)
@@ -88,6 +65,46 @@ internal struct OrganizationFieldSignature {
       Pin1Memory.shared.clearCandidate(serial: serial)
     }
     return signature
+  }
+
+  /// Opens the organization card channel and translates transport/PACE failures.
+  private func openChannel(
+    over channel: any CardChannel,
+    entered: consuming Pin1?,
+    origin: AuthorizedPin1.Origin,
+    policy: FieldSignature.Policy
+  ) throws -> OrganizationCardOpening.Pin1Opening {
+    let serial = token.chipSerial
+    do {
+      return try OrganizationCardOpening.pin1(
+        over: channel,
+        entered: entered,
+        serial: serial,
+        records: OrganizationCardOpening.Pin1Records(
+          memory: Pin1Memory.shared,
+          rejected: CredentialMemory.rejectedPins,
+          owner: token.pin1Owner,
+          contactlessEpoch: token.contactlessEpoch,
+          allowCachedPin1: policy.allowCachedPin1
+        )
+      )
+    } catch OrganizationCardOpening.Pin1Unsettled.entryRequired {
+      throw TokenError.authenticationRequired
+    } catch OrganizationCardOpening.Pin1Unsettled.knownRejected {
+      throw TokenError.pinAlreadyRejected
+    } catch SmartCardChannel.TransportError.responseTimedOut {
+      if origin == .candidate { Pin1Memory.shared.clearCandidate(serial: serial) }
+      throw TokenError.cardCommandOutcomeUncertain
+    } catch let failure as PaceEstablishment.Failure {
+      // A handshake that broke part way may have spent a try the card
+      // returns only on completion: drop ONLY an unleased candidate.
+      if origin == .candidate { Pin1Memory.shared.clearCandidate(serial: serial) }
+      let refusal = OrganizationSignature.refusal(failure, pin: .pin1)
+      throw refusal is PaceEstablishment.Failure ? TokenError.signRefused : refusal
+    } catch {
+      if origin == .candidate { Pin1Memory.shared.clearCandidate(serial: serial) }
+      throw error
+    }
   }
 
   /// The chip serial checked, then the signature, checked against the
@@ -102,11 +119,16 @@ internal struct OrganizationFieldSignature {
       throw TokenError.signRefused
     }
     try policy.beforeSignCommand()
-    let raw = try operations.computeAuthenticationSignature(
-      overDigest: request.digest,
-      algorithm: request.algorithm,
-      expectedSignatureLength: request.expectedSignatureLength
-    )
+    let raw: Data
+    do {
+      raw = try operations.computeAuthenticationSignature(
+        overDigest: request.digest,
+        algorithm: request.algorithm,
+        expectedSignatureLength: request.expectedSignatureLength
+      )
+    } catch SmartCardChannel.TransportError.responseTimedOut {
+      throw TokenError.cardCommandOutcomeUncertain
+    }
     guard
       let signature = request.wireSignature(from: raw),
       request.isSatisfied(by: signature, from: token.leafPublicKey)

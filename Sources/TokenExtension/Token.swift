@@ -17,6 +17,13 @@ import Security
 internal final class Token: TKSmartCardToken, TKTokenDelegate {
   // MARK: Static Properties
 
+  /// Contactless field session plan computed once at mint time.
+  internal struct FieldMintPlan {
+    internal let shouldHoldSession: Bool
+    internal let isPendingSign: Bool
+    internal let contactlessEpoch: Pin1Memory.LifecycleEpoch
+  }
+
   /// The auth certificate and its key share this keychain object ID.
   internal static let authObjectID = CardTokenNamespace.authKeyObjectID
   /// The qualified-signature certificate and key share this object ID.
@@ -208,8 +215,7 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     aid: Data?,
     tokenDriver: TKSmartCardTokenDriver,
     material: PrimedTokenMaterial,
-    shouldHoldSession: Bool,
-    isPendingSign: Bool
+    fieldPlan: FieldMintPlan
   ) throws {
     self.keyProfile = material.profile
     self.leafPublicKey = material.publicKey
@@ -223,7 +229,7 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     self.instanceID = material.instanceID
     self.smartCard = smartCard
     self.readerInsertion = nil
-    self.contactlessEpoch = Pin1Memory.shared.recordContactlessAcquisition(serial: material.serial)
+    self.contactlessEpoch = fieldPlan.contactlessEpoch
     super.init(
       smartCard: smartCard,
       aid: aid,
@@ -232,9 +238,9 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     )
     delegate = self
     TokenLog.info("Token.init(primed): id=\(tokenID)")
-    if shouldHoldSession {
+    if fieldPlan.shouldHoldSession {
       observeSlotState(of: smartCard)
-      holdSession(on: smartCard, isPendingSign: isPendingSign)
+      holdSession(on: smartCard, isPendingSign: fieldPlan.isPendingSign)
     }
     try publish(
       material.identity,

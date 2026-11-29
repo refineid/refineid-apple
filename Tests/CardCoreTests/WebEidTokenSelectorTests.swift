@@ -14,7 +14,8 @@ internal struct WebEidTokenSelectorTests {
   private static let localCardB = CardTokenNamespace.tokenPrefix + "refineid-card-bb0000002"
   private static let localCardC = CardTokenNamespace.tokenPrefix + "refineid-card-cc0000003"
   private static let remoteCard = PersistentTokenIdentity.tokenPrefix + "remote-1"
-  private static let deepChainDepth = 10
+  private static let maxAllowedChainDepth = 8
+  private static let truncatedChainDepth = 9
 
   private static func classify(_ domain: String, _ code: Int) -> WebEidTokenErrorDisposition {
     WebEidTokenErrorDisposition.classify(domain: domain, code: code)
@@ -173,6 +174,16 @@ internal struct WebEidTokenSelectorTests {
       ]
     )
     #expect(WebEidTokenErrorDisposition.classify(authFailureOverCancel) == .nativeFatal)
+    let corruptedInsideRecoverable = NSError(
+      domain: TKError.errorDomain,
+      code: TKError.Code.tokenNotFound.rawValue,
+      userInfo: [
+        NSUnderlyingErrorKey: NSError(
+          domain: TKError.errorDomain, code: TKError.Code.corruptedData.rawValue
+        )
+      ]
+    )
+    #expect(WebEidTokenErrorDisposition.classify(corruptedInsideRecoverable) == .nativeFatal)
   }
 
   @Test("Error disposition fails closed on internal, unknown, out-of-range, and truncated chains")
@@ -181,14 +192,24 @@ internal struct WebEidTokenSelectorTests {
     #expect(Self.classify("fi.refineid.test.unknown", 1) == .nativeFatal)
     #expect(Self.classify(NSOSStatusErrorDomain, Int.max) == .nativeFatal)
 
-    var deep = NSError(domain: NSOSStatusErrorDomain, code: Int(errSecItemNotFound))
-    for _ in 0..<Self.deepChainDepth {
-      deep = NSError(
+    var atLimit = NSError(domain: NSOSStatusErrorDomain, code: Int(errSecItemNotFound))
+    for _ in 0..<Self.maxAllowedChainDepth {
+      atLimit = NSError(
         domain: NSOSStatusErrorDomain,
         code: Int(errSecInternalComponent),
-        userInfo: [NSUnderlyingErrorKey: deep]
+        userInfo: [NSUnderlyingErrorKey: atLimit]
       )
     }
-    #expect(WebEidTokenErrorDisposition.classify(deep) == .nativeFatal)
+    #expect(WebEidTokenErrorDisposition.classify(atLimit) == .fallbackToApp)
+
+    var truncated = NSError(domain: NSOSStatusErrorDomain, code: Int(errSecItemNotFound))
+    for _ in 0..<Self.truncatedChainDepth {
+      truncated = NSError(
+        domain: NSOSStatusErrorDomain,
+        code: Int(errSecInternalComponent),
+        userInfo: [NSUnderlyingErrorKey: truncated]
+      )
+    }
+    #expect(WebEidTokenErrorDisposition.classify(truncated) == .nativeFatal)
   }
 }

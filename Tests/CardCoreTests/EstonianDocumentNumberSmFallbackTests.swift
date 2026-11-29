@@ -185,15 +185,17 @@ internal struct EstonianDocumentNumberSmFallbackTests {
       #expect(card.receivedExpectedLengths == expectedLengths)
     }
 
-    // Corrupting ONLY the trailing EOF probe's MAC (after selection and the
-    // exact 9-byte read succeed honestly) must fail closed.
-    let (tamperedChannel, _) = try Self.makeSecureMessagingChannel(
+    // Corrupting ONLY the trailing EOF probe's MAC (index 5, after selection
+    // and exact 9-byte read succeed honestly) must fail closed with macMismatch
+    // before the 7th command (re-select) is ever sent.
+    let (tamperedChannel, tamperedCard) = try Self.makeSecureMessagingChannel(
       trailingStatus: Self.endOfFileStatus,
       fault: .tamperedMacAt(responseIndex: Self.trailingProbeResponseIndex)
     )
     let tamperedOps = CardOperations(channel: tamperedChannel, numbering: .estonian2025)
-    #expect(throws: SecureMessagingChannel.Failure.self) {
+    #expect(throws: SecureMessagingChannel.Failure.macMismatch) {
       _ = try tamperedOps.readEstonian2025DocumentNumber()
     }
+    #expect(tamperedCard.receivedExpectedLengths.count == Self.trailingProbeResponseIndex + 1)
   }
 }

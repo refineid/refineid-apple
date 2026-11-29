@@ -3,7 +3,7 @@
 import Foundation
 
 /// Lease-bound single-use candidate isolation, automatic expiry cleanup, and
-/// monotonic per-card transport lifecycle tracking for ``Pin1Memory``.
+/// non-reader acceptance conveniences for ``Pin1Memory``.
 extension Pin1Memory {
   /// Ceremony metadata scoping one single-use leased NFC PIN candidate.
   public struct LeasedTarget: Equatable, Sendable {
@@ -19,141 +19,30 @@ extension Pin1Memory {
     /// Wall-clock lease expiry after which the candidate is zeroized automatically.
     public let expiresAt: Date
 
+    /// Optional originating contactless lifecycle epoch preventing late NFC
+    /// callbacks from restaging or claiming across a reader insertion.
+    public let contactlessEpoch: LifecycleEpoch?
+
     /// Creates a leased-candidate staging target.
-    public init(serial: ChipSerial, operationID: UUID, leaseID: UUID, expiresAt: Date) {
+    public init(
+      serial: ChipSerial,
+      operationID: UUID,
+      leaseID: UUID,
+      expiresAt: Date,
+      contactlessEpoch: LifecycleEpoch? = nil
+    ) {
       self.serial = serial
       self.operationID = operationID
       self.leaseID = leaseID
       self.expiresAt = expiresAt
+      self.contactlessEpoch = contactlessEpoch
     }
   }
 
   private static let minimumTimerDelaySeconds: TimeInterval = 0.005
 
-  /// Records a fresh physical reader insertion for `serial`, clears any prior
-  /// accepted or staged PIN 1, advances its monotonic epoch, and marks that
-  /// epoch reader-owned.
-  public func recordReaderInsertion(serial: ChipSerial) -> ReaderInsertion {
-    storage.withLock { current in
-      current.entries[serial] = nil
-      current.leasedCandidates = current.leasedCandidates.filter { _, entry in
-        entry.serial != serial
-      }
-      let next = (current.cardEpochs[serial] ?? 0) &+ 1
-      current.cardEpochs[serial] = next
-      current.activeReaderEpochs[serial] = next
-      self.rescheduleExpiryTimerLocked(&current, now: Date())
-      return ReaderInsertion(generation: next)
-    }
-  }
-
-  /// Drops this card's values, clears reader ownership, and advances the
-  /// per-card epoch when `insertion` is still the live reader insertion.
-  ///
-  /// Advancing `cardEpochs[serial]` on removal rejects both late reader commits
-  /// and pre-reader NFC acceptances prepared before insertion, while fresh
-  /// post-removal contactless acquisitions receive the new epoch.
-  public func clear(serial: ChipSerial, forReaderInsertion insertion: ReaderInsertion) {
-    storage.withLock { current in
-      guard current.activeReaderEpochs[serial] == insertion.generation else { return }
-      current.entries[serial] = nil
-      current.leasedCandidates = current.leasedCandidates.filter { _, entry in
-        entry.serial != serial
-      }
-      current.activeReaderEpochs[serial] = nil
-      current.cardEpochs[serial] = (current.cardEpochs[serial] ?? 0) &+ 1
-      self.rescheduleExpiryTimerLocked(&current, now: Date())
-    }
-  }
-
-  /// Acquires a contactless lifecycle epoch for `serial`.
-  ///
-  /// If a reader insertion is still marked active (e.g. card moved to NFC
-  /// before the reader's KVO removal callback fired), clears the reader-owned
-  /// PIN immediately, drops reader ownership, and advances the epoch. Otherwise
-  /// preserves existing contactless entries across NFC retaps.
-  public func recordContactlessAcquisition(serial: ChipSerial) -> LifecycleEpoch {
-    storage.withLock { current in
-      if current.activeReaderEpochs[serial] != nil {
-        current.entries[serial] = nil
-        current.leasedCandidates = current.leasedCandidates.filter { _, entry in
-          entry.serial != serial
-        }
-        current.activeReaderEpochs[serial] = nil
-        let next = (current.cardEpochs[serial] ?? 0) &+ 1
-        current.cardEpochs[serial] = next
-        self.rescheduleExpiryTimerLocked(&current, now: Date())
-        return LifecycleEpoch(value: next)
-      }
-      return LifecycleEpoch(value: current.cardEpochs[serial] ?? 0)
-    }
-  }
-
-  /// Checks out an accepted PIN 1 ONLY when `insertion` is still the active
-  /// reader epoch for `serial`.
-  public func checkoutAccepted(
-    serial: ChipSerial,
-    forReaderInsertion insertion: ReaderInsertion
-  ) -> Pin1? {
-    let copy: ZeroizingDigitStore? = storage.withLock { current in
-      guard
-        current.activeReaderEpochs[serial] == insertion.generation,
-        (current.cardEpochs[serial] ?? 0) == insertion.generation,
-        let entry = current.entries[serial],
-        entry.isAccepted
-      else {
-        return nil
-      }
-      return ZeroizingDigitStore(bytes: entry.digits.bytes)
-    }
-    return copy.map(Pin1.init(owning:))
-  }
-
-  /// Checks out an accepted PIN 1 ONLY when `serial` is contactless (no active
-  /// reader ownership) and still in `epoch`.
-  public func checkoutAccepted(
-    serial: ChipSerial,
-    forContactlessEpoch epoch: LifecycleEpoch
-  ) -> Pin1? {
-    let copy: ZeroizingDigitStore? = storage.withLock { current in
-      guard
-        current.activeReaderEpochs[serial] == nil,
-        (current.cardEpochs[serial] ?? 0) == epoch.value,
-        let entry = current.entries[serial],
-        entry.isAccepted
-      else {
-        return nil
-      }
-      return ZeroizingDigitStore(bytes: entry.digits.bytes)
-    }
-    return copy.map(Pin1.init(owning:))
-  }
-
-  /// Whether this card currently holds a card-verified accepted PIN 1.
-  public func holdsAccepted(serial: ChipSerial) -> Bool {
-    storage.withLock { current in
-      current.entries[serial]?.isAccepted == true
-    }
-  }
-
-  /// Whether `serial` holds an accepted PIN 1 valid for contactless `epoch`.
-  public func holdsAccepted(serial: ChipSerial, forContactlessEpoch epoch: LifecycleEpoch) -> Bool {
-    storage.withLock { current in
-      current.activeReaderEpochs[serial] == nil
-        && (current.cardEpochs[serial] ?? 0) == epoch.value
-        && current.entries[serial]?.isAccepted == true
-    }
-  }
-
-  /// Whether `serial` holds a staged unleased candidate (pure query, no mutation).
-  public func holdsUnleasedCandidate(serial: ChipSerial) -> Bool {
-    storage.withLock { current in
-      current.entries[serial]?.isCandidate == true
-    }
-  }
-
-  /// Stages a single-use leased PIN candidate in storage separate from mTLS
-  /// `accepted` entries and arms automatic expiry-driven zeroization.
+  /// Stages a single-use leased PIN candidate with clamped TTL and optional
+  /// contactless epoch validation, arming automatic expiry-driven zeroization.
   @discardableResult
   public func stageLeasedCandidate(
     digits: String,
@@ -170,16 +59,29 @@ extension Pin1Memory {
     else {
       return false
     }
-    storage.withLock { current in
+    let maxExpiry = now.addingTimeInterval(
+      WebEidValues.maximumBridgeTimeoutSeconds + WebEidValues.responseDeliveryGraceSeconds
+    )
+    let clampedExpiry = min(target.expiresAt, maxExpiry)
+    return storage.withLock { current in
+      if let epoch = target.contactlessEpoch {
+        guard
+          current.activeReaderEpochs[target.serial] == nil,
+          (current.cardEpochs[target.serial] ?? 0) == epoch.value
+        else {
+          return false
+        }
+      }
       current.leasedCandidates[target.leaseID] = LeasedEntry(
         serial: target.serial,
         operationID: target.operationID,
         digits: store,
-        expiresAt: target.expiresAt
+        expiresAt: clampedExpiry,
+        contactlessEpoch: target.contactlessEpoch?.value
       )
       self.rescheduleExpiryTimerLocked(&current, now: now)
+      return true
     }
-    return true
   }
 
   /// Whether `serial` holds an unexpired staged leased candidate for `leaseID`.
@@ -190,6 +92,14 @@ extension Pin1Memory {
   ) -> Bool {
     storage.withLock { current in
       guard let entry = current.leasedCandidates[leaseID] else { return false }
+      if let epoch = entry.contactlessEpoch {
+        guard
+          current.activeReaderEpochs[serial] == nil,
+          (current.cardEpochs[serial] ?? 0) == epoch
+        else {
+          return false
+        }
+      }
       return entry.serial == serial && entry.expiresAt > now
     }
   }
@@ -199,6 +109,7 @@ extension Pin1Memory {
   public func takeLeasedCandidate(
     serial: ChipSerial,
     leaseID: UUID,
+    forContactlessEpoch epoch: LifecycleEpoch? = nil,
     now: Date = Date()
   ) -> Pin1? {
     let copy: ZeroizingDigitStore? = storage.withLock { current in
@@ -207,6 +118,17 @@ extension Pin1Memory {
         entry.serial == serial
       else {
         return nil
+      }
+      if let expectedEpoch = epoch {
+        guard
+          current.activeReaderEpochs[serial] == nil,
+          (current.cardEpochs[serial] ?? 0) == expectedEpoch.value
+        else {
+          return nil
+        }
+        if let entryEpoch = entry.contactlessEpoch, entryEpoch != expectedEpoch.value {
+          return nil
+        }
       }
       current.leasedCandidates[leaseID] = nil
       self.rescheduleExpiryTimerLocked(&current, now: now)
@@ -231,13 +153,16 @@ extension Pin1Memory {
   }
 
   /// Drops only leased candidates whose own lease expiry has passed and
-  /// reschedules the background expiry timer for any remaining live entries.
+  /// reschedules the background expiry timer only when entries changed.
   public func purgeExpiredLeasedCandidates(now: Date = Date()) {
     storage.withLock { current in
+      let before = current.leasedCandidates.count
       current.leasedCandidates = current.leasedCandidates.filter { _, entry in
         entry.expiresAt > now
       }
-      self.rescheduleExpiryTimerLocked(&current, now: now)
+      if current.leasedCandidates.count != before {
+        self.rescheduleExpiryTimerLocked(&current, now: now)
+      }
     }
   }
 
@@ -279,35 +204,6 @@ extension Pin1Memory {
     owner: Owner
   ) -> Acceptance {
     acceptance(of: pin, boundTo: AcceptanceTarget(serial: serial, owner: owner))
-  }
-
-  /// Drops this card's unleased value and any leased candidates for it.
-  public func clear(serial: ChipSerial) {
-    storage.withLock { current in
-      current.entries[serial] = nil
-      current.leasedCandidates = current.leasedCandidates.filter { _, entry in
-        entry.serial != serial
-      }
-      self.rescheduleExpiryTimerLocked(&current, now: Date())
-    }
-  }
-
-  /// Drops this card's accepted value when `owner` committed it.
-  public func clear(serial: ChipSerial, ownedBy owner: Owner) {
-    storage.withLock { current in
-      if current.entries[serial]?.state == .accepted(owner: owner) {
-        current.entries[serial] = nil
-      }
-    }
-  }
-
-  /// Drops every unleased and leased value.
-  public func clearAll() {
-    storage.withLock { current in
-      current.entries.removeAll()
-      current.leasedCandidates.removeAll()
-      self.rescheduleExpiryTimerLocked(&current, now: Date())
-    }
   }
 
   internal func rescheduleExpiryTimerLocked(_ current: inout Storage, now: Date) {

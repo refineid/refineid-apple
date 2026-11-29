@@ -143,10 +143,8 @@ internal enum ReaderSignature {
     serial: ChipSerial,
     insertion: Pin1Memory.ReaderInsertion?
   ) -> Pin1? {
-    if let insertion {
-      return Pin1Memory.shared.checkoutAccepted(serial: serial, forReaderInsertion: insertion)
-    }
-    return Pin1Memory.shared.checkoutAccepted(serial: serial)
+    guard let insertion else { return nil }
+    return Pin1Memory.shared.checkoutAccepted(serial: serial, forReaderInsertion: insertion)
   }
 
   /// The full contact sign flow, inside the caller's exclusive session.

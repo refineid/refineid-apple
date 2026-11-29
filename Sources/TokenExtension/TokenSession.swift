@@ -22,18 +22,20 @@ import Security
 /// native PACE, secure messaging, and card operations.
 internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelegate {
   /// Synchronized session-local record of a PIN1 typed into this session's
-  /// system sheet, bound across `beginAuth` and `finish` and consumed
-  /// atomically at entry to `sign`.
+  /// system sheet, bound across `beginAuth` and `finish`, with automatic
+  /// idle expiry, and consumed atomically at entry to `sign`.
   internal struct CollectedPrompt {
     internal let digits: String
     internal let operationID: UUID
     internal let binding: WebEidTokenPromptBinding
+    internal let expiresAt: Date
   }
 
-  private static let idPrefixLength = 8
+  internal static let idPrefixLength = 8
 
   internal let promptLock = NSLock()
   internal var collectedPrompt: CollectedPrompt?
+  internal var promptExpiryTimer: DispatchSourceTimer?
   internal var didRejectFieldReuse = false
 
   /// PIN2 collected by a qualified `beginAuth`, consumed by the next
@@ -92,100 +94,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
       )
       throw TKError(.authenticationFailed)
     }
-  }
-
-  private func beginPin1Auth(
-    cardToken: Token,
-    operation: TKTokenOperation
-  ) -> TKTokenAuthOperation {
-    let correlationID = "pin-" + UUID().uuidString.prefix(Self.idPrefixLength)
-    if cardToken.interface == .fieldWithDeadline {
-      return beginFieldPin1Auth(
-        cardToken: cardToken,
-        operation: operation,
-        correlationID: correlationID
-      )
-    }
-
-    TokenLog.notice(
-      "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) session=\(sessionID) - presenting PIN sheet"
-    )
-    let beginSnapshot = currentLeaseSnapshot()
-    let operationID = UUID()
-    return Pin1AuthOperation(
-      correlationID: correlationID,
-      operationID: operationID,
-      capture: { [weak self] pin in
-        self?.captureReaderPrompt(
-          digits: pin,
-          operationID: operationID,
-          beginSnapshot: beginSnapshot
-        )
-      },
-      onCancel: { [weak self] cancelledOpID in
-        self?.cancelCollectedPrompt(operationID: cancelledOpID)
-      }
-    )
-  }
-
-  private func beginFieldPin1Auth(
-    cardToken: Token,
-    operation: TKTokenOperation,
-    correlationID: String
-  ) -> TKTokenAuthOperation {
-    Pin1Memory.shared.purgeExpiredLeasedCandidates()
-    if consumeFieldReuseRejection() {
-      return presentFieldPinSheet(
-        cardToken: cardToken,
-        operation: operation,
-        correlationID: correlationID
-      )
-    }
-    if hasReusableFieldPin(for: cardToken) {
-      TokenLog.info(
-        "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) "
-          + "session=\(sessionID) - satisfied from memory"
-      )
-      return TKTokenAuthOperation()
-    }
-    return presentFieldPinSheet(
-      cardToken: cardToken,
-      operation: operation,
-      correlationID: correlationID
-    )
-  }
-
-  private func presentFieldPinSheet(
-    cardToken: Token,
-    operation: TKTokenOperation,
-    correlationID: String
-  ) -> TKTokenAuthOperation {
-    TokenLog.notice(
-      "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) "
-        + "session=\(sessionID) - presenting PIN sheet"
-    )
-    cardToken.heldSession.cancelActivityTimeout()
-    let beginSnapshot = currentLeaseSnapshot()
-    let operationID = UUID()
-    let serial = cardToken.chipSerial
-    return Pin1AuthOperation(
-      correlationID: correlationID,
-      operationID: operationID,
-      capture: { [weak self] pin in
-        self?.captureFieldPrompt(
-          digits: pin,
-          serial: serial,
-          operationID: operationID,
-          beginSnapshot: beginSnapshot
-        )
-        TokenLog.notice("pinAuth: captured field pin correlation=\(correlationID)")
-      },
-      onCancel: { [weak self] cancelledOpID in
-        self?.cancelCollectedPrompt(operationID: cancelledOpID)
-        Pin1Memory.shared.cancelCandidate(operationID: cancelledOpID)
-        TokenLog.notice("pinAuth: cancelled field pin correlation=\(correlationID)")
-      }
-    )
   }
 
   internal func tokenSession(
@@ -295,6 +203,7 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
   }
 
   deinit {
+    cancelPromptExpiryTimer()
     TokenLog.info("TokenSession.deinit: session=\(sessionID)")
   }
 }

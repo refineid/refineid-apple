@@ -5,6 +5,7 @@
   import CardCore
   import Foundation
   import LocalAuthentication
+  import notify
 
   /// Active-operation coordination, single-clock monotonic deadline scheduling
   /// and adjudication, worker-in-flight drain tracking, lease revocation, and
@@ -162,18 +163,23 @@
       tabId: Int?
     ) -> Bool {
       let key = NativeAuthKey(requestId: requestId, origin: origin, tabId: tabId)
+      let keyHash = WebEidFreshPinLease.cancellationKeyHash(
+        requestId: requestId,
+        origin: origin,
+        tabId: tabId
+      )
+      // Always persist a bounded cross-process cancellation tombstone and revoke
+      // any matching active lease on disk so cancellation delivered to a second
+      // Safari extension process blocks discovery/lease-publish/handoff too.
+      let revokedDiskCount = WebEidFreshPinLeaseStore.shared.recordCancellation(
+        cancellationKeyHash: keyHash
+      )
+      notify_post(WebEidValues.cancelNotification)
+      // `coordinator.cancel(key:)` atomically clears the active slot while
+      // keeping `inFlightWorkerID` draining so new requests hand off instead of
+      // failing with `actionPending`.
       guard let matched = Self.coordinator.cancel(key: key) else {
-        // Cross-process cancellation fallback: if Safari routed `cancel` to a
-        // second extension process, revoke any matching active lease on disk.
-        let keyHash = WebEidFreshPinLease.cancellationKeyHash(
-          requestId: requestId,
-          origin: origin,
-          tabId: tabId
-        )
-        let revokedCount = WebEidFreshPinLeaseStore.shared.revokeMatchingLeases(
-          cancellationKeyHash: keyHash
-        )
-        return revokedCount > 0
+        return revokedDiskCount > 0
       }
       // Claim the completion gate before revoking the lease so a racing
       // `setActiveLeaseID` sees `gate.isFinished == true` and also revokes it.
@@ -182,8 +188,8 @@
         return false
 
       case .timedOut:
-        matched.revokeActiveLease()
         matched.authContext.invalidate()
+        matched.revokeActiveLease()
         Self.traceDebug(.iosSecKeyAuth(errorCode: .userTimeout))
         Self.completeError(
           matched.extensionContext,
@@ -193,8 +199,8 @@
         return false
 
       case .proceed:
-        matched.revokeActiveLease()
         matched.authContext.invalidate()
+        matched.revokeActiveLease()
         Self.traceDebug(.iosSecKeyAuth(errorCode: .userCancelled))
         Self.completeError(
           matched.extensionContext,

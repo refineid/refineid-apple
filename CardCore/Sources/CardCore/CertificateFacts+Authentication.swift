@@ -6,11 +6,13 @@ import Foundation
 /// (RFC 5280 §4.2.1.12) parsing for ``CertificateFacts``.
 extension CertificateFacts {
   private static let decipherOnlyKeyUsageBit = UInt8(1) << (UInt8.bitWidth - 1)
+  private static let keyAgreementKeyUsageBit = UInt8(1) << 3
   private static let maxSingleByteKeyUsageContentLength = 2
   private static let twoByteKeyUsageContentLength = 3
 
   /// Evaluates authentication KeyUsage enforcing ITU-T X.690 §11.2.2 minimality
-  /// and RFC 5280 §4.2.1.3's 9-bit range without altering timestamping fixtures.
+  /// and RFC 5280 §4.2.1.3's 9-bit range (including requiring `keyAgreement`
+  /// whenever `decipherOnly` is asserted).
   internal static func authenticationKeyUsageVerdict(
     content: Data,
     unusedBits: UInt8,
@@ -25,7 +27,8 @@ extension CertificateFacts {
     if content.count == Self.twoByteKeyUsageContentLength {
       guard
         lastUsageByte == Self.decipherOnlyKeyUsageBit,
-        unusedBits == UInt8(UInt8.bitWidth - 1)
+        unusedBits == UInt8(UInt8.bitWidth - 1),
+        usages & Self.keyAgreementKeyUsageBit != 0
       else { return .invalid }
     } else if content.count != Self.maxSingleByteKeyUsageContentLength {
       return .invalid

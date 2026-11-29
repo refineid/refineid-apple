@@ -142,11 +142,18 @@ internal struct FieldSignature {
       Pin1Memory.shared.clearCandidate(serial: serial)
     }
     try policy.beforeSignCommand()
-    let raw = try operations.computeAuthenticationSignature(
-      overDigest: request.digest,
-      algorithm: request.algorithm,
-      expectedSignatureLength: request.expectedSignatureLength
-    )
+    let raw: Data
+    do {
+      raw = try operations.computeAuthenticationSignature(
+        overDigest: request.digest,
+        algorithm: request.algorithm,
+        expectedSignatureLength: request.expectedSignatureLength
+      )
+    } catch SmartCardChannel.TransportError.responseTimedOut {
+      // PSO:CDS was dispatched; its card outcome is uncertain, so fail closed
+      // instead of mapping the lost response to a retap or app handoff.
+      throw TokenError.cardCommandOutcomeUncertain
+    }
     guard
       let signature = request.wireSignature(from: raw),
       request.isSatisfied(by: signature, from: token.leafPublicKey)
@@ -173,6 +180,11 @@ internal struct FieldSignature {
     } catch CardOperationError.credentialInvalidated {
       TokenLog.error("sign: PIN1 invalidated")
       throw TokenError.signRefused
+    } catch SmartCardChannel.TransportError.responseTimedOut {
+      if origin == .candidate {
+        Pin1Memory.shared.clearCandidate(serial: token.chipSerial)
+      }
+      throw TokenError.cardCommandOutcomeUncertain
     } catch {
       if origin == .candidate {
         Pin1Memory.shared.clearCandidate(serial: token.chipSerial)

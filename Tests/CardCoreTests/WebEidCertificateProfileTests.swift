@@ -157,14 +157,14 @@ internal struct WebEidCertificateProfileTests {
   internal func enforcesCanonicalDerKeyUsageMinimalityAndBitRange() throws {
     let key = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
 
-    // Canonical two-octet digitalSignature + decipherOnly (bit 8) is valid per RFC 5280.
+    // Canonical two-octet digitalSignature + keyAgreement + decipherOnly is valid per RFC 5280.
     let decipherOnly = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
       privateKey: key,
       kind: .ecP256,
       profile: Self.makeProfile(
         rawKeyUsageBitStringOverride: Data([
           Self.sevenUnusedBits,
-          WebEidTestCertificateFactory.digitalSignatureUsage,
+          WebEidTestCertificateFactory.digitalSignatureAndKeyAgreementUsage,
           Self.decipherOnlyByte,
         ])
       )
@@ -182,6 +182,12 @@ internal struct WebEidCertificateProfileTests {
       Data([0, WebEidTestCertificateFactory.digitalSignatureUsage]),
       // Extra trailing zero octet violates DER NamedBitList minimality.
       Data([0, WebEidTestCertificateFactory.digitalSignatureUsage, 0]),
+      // decipherOnly without keyAgreement is undefined under RFC 5280 §4.2.1.3.
+      Data([
+        Self.sevenUnusedBits,
+        WebEidTestCertificateFactory.digitalSignatureUsage,
+        Self.decipherOnlyByte,
+      ]),
       // Undefined bit 9 exceeds RFC 5280's 9-bit KeyUsage definition.
       Data([
         Self.sixUnusedBits,

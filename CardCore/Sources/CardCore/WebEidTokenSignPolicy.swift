@@ -9,7 +9,7 @@ public enum WebEidTokenSignPolicy {
   /// Policy decision for one incoming signing request.
   public enum Disposition: Equatable, Sendable {
     /// Lease directory inspection was incomplete/corrupt or another unrelated
-    /// active lease exists; suppress cached PIN and unleased candidate reuse.
+    /// active lease exists; fail closed without spending a PIN or signing.
     case indeterminate
 
     /// Digest matched one unique, live, active Web eID ceremony lease.
@@ -64,7 +64,8 @@ public enum WebEidTokenSignPolicy {
   ///
   /// A matched Web eID lease accepts ONLY a prompt bound to that exact
   /// `leaseID`; an unleased mTLS request accepts ONLY an `.unleased` prompt;
-  /// a `.terminated` request rejects every prompt.
+  /// `.indeterminate`, `.terminated`, and `.ambiguous` prompts ALWAYS fail
+  /// closed so an ambiguous prompt can never trigger card commands.
   public static func acceptsPrompt(
     _ binding: WebEidTokenPromptBinding,
     for disposition: Disposition
@@ -79,17 +80,14 @@ public enum WebEidTokenSignPolicy {
     case .unleased:
       return binding == .unleased
 
-    case .indeterminate:
-      return binding == .ambiguous
-
-    case .terminated:
+    case .indeterminate, .terminated:
       return false
     }
   }
 
   /// Builds a positive fresh-PIN confirmation receipt only when `disposition`
-  /// is `.matched` AND the card actually verified a fresh PIN bound to that
-  /// exact lease (never cached PIN reuse or an unbound prompt).
+  /// is `.matched`, `signingDigest` matches that lease, AND the card actually
+  /// verified a fresh PIN bound to that exact lease.
   public static func makeReceiptIfEligible(
     disposition: Disposition,
     verifiedFreshBoundPin: Bool,
@@ -97,7 +95,11 @@ public enum WebEidTokenSignPolicy {
     signature: Data,
     certificateSHA256: Data
   ) -> WebEidFreshPinReceipt? {
-    guard verifiedFreshBoundPin, case .matched(let lease) = disposition else {
+    guard
+      verifiedFreshBoundPin,
+      case .matched(let lease) = disposition,
+      lease.matches(signingDigest: signingDigest)
+    else {
       return nil
     }
     return WebEidFreshPinReceipt(

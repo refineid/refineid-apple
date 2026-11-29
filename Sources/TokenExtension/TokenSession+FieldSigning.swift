@@ -10,10 +10,10 @@ extension TokenSession {
 
   /// The contactless signature, in the order the ~2-second NFC field allows.
   ///
-  /// Consumes any session-local `CollectedPrompt` immediately at entry so no
-  /// early exit or non-prompt branch can leave a stale PIN behind for a later
-  /// ceremony. Lease-bound prompts are staged directly in `Pin1Memory` keyed by
-  /// `leaseID` at sheet completion so CTK session recreation preserves them.
+  /// Consumes any session-local `CollectedPrompt` immediately at entry.
+  /// Lease-bound prompts remain session-local until `signInField` proves digest
+  /// ownership for the matched lease; only then (on field-loss retap) are they
+  /// promoted into `Pin1Memory` keyed by `(serial, leaseID, contactlessEpoch)`.
   internal func signInField(
     token: Token,
     dataToSign: Data,
@@ -30,10 +30,10 @@ extension TokenSession {
     else {
       throw TKError(.badParameter)
     }
-    let disposition = evaluateFieldDisposition(for: token.chipSerial, digest: request.digest)
-    if disposition == .terminated {
-      throw TKError(.canceledByUser)
-    }
+    let disposition = try requireActionableFieldDisposition(
+      for: token.chipSerial,
+      digest: request.digest
+    )
     let boundPrompt = rawPrompt.flatMap { candidate in
       WebEidTokenSignPolicy.acceptsPrompt(candidate.binding, for: disposition) ? candidate : nil
     }
@@ -69,15 +69,26 @@ extension TokenSession {
     )
   }
 
-  private func evaluateFieldDisposition(
+  private func requireActionableFieldDisposition(
     for serial: ChipSerial,
     digest: Data
-  ) -> WebEidTokenSignPolicy.Disposition {
+  ) throws -> WebEidTokenSignPolicy.Disposition {
     Pin1Memory.shared.purgeExpiredLeasedCandidates()
     let leaseSnapshot = currentLeaseSnapshot(matchingDigest: digest)
     Pin1Memory.shared.removeLeasedCandidates(leaseIDs: leaseSnapshot.terminatedLeaseIDs)
     PendingSigningState.shared.clear(serial: serial, leaseIDs: leaseSnapshot.terminatedLeaseIDs)
-    return WebEidTokenSignPolicy.evaluate(snapshot: leaseSnapshot)
+    let disposition = WebEidTokenSignPolicy.evaluate(snapshot: leaseSnapshot)
+    switch disposition {
+    case .terminated:
+      throw TKError(.canceledByUser)
+
+    case .indeterminate:
+      TokenLog.error("sign: field lease state indeterminate - failing closed")
+      throw TKError(.communicationError)
+
+    case .matched, .unleased:
+      return disposition
+    }
   }
 
   private func finishFieldSign(
@@ -165,31 +176,16 @@ extension TokenSession {
     }
   }
 
-  private func recordPendingSignForField(
-    token: Token,
-    disposition: WebEidTokenSignPolicy.Disposition
-  ) {
-    switch disposition {
-    case .matched(let lease):
-      PendingSigningState.shared.recordPendingSign(
-        serial: token.chipSerial,
-        leaseID: lease.leaseID
-      )
-
-    case .unleased:
-      PendingSigningState.shared.recordPendingSign(serial: token.chipSerial, leaseID: nil)
-
-    case .indeterminate, .terminated:
-      break
-    }
-  }
-
   private func promotePromptForPendingField(
     token: Token,
     disposition: WebEidTokenSignPolicy.Disposition,
     prompt: CollectedPrompt?
   ) {
-    guard let prompt, WebEidTokenSignPolicy.acceptsPrompt(prompt.binding, for: disposition) else {
+    guard
+      let prompt,
+      let epoch = token.contactlessEpoch,
+      WebEidTokenSignPolicy.acceptsPrompt(prompt.binding, for: disposition)
+    else {
       return
     }
     switch disposition {
@@ -198,7 +194,8 @@ extension TokenSession {
         serial: token.chipSerial,
         operationID: prompt.operationID,
         leaseID: lease.leaseID,
-        expiresAt: lease.expiresAt
+        expiresAt: lease.expiresAt,
+        contactlessEpoch: epoch
       )
       let staged = Pin1Memory.shared.stageLeasedCandidate(digits: prompt.digits, for: target)
       TokenLog.notice("sign: promoted leased candidate staged=\(staged) session=\(sessionID)")
@@ -207,7 +204,8 @@ extension TokenSession {
       let staged = Pin1Memory.shared.stageCandidate(
         digits: prompt.digits,
         serial: token.chipSerial,
-        operationID: prompt.operationID
+        operationID: prompt.operationID,
+        forContactlessEpoch: epoch
       )
       TokenLog.notice("sign: promoted unleased candidate staged=\(staged) session=\(sessionID)")
 
@@ -221,6 +219,7 @@ extension TokenSession {
     disposition: WebEidTokenSignPolicy.Disposition,
     prompt: CollectedPrompt?
   ) -> Bool {
+    guard let epoch = token.contactlessEpoch else { return false }
     switch disposition {
     case .matched(let lease):
       return Pin1Memory.shared.holdsLeasedCandidate(
@@ -228,19 +227,12 @@ extension TokenSession {
         leaseID: lease.leaseID
       ) || prompt != nil
 
-    case .indeterminate:
-      return prompt != nil
-
     case .unleased:
-      let hasAccepted =
-        token.contactlessEpoch.map { epoch in
-          Pin1Memory.shared.holdsAccepted(serial: token.chipSerial, forContactlessEpoch: epoch)
-        } ?? Pin1Memory.shared.holdsAccepted(serial: token.chipSerial)
-      return hasAccepted
+      return Pin1Memory.shared.holdsAccepted(serial: token.chipSerial, forContactlessEpoch: epoch)
         || Pin1Memory.shared.holdsUnleasedCandidate(serial: token.chipSerial)
         || prompt != nil
 
-    case .terminated:
+    case .indeterminate, .terminated:
       return false
     }
   }
@@ -250,11 +242,15 @@ extension TokenSession {
     disposition: WebEidTokenSignPolicy.Disposition,
     prompt: CollectedPrompt?
   ) throws -> AuthorizedPin1 {
+    guard let epoch = token.contactlessEpoch else {
+      throw TKError(.communicationError)
+    }
     switch disposition {
     case .matched(let lease):
       if let leasedCandidate = Pin1Memory.shared.takeLeasedCandidate(
         serial: token.chipSerial,
-        leaseID: lease.leaseID
+        leaseID: lease.leaseID,
+        forContactlessEpoch: epoch
       ) {
         TokenLog.trace(
           "sign: session=\(sessionID) token=\(token.tokenID) pin1 source=leasedCandidate authorized=true"
@@ -263,32 +259,29 @@ extension TokenSession {
       }
       return try claimPromptPin(prompt, token: token)
 
-    case .indeterminate:
-      return try claimPromptPin(prompt, token: token)
-
     case .unleased:
-      let accepted: Pin1?
-      if let epoch = token.contactlessEpoch {
-        accepted = Pin1Memory.shared.checkoutAccepted(
-          serial: token.chipSerial,
-          forContactlessEpoch: epoch
-        )
-      } else {
-        accepted = Pin1Memory.shared.checkoutAccepted(serial: token.chipSerial)
-      }
-      if let accepted {
+      if let accepted = Pin1Memory.shared.checkoutAccepted(
+        serial: token.chipSerial,
+        forContactlessEpoch: epoch
+      ) {
         TokenLog.trace(
           "sign: session=\(sessionID) token=\(token.tokenID) pin1 source=accepted authorized=true"
         )
         return AuthorizedPin1(pin1: accepted, origin: .acceptedMemory)
       }
-      if let candidate = Pin1Memory.shared.checkoutCandidate(serial: token.chipSerial) {
+      if let candidate = Pin1Memory.shared.checkoutCandidate(
+        serial: token.chipSerial,
+        forContactlessEpoch: epoch
+      ) {
         TokenLog.trace(
           "sign: session=\(sessionID) token=\(token.tokenID) pin1 source=candidate authorized=true"
         )
         return AuthorizedPin1(pin1: candidate, origin: .candidate)
       }
       return try claimPromptPin(prompt, token: token)
+
+    case .indeterminate:
+      throw TKError(.communicationError)
 
     case .terminated:
       throw TKError(.canceledByUser)
@@ -352,10 +345,16 @@ extension TokenSession {
   ) -> any Error {
     token.heldSession.release(reason: .signingFailed)
     switch error {
+    case let tokenError as TokenError:
+      return tokenError.asTKError
+
+    case let tkError as TKError:
+      return tkError
+
     case SmartCardChannel.TransportError.responseTimedOut:
       recordPendingSignForField(token: token, disposition: disposition)
       TokenLog.notice(
-        "sign: transport timed out - requesting scan via tokenNotFound session=\(sessionID)"
+        "sign: pre-PIN transport timed out - requesting scan via tokenNotFound session=\(sessionID)"
       )
       return TKError(.tokenNotFound)
 
@@ -378,12 +377,6 @@ extension TokenSession {
     case let cardError as CardOperationError:
       _ = cardError
       return TKError(.communicationError)
-
-    case let tokenError as TokenError:
-      return tokenError.asTKError
-
-    case let tkError as TKError:
-      return tkError
 
     default:
       recordPendingSignForField(token: token, disposition: disposition)

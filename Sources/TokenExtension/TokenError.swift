@@ -11,6 +11,10 @@ internal enum TokenError: Error {
   case activationRequired
   case authenticationRequired
 
+  /// A PIN-bearing or signing APDU was dispatched and its response was lost,
+  /// so retrying or handing off could repeat a card operation.
+  case cardCommandOutcomeUncertain
+
   /// The leaf certificate DER did not construct a `SecCertificate`.
   case certificateUnreadable
 
@@ -62,6 +66,9 @@ internal enum TokenError: Error {
 
     case .userCancelled:
       TKError(.canceledByUser)
+
+    case .cardCommandOutcomeUncertain:
+      TKError(.communicationError)
 
     case .keychainItemConstructionFailed:
       TKError(.corruptedData)

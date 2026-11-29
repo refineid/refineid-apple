@@ -238,7 +238,34 @@ internal struct CardSignRequestResolverTests {
         expiresAt: Date().addingTimeInterval(WebEidValues.defaultUserInteractionTimeoutSeconds)
       )
       #expect(lease.matches(signingDigest: fromMessage.digest))
+      #expect(lease.matches(signingDigest: fromDigest.digest))
       #expect(!lease.matches(signingDigest: Data(expectedDigest.reversed())))
     }
+  }
+
+  /// ECDSA and RSA profiles refuse cross-family algorithms and wrong digest lengths.
+  @Test
+  internal func profilesRefuseCrossFamilyAlgorithmsAndWrongDigestLengths() {
+    #expect(
+      CardSignRequestResolver.resolve(
+        algorithm: .rsaSignatureMessagePKCS1v15SHA256,
+        input: Self.message,
+        profile: .ecdsaP256
+      ) == nil
+    )
+    #expect(
+      CardSignRequestResolver.resolve(
+        algorithm: .ecdsaSignatureDigestX962SHA256,
+        input: Data(repeating: 0xA5, count: 31),
+        profile: .ecdsaP256
+      ) == nil
+    )
+    #expect(
+      CardSignRequestResolver.resolve(
+        algorithm: .ecdsaSignatureMessageX962SHA256,
+        input: Self.message,
+        profile: .rsa2048
+      ) == nil
+    )
   }
 }

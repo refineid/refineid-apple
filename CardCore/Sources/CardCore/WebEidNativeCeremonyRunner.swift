@@ -4,9 +4,9 @@ import Foundation
 import Security
 
 /// Pure, directly testable orchestrator for the iOS Safari Web eID native
-/// signing ceremony: lease publication, deadline re-checking, positive
-/// single-use receipt verification, cryptographic response verification, and
-/// guaranteed cleanup on every exit path.
+/// signing ceremony: pre-sign certificate profile verification, lease
+/// publication, deadline re-checking, positive single-use receipt verification,
+/// cryptographic response verification, and terminal tombstone preservation.
 public enum WebEidNativeCeremonyRunner {
   /// Inputs for one native Web eID authentication ceremony.
   public struct Request: Sendable {
@@ -62,7 +62,7 @@ public enum WebEidNativeCeremonyRunner {
     /// timeout can revoke the lease file while signing is in flight.
     public let onLeaseInstalled: ((UUID) -> Void)?
 
-    /// Invoked during `defer` cleanup before the lease file is removed.
+    /// Invoked during `defer` cleanup before the lease transitions to terminal.
     public let onLeaseCleared: ((UUID) -> Void)?
 
     /// Creates a dependency bundle.
@@ -96,7 +96,12 @@ public enum WebEidNativeCeremonyRunner {
     let algorithm: SecKeyAlgorithm
   }
 
-  /// Runs one native ceremony end to end, guaranteeing lease/receipt cleanup
+  private enum LeasePublishOutcome {
+    case failed(Outcome)
+    case published(WebEidFreshPinLease)
+  }
+
+  /// Runs one native ceremony end to end, guaranteeing terminal lease cleanup
   /// and refusing to release any signature without a valid single-use receipt.
   public static func run(
     request: Request,
@@ -117,19 +122,23 @@ public enum WebEidNativeCeremonyRunner {
         message: "Could not prepare Web eID authentication payload"
       )
     }
-    let lease = WebEidFreshPinLease(
-      leaseID: UUID(),
-      signingDigest: prepared.expectedDigest,
-      expiresAt: dependencies.now().addingTimeInterval(remaining),
-      cancellationKeyHash: request.cancellationKeyHash
-    )
-    guard dependencies.leaseStore.writeLease(lease, now: dependencies.now()) else {
-      return Self.adjudicateFallback(gate: dependencies.gate)
+    let lease: WebEidFreshPinLease
+    switch Self.publishLease(
+      prepared: prepared,
+      remaining: remaining,
+      request: request,
+      dependencies: dependencies
+    ) {
+    case .failed(let outcome):
+      return outcome
+
+    case .published(let written):
+      lease = written
     }
     dependencies.onLeaseInstalled?(lease.leaseID)
     defer {
       dependencies.onLeaseCleared?(lease.leaseID)
-      dependencies.leaseStore.removeLease(leaseID: lease.leaseID)
+      dependencies.leaseStore.terminateLease(leaseID: lease.leaseID)
       dependencies.leaseStore.removeReceipt(leaseID: lease.leaseID)
     }
     guard !dependencies.gate.isFinished, dependencies.gate.remainingSeconds() > 0 else {
@@ -145,11 +154,62 @@ public enum WebEidNativeCeremonyRunner {
       )
 
     case .failure(let nsError):
-      return Self.adjudicateFailure(nsError, gate: dependencies.gate)
+      return Self.adjudicateFailure(
+        nsError,
+        leaseID: lease.leaseID,
+        request: request,
+        dependencies: dependencies
+      )
+    }
+  }
+
+  private static func publishLease(
+    prepared: PreparedLeaseInput,
+    remaining: TimeInterval,
+    request: Request,
+    dependencies: Dependencies
+  ) -> LeasePublishOutcome {
+    let lease = WebEidFreshPinLease(
+      leaseID: UUID(),
+      signingDigest: prepared.expectedDigest,
+      expiresAt: dependencies.now().addingTimeInterval(remaining),
+      cancellationKeyHash: request.cancellationKeyHash
+    )
+    switch dependencies.leaseStore.writeLease(lease, now: dependencies.now) {
+    case .cancelled:
+      return .failed(
+        Self.adjudicateError(
+          gate: dependencies.gate,
+          code: .userCancelled,
+          message: "User cancelled the Web eID request"
+        )
+      )
+
+    case .storageFailure:
+      return .failed(
+        Self.adjudicateFallback(
+          gate: dependencies.gate,
+          leaseID: nil,
+          request: request,
+          dependencies: dependencies
+        )
+      )
+
+    case .written:
+      return .published(lease)
     }
   }
 
   private static func prepareLeaseInput(for request: Request) -> PreparedLeaseInput? {
+    guard
+      let facts = CertificateFacts(der: request.certificateDER),
+      facts.isAuthenticationLeaf,
+      let secCert = SecCertificateCreateWithData(nil, request.certificateDER as CFData),
+      let publicKey = SecCertificateCopyKey(secCert),
+      CardKeyProfile.resolve(fromPublicKey: publicKey) == request.profile
+    else {
+      return nil
+    }
     let params = WebEidCrypto.authParameters(for: request.profile)
     guard
       let signedPayload = WebEidCrypto.authenticationSignedPayload(
@@ -171,121 +231,5 @@ public enum WebEidNativeCeremonyRunner {
       expectedDigest: expectedDigest,
       algorithm: algorithm
     )
-  }
-
-  private static func verifyAndAdjudicateSuccess(
-    signatureData: Data,
-    lease: WebEidFreshPinLease,
-    request: Request,
-    dependencies: Dependencies
-  ) -> Outcome {
-    // Once `SecKeyCreateSignature` returned a signature, missing, revoked,
-    // expired, or mismatched fresh-PIN confirmation is terminal (never retry
-    // via app handoff after a card signature already occurred). Pre-sign
-    // handoffs go to `RefineID.app`, which prompts directly for PIN 1 without
-    // using `Pin1Memory`.
-    guard
-      let receipt = dependencies.leaseStore.takeReceipt(
-        leaseID: lease.leaseID,
-        now: dependencies.now()
-      )
-    else {
-      return Self.adjudicateError(
-        gate: dependencies.gate,
-        code: .nativeFatal,
-        message: "Missing fresh PIN confirmation for Web eID authentication"
-      )
-    }
-    guard
-      receipt.matches(
-        lease: lease,
-        signature: signatureData,
-        certificateDER: request.certificateDER
-      )
-    else {
-      return Self.adjudicateError(
-        gate: dependencies.gate,
-        code: .nativeFatal,
-        message: "Fresh PIN confirmation did not match this Web eID ceremony"
-      )
-    }
-    let verification = WebEidCrypto.SecKeyAuthenticationResult(
-      origin: request.origin,
-      challengeNonce: request.challengeNonce,
-      certificateDER: request.certificateDER,
-      secKeySignature: signatureData,
-      appVersion: request.appVersion
-    )
-    let payload = WebEidCrypto.makeVerifiedAuthenticationResponse(from: verification)
-    switch dependencies.gate.claimIfWithinDeadline() {
-    case .alreadyClaimed:
-      return .alreadyClaimed
-
-    case .timedOut:
-      return .timedOut
-
-    case .proceed:
-      guard let payload else {
-        return .error(
-          code: .nativeFatal,
-          message: "Authentication signature verification failed"
-        )
-      }
-      return .completed(payload)
-    }
-  }
-
-  private static func adjudicateFailure(
-    _ error: NSError,
-    gate: WebEidCompletionGate
-  ) -> Outcome {
-    switch WebEidTokenErrorDisposition.classify(error) {
-    case .fallbackToApp:
-      return Self.adjudicateFallback(gate: gate)
-
-    case .userCancelled:
-      return Self.adjudicateError(
-        gate: gate,
-        code: .userCancelled,
-        message: "User cancelled the Web eID request"
-      )
-
-    case .nativeFatal:
-      return Self.adjudicateError(
-        gate: gate,
-        code: .nativeFatal,
-        message: "Could not complete Web eID authentication"
-      )
-    }
-  }
-
-  private static func adjudicateFallback(gate: WebEidCompletionGate) -> Outcome {
-    switch gate.claimIfWithinDeadline() {
-    case .alreadyClaimed:
-      .alreadyClaimed
-
-    case .timedOut:
-      .timedOut
-
-    case .proceed(let remaining):
-      .fallbackToApp(remainingSeconds: remaining)
-    }
-  }
-
-  private static func adjudicateError(
-    gate: WebEidCompletionGate,
-    code: WebEidErrorCode,
-    message: String
-  ) -> Outcome {
-    switch gate.claimIfWithinDeadline() {
-    case .alreadyClaimed:
-      .alreadyClaimed
-
-    case .timedOut:
-      .timedOut
-
-    case .proceed:
-      .error(code: code, message: message)
-    }
   }
 }

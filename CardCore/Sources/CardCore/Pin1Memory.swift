@@ -75,6 +75,8 @@ public final class Pin1Memory: Sendable {
     fileprivate let owner: Owner
     fileprivate let epoch: UInt64
     fileprivate let isReaderBound: Bool
+    fileprivate let clearGeneration: UInt64
+    fileprivate let globalClearGeneration: UInt64
   }
 
   internal enum State: Equatable {
@@ -102,6 +104,13 @@ public final class Pin1Memory: Sendable {
     internal let operationID: UUID
     internal let digits: ZeroizingDigitStore
     internal let expiresAt: Date
+    internal let contactlessEpoch: UInt64?
+  }
+
+  private struct GenerationSnapshot {
+    let epoch: UInt64
+    let clearGeneration: UInt64
+    let globalClearGeneration: UInt64
   }
 
   /// `@unchecked Sendable` is sound because `Storage` is accessed exclusively
@@ -111,6 +120,8 @@ public final class Pin1Memory: Sendable {
     internal var leasedCandidates: [UUID: LeasedEntry] = [:]
     internal var cardEpochs: [ChipSerial: UInt64] = [:]
     internal var activeReaderEpochs: [ChipSerial: UInt64] = [:]
+    internal var clearGenerations: [ChipSerial: UInt64] = [:]
+    internal var globalClearGeneration: UInt64 = 0
     internal var expiryTimer: DispatchSourceTimer?
   }
 
@@ -146,7 +157,11 @@ public final class Pin1Memory: Sendable {
   }
 
   private static func isEpochCurrent(_ acceptance: Acceptance, in current: Storage) -> Bool {
-    guard (current.cardEpochs[acceptance.serial] ?? 0) == acceptance.epoch else {
+    guard
+      (current.cardEpochs[acceptance.serial] ?? 0) == acceptance.epoch,
+      (current.clearGenerations[acceptance.serial] ?? 0) == acceptance.clearGeneration,
+      current.globalClearGeneration == acceptance.globalClearGeneration
+    else {
       return false
     }
     if acceptance.isReaderBound {
@@ -214,24 +229,6 @@ public final class Pin1Memory: Sendable {
     return copy.map(Pin1.init(owning:))
   }
 
-  /// Drops this card's unleased value when it is a candidate.
-  public func clearCandidate(serial: ChipSerial) {
-    storage.withLock { current in
-      if current.entries[serial]?.isCandidate == true {
-        current.entries[serial] = nil
-      }
-    }
-  }
-
-  /// Drops this card's value when it is accepted, keeping a staged candidate.
-  public func clearAccepted(serial: ChipSerial) {
-    storage.withLock { current in
-      if current.entries[serial]?.isAccepted == true {
-        current.entries[serial] = nil
-      }
-    }
-  }
-
   /// A copy of the PIN this card accepted, or nil when none is held.
   public func checkoutAccepted(serial: ChipSerial) -> Pin1? {
     let copy: ZeroizingDigitStore? = storage.withLock { current in
@@ -239,20 +236,6 @@ public final class Pin1Memory: Sendable {
       return ZeroizingDigitStore(bytes: entry.digits.bytes)
     }
     return copy.map(Pin1.init(owning:))
-  }
-
-  /// Applies ``Pin1Retention`` to the probe that precedes a PIN-bearing command.
-  @discardableResult
-  public func retain(
-    after probe: RetryProbeOutcome,
-    serial: ChipSerial,
-    pristineAllowance: UInt8 = RetryCount.pristineAllowance
-  ) -> Bool {
-    guard Pin1Retention.permitsHolding(after: probe, allowance: pristineAllowance) else {
-      clearAccepted(serial: serial)
-      return false
-    }
-    return true
   }
 
   /// Copies `pin` for acceptance bound explicitly to `target`.
@@ -274,6 +257,13 @@ public final class Pin1Memory: Sendable {
     of pin: borrowing Pin1,
     boundTo target: AcceptanceTarget
   ) -> Acceptance {
+    let snapshot = storage.withLock { current in
+      GenerationSnapshot(
+        epoch: current.cardEpochs[target.serial] ?? 0,
+        clearGeneration: current.clearGenerations[target.serial] ?? 0,
+        globalClearGeneration: current.globalClearGeneration
+      )
+    }
     let epoch: UInt64
     let isReaderBound: Bool
     if let insertion = target.readerInsertion {
@@ -283,7 +273,7 @@ public final class Pin1Memory: Sendable {
       epoch = contactlessEpoch.value
       isReaderBound = false
     } else {
-      epoch = storage.withLock { current in current.cardEpochs[target.serial] ?? 0 }
+      epoch = snapshot.epoch
       isReaderBound = false
     }
     return Acceptance(
@@ -291,7 +281,9 @@ public final class Pin1Memory: Sendable {
       digits: pin.cachedCopy(),
       owner: target.owner,
       epoch: epoch,
-      isReaderBound: isReaderBound
+      isReaderBound: isReaderBound,
+      clearGeneration: snapshot.clearGeneration,
+      globalClearGeneration: snapshot.globalClearGeneration
     )
   }
 

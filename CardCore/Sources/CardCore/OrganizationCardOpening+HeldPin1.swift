@@ -32,19 +32,24 @@ extension OrganizationCardOpening {
     /// Originating contactless lifecycle epoch, or `nil` for reader tokens.
     public let contactlessEpoch: Pin1Memory.LifecycleEpoch?
 
-    /// Records over `memory`, `rejected`, `owner`, and optional transport lifecycle markers.
+    /// Whether cached accepted PIN 1 reuse is permitted when `entered` is nil.
+    public let allowCachedPin1: Bool
+
+    /// Records over `memory`, `rejected`, `owner`, and optional lifecycle/cache policy.
     public init(
       memory: Pin1Memory,
       rejected: RejectedPinMemory,
       owner: Pin1Memory.Owner,
       readerInsertion: Pin1Memory.ReaderInsertion? = nil,
-      contactlessEpoch: Pin1Memory.LifecycleEpoch? = nil
+      contactlessEpoch: Pin1Memory.LifecycleEpoch? = nil,
+      allowCachedPin1: Bool = true
     ) {
       self.memory = memory
       self.rejected = rejected
       self.owner = owner
       self.readerInsertion = readerInsertion
       self.contactlessEpoch = contactlessEpoch
+      self.allowCachedPin1 = allowCachedPin1
     }
   }
 
@@ -56,6 +61,9 @@ extension OrganizationCardOpening {
 
     /// The typed PIN's acceptance; nil when the held PIN opened it.
     public let acceptance: Pin1Memory.Acceptance?
+
+    /// True ONLY when PACE succeeded using a freshly entered PIN (never memory).
+    public let usedEnteredPin: Bool
   }
 
   /// PACE with the PIN 1 an operation spends: `entered` when the holder
@@ -80,7 +88,10 @@ extension OrganizationCardOpening {
       spending = .entered
 
     case .none:
-      guard let held = Self.checkoutHeldPin1(serial: serial, records: records) else {
+      guard
+        records.allowCachedPin1,
+        let held = Self.checkoutHeldPin1(serial: serial, records: records)
+      else {
         throw Pin1Unsettled.entryRequired
       }
       pin = held
@@ -115,7 +126,11 @@ extension OrganizationCardOpening {
     }
     records.memory.retain(after: opened.pinState, serial: serial)
     try opened.operations.selectCardApplication()
-    return Pin1Opening(opened: opened, acceptance: acceptance)
+    return Pin1Opening(
+      opened: opened,
+      acceptance: acceptance,
+      usedEnteredPin: spending == .entered
+    )
   }
 
   private static func checkoutHeldPin1(serial: ChipSerial, records: Pin1Records) -> Pin1? {

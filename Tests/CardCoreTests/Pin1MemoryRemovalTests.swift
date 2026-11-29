@@ -164,10 +164,12 @@ internal struct Pin1MemoryRemovalTests {
     )
     let stalePreReaderNfc = try #require(maybeStale)
 
-    // Reader insertion commits a reader-owned PIN; before removal KVO fires,
-    // contactless checkout under initialNfcEpoch refuses the reader PIN, and
-    // recordContactlessAcquisition immediately clears it and advances the epoch.
+    // Reader insertion commits a reader-owned PIN; stale pre-reader NFC is
+    // rejected immediately, contactless checkout refuses reader PIN before KVO,
+    // and recordContactlessAcquisition clears reader ownership and advances epoch.
     let readerInsertion = memory.recordReaderInsertion(serial: card)
+    memory.commit(stalePreReaderNfc)
+    #expect(!memory.holdsAccepted(serial: card))
     let readerAcceptance = try Self.makeAcceptance(
       digits: Self.digits, serial: card, readerInsertion: readerInsertion, in: memory
     )
@@ -180,11 +182,11 @@ internal struct Pin1MemoryRemovalTests {
     let postReaderNfcEpoch = memory.recordContactlessAcquisition(serial: card)
     #expect(!memory.holdsAccepted(serial: card))
 
-    // Stale pre-reader NFC acceptance (epoch 0) is rejected after transport transition.
+    // Stale pre-reader NFC acceptance (epoch 0) stays rejected after transport transition.
     memory.commit(stalePreReaderNfc)
     #expect(!memory.holdsAccepted(serial: card))
 
-    // Fresh NFC commit at postReaderNfcEpoch succeeds and survives late reader KVO removal.
+    // Fresh NFC commit succeeds, survives late reader KVO, and reader checkout refuses it.
     let maybeFresh = memory.acceptance(
       of: Self.pin(Self.otherDigits),
       boundTo: Pin1Memory.AcceptanceTarget(
@@ -196,5 +198,29 @@ internal struct Pin1MemoryRemovalTests {
     memory.commit(freshNfcAcceptance)
     memory.clear(serial: card, forReaderInsertion: readerInsertion)
     #expect(memory.holdsAccepted(serial: card, forContactlessEpoch: postReaderNfcEpoch))
+    let readerSeesNfcPin = present(
+      memory.checkoutAccepted(serial: card, forReaderInsertion: readerInsertion)
+    )
+    #expect(!readerSeesNfcPin)
+  }
+
+  @Test("Explicit clear(serial:) and clearAll() invalidate in-flight acceptances")
+  internal func explicitClearAndClearAllInvalidateInFlightAcceptances() throws {
+    let memory = Pin1Memory()
+    let card = try Self.serial("SYNTHETIC-A")
+    let insertion = memory.recordReaderInsertion(serial: card)
+    let beforeClear = try Self.makeAcceptance(
+      digits: Self.digits, serial: card, readerInsertion: insertion, in: memory
+    )
+    memory.clear(serial: card)
+    memory.commit(beforeClear)
+    #expect(!memory.holdsAccepted(serial: card))
+
+    let beforeClearAll = try Self.makeAcceptance(
+      digits: Self.otherDigits, serial: card, readerInsertion: insertion, in: memory
+    )
+    memory.clearAll()
+    memory.commit(beforeClearAll)
+    #expect(!memory.holdsAccepted(serial: card))
   }
 }
