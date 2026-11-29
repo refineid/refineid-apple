@@ -13,14 +13,20 @@
 	<dict>
 		<key>NSExtensionAttributes</key>
 		<dict>
-			<!-- A0000002471001 is the ICAO eMRTD LDS application. A Finnish
-			     ID card genuinely implements it - the card is a travel
-			     document - and, unlike the PKCS#15 application, it is
-			     selectable over the contactless interface BEFORE PACE has
-			     run. PKCS#15 answers SW=6982 until then, so polling with
-			     it would surface nothing. -->
+			<!-- Pre-PACE contactless AIDs polled by ctkd:
+			     - A0000002471001: ICAO eMRTD LDS (Finnish FINEID travel-document ID cards)
+			     - A0000000181002030000000000000001: EstEID 2025 (Thales MultiApp v5.1)
+			     - A000000077010800070000FE00000100: EstEID 2018 (IDEMIA Cosmo v8 IAS-ECC)
+			     - A000000077030C60000000FE00000500: EstEID 2018 v2 (IDEMIA Cosmo X IAS-ECC)
+			     Unlike PKCS#15 (which answers SW=6982 until PACE completes), each of
+			     these AIDs answers SELECT over NFC before PACE so ctkd surfaces the card. -->
 			<key>com.apple.ctk.aid</key>
-			<string>A0000002471001</string>
+			<array>
+				<string>A0000002471001</string>
+				<string>A0000000181002030000000000000001</string>
+				<string>A000000077010800070000FE00000100</string>
+				<string>A000000077030C60000000FE00000500</string>
+			</array>
 			<key>com.apple.ctk.class-id</key>
 			<string>fi.refineid.ReFineID.discovery</string>
 			<key>com.apple.ctk.driver-class</key>

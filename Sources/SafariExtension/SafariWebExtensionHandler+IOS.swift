@@ -86,12 +86,10 @@
       context: NSExtensionContext
     ) {
       guard let metadata = Self.handoffMetadata(for: command) else {
-        Self.complete(
+        Self.completeError(
           context,
-          dictionary: WebEidError(
-            code: .nativeInvalidArgument,
-            message: "Unsupported interactive Web eID command"
-          ).responseDictionary()
+          code: .nativeInvalidArgument,
+          message: "Unsupported interactive Web eID command"
         )
         return
       }
@@ -115,14 +113,16 @@
       guard store.writeHandoffBinding(binding), store.writeRequest(request) else {
         store.removeHandoffBinding(nonce: nonce)
         store.removeRequest(nonce: nonce)
+        Self.traceDebug("\(metadata.action) -> bridge-write-failed")
         Self.logger.error("web-eid: App Group container unavailable")
-        let error = WebEidError(
+        Self.completeError(
+          context,
           code: .nativeFatal,
           message: "RefineID App Group container is unavailable"
         )
-        Self.complete(context, dictionary: error.responseDictionary())
         return
       }
+      Self.traceDebug("\(metadata.action) -> ios-handoff")
       let expiresAtMs = Int(
         (expiresAt.timeIntervalSince1970 * WebEidValues.millisecondsPerSecond).rounded()
       )
@@ -158,6 +158,8 @@
       }
       if let response = store.takeResponse(nonce: nonce) {
         store.removeHandoffBinding(nonce: nonce)
+        let outcome = response.error.map { "error:\($0.code.rawValue)" } ?? "ok"
+        Self.traceDebug("poll(\(binding.action)) -> \(outcome)")
         var payload = response.toExtensionDictionary()
         payload["handoffAction"] = binding.action
         Self.complete(context, dictionary: payload)

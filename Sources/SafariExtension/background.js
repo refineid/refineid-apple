@@ -364,8 +364,8 @@
     });
   }
 
-  browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (!message || typeof message.action !== "string") return false;
+  browser.runtime.onMessage.addListener((message, sender) => {
+    if (!message || typeof message.action !== "string") return undefined;
 
     let promise;
     if (message.action === "web-eid:status") {
@@ -378,18 +378,12 @@
       promise = handleInteractive(message, sender);
     }
 
-    promise
-      .then((response) => sendResponse(response))
-      .catch((error) =>
-        sendResponse(
-          makeFailure(
-            message.expectedAction || message.action,
-            "ERR_WEBEID_UNKNOWN_ERROR",
-            (error && error.message) || "Unexpected extension error"
-          )
-        )
-      );
-
-    return true;
+    return promise.catch((error) =>
+      makeFailure(
+        message.expectedAction || message.action,
+        "ERR_WEBEID_UNKNOWN_ERROR",
+        (error && error.message) || "Unexpected extension error"
+      )
+    );
   });
 })();

@@ -20,12 +20,11 @@ import Foundation
 /// `RefineIDTokenExtension.TokenDriver` mints the real token from a plist
 /// that declares no AID.
 ///
-/// The advertised AID is the ICAO eMRTD LDS application, chosen because a
-/// Finnish ID card implements it as a travel document and answers a SELECT
-/// for it before PACE has run, which the PKCS#15 application does not.
-/// Measured on 2026-08-04, that SELECT is answered on either interface -
-/// contact as well as contactless - though every file inside stays sealed
-/// until PACE, so what discovery gains is only the answer itself.
+/// The advertised AIDs cover every supported contactless card before PACE
+/// runs: ICAO eMRTD LDS for Finnish FINEID cards, the Thales MultiApp v5.1
+/// global AID for Estonian EstEID 2025 cards, and the IDEMIA IAS-ECC root
+/// AIDs for Estonian EstEID 2018 / 2018 v2 cards. Every file inside stays
+/// sealed until PACE, so what discovery gains is only surfacing the card.
 ///
 /// On macOS the extension still builds and installs; there is no NFC slot
 /// there, so it is simply never asked for anything.

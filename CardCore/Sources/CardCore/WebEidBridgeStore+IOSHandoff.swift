@@ -6,6 +6,11 @@ import Foundation
 /// Persisted cancellation markers and sender bindings for the two-phase iOS
 /// Safari Web eID handoff.
 extension WebEidBridgeStore {
+  #if DEBUG
+    private static let debugTraceFilename = "debug-trace.log"
+    private static let debugTraceMaximumBytes = 4_096
+  #endif
+
   /// Writes an atomic `0600` cancellation marker so the containing app aborts
   /// an already-claimed ceremony before touching the card.
   @discardableResult
@@ -67,4 +72,48 @@ extension WebEidBridgeStore {
     let fileURL = directory.appendingPathComponent(nonce.uuidString + Self.handoffSuffix)
     _ = Darwin.unlink(fileURL.path)
   }
+
+  #if DEBUG
+    /// Appends one sanitized protocol-lifecycle line (`#if DEBUG` only) to a
+    /// bounded `0600` `O_NOFOLLOW` log inside the bridge directory.
+    ///
+    /// Callers must pass only static command/outcome tokens; never pass origins,
+    /// nonces, challenges, certificates, hashes, or cardholder data.
+    public func appendDebugTrace(_ event: String) {
+      guard let folder = ensureDirectory() else { return }
+      let fileURL = folder.appendingPathComponent(Self.debugTraceFilename)
+      let timestamp = ISO8601DateFormatter().string(from: Date())
+      let sanitized = event.replacingOccurrences(of: "\n", with: " ")
+      let entry = Data("\(timestamp) \(sanitized)\n".utf8)
+      var combined = Self.readRegularFileNoFollow(at: fileURL) ?? Data()
+      combined.append(entry)
+      if combined.count > Self.debugTraceMaximumBytes {
+        let excess = combined.count - Self.debugTraceMaximumBytes
+        let trimmed = combined.dropFirst(excess)
+        if let newlineIndex = trimmed.firstIndex(of: UInt8(ascii: "\n")) {
+          combined = Data(trimmed[trimmed.index(after: newlineIndex)...])
+        } else {
+          combined = Data(trimmed)
+        }
+      }
+      let tempURL = folder.appendingPathComponent(Self.tempPrefix + UUID().uuidString)
+      guard Self.writeSecureFile(combined, to: tempURL) else { return }
+      if Darwin.rename(tempURL.path, fileURL.path) != 0 {
+        _ = Darwin.unlink(tempURL.path)
+      }
+    }
+
+    /// Reads the sanitized `#if DEBUG` bridge trace lines, or empty when absent.
+    public func readDebugTrace() -> [String] {
+      guard let directory else { return [] }
+      let fileURL = directory.appendingPathComponent(Self.debugTraceFilename)
+      guard
+        let data = Self.readRegularFileNoFollow(at: fileURL),
+        let text = String(data: data, encoding: .utf8)
+      else {
+        return []
+      }
+      return text.split(whereSeparator: \.isNewline).map(String.init)
+    }
+  #endif
 }

@@ -15,10 +15,35 @@
   const IOS_POLL_ACTION = "web-eid:ios-poll";
   const IOS_CANCEL_ACTION = "web-eid:ios-cancel";
   const IOS_POLL_INTERVAL_MS = 350;
+  const RUNTIME_RETRY_DELAY_MS = 150;
+  const MAX_CONSECUTIVE_POLL_ERRORS = 5;
   const UUID_PATTERN =
     /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
   let activeHandoffAbort = null;
+
+  function delay(ms) {
+    return new Promise((resolve) => window.setTimeout(resolve, ms));
+  }
+
+  async function sendRuntimeMessage(payload, retries) {
+    let lastError = null;
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      try {
+        const response = await browser.runtime.sendMessage(payload);
+        if (response !== undefined) {
+          return response;
+        }
+        lastError = new Error("Extension background did not reply");
+      } catch (error) {
+        lastError = error;
+      }
+      if (attempt < retries) {
+        await delay(RUNTIME_RETRY_DELAY_MS);
+      }
+    }
+    throw lastError || new Error("Extension bridge failed");
+  }
 
   function localized(key, fallback) {
     try {
@@ -221,6 +246,7 @@
         : Date.now() + 120000;
     let finished = false;
     let polling = false;
+    let consecutivePollErrors = 0;
     let timerId = null;
 
     const finish = (response) => {
@@ -260,12 +286,16 @@
       polling = true;
       try {
         // Always check for a timely completed response before timing out.
-        const reply = await browser.runtime.sendMessage({
-          action: IOS_POLL_ACTION,
-          expectedAction: handoff.action,
-          nonce: handoff.nonce,
-        });
+        const reply = await sendRuntimeMessage(
+          {
+            action: IOS_POLL_ACTION,
+            expectedAction: handoff.action,
+            nonce: handoff.nonce,
+          },
+          0
+        );
         if (finished) return;
+        consecutivePollErrors = 0;
         if (reply && reply.pending === true) {
           if (expired) {
             cancel("timeout");
@@ -277,6 +307,10 @@
         if (finished) return;
         if (expired) {
           cancel("timeout");
+          return;
+        }
+        consecutivePollErrors += 1;
+        if (consecutivePollErrors < MAX_CONSECUTIVE_POLL_ERRORS) {
           return;
         }
         finish({
@@ -361,7 +395,8 @@
     window.postMessage({ action: `${action}-ack` }, event.origin);
 
     try {
-      const response = await browser.runtime.sendMessage(event.data);
+      const retries = action === "web-eid:status" ? 1 : 0;
+      const response = await sendRuntimeMessage(event.data, retries);
       if (response && response.handoff === IOS_HANDOFF_KIND) {
         runIOSHandoff(response, event.origin);
         return;
@@ -374,7 +409,10 @@
         {
           action: `${action}-failure`,
           error: {
-            code: "ERR_WEBEID_UNKNOWN_ERROR",
+            code:
+              action === "web-eid:status"
+                ? "ERR_WEBEID_NATIVE_UNAVAILABLE"
+                : "ERR_WEBEID_UNKNOWN_ERROR",
             message: (error && error.message) || "Extension bridge failed",
           },
         },

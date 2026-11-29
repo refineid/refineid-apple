@@ -407,7 +407,13 @@ private func releaseDeclaresAID(_ plistURL: URL) -> Bool {
   let plist = releasePlist(at: plistURL)
   let extensionDictionary = plist["NSExtension"] as? [String: Any]
   let attributes = extensionDictionary?["NSExtensionAttributes"] as? [String: Any]
-  return attributes?["com.apple.ctk.aid"] != nil
+  if let aid = attributes?["com.apple.ctk.aid"] as? String {
+    return !aid.isEmpty
+  }
+  if let aids = attributes?["com.apple.ctk.aid"] as? [String] {
+    return aids.contains { !$0.isEmpty }
+  }
+  return false
 }
 
 private func releaseExtensionConfiguration(

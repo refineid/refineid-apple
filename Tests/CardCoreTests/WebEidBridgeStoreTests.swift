@@ -212,4 +212,26 @@ internal struct WebEidBridgeStoreTests {
     #expect(store.readHandoffBinding(nonce: nonce) == nil)
     #expect(!store.isCancelled(nonce: nonce))
   }
+
+  #if DEBUG
+    @Test("Debug bridge trace appends sanitized bounded entries with 0600 permissions")
+    internal func debugBridgeTraceAppendsAndBounds() throws {
+      let tempDir = try Self.makeTempBridgeDirectory()
+      defer { try? FileManager.default.removeItem(at: tempDir) }
+
+      let store = WebEidBridgeStore(directory: tempDir)
+      store.appendDebugTrace("status -> ok")
+      store.appendDebugTrace("web-eid:authenticate -> ios-handoff")
+
+      let lines = store.readDebugTrace()
+      #expect(lines.count == 2)
+      #expect(lines[0].hasSuffix(" status -> ok"))
+      #expect(lines[1].hasSuffix(" web-eid:authenticate -> ios-handoff"))
+
+      let traceFile = tempDir.appendingPathComponent("debug-trace.log")
+      let attributes = try FileManager.default.attributesOfItem(atPath: traceFile.path)
+      let mode = try #require(attributes[.posixPermissions] as? Int)
+      #expect((mode & Fixtures.permissionsMask) == WebEidValues.bridgeFilePermissions)
+    }
+  #endif
 }
