@@ -46,9 +46,9 @@ public enum WebEidTokenSelector {
   /// in-Safari `SecKeyCreateSignature` (excluding credential-only entries and
   /// displaced legacy remote tokens).
   public static func isLocalCardTokenID(_ tokenID: String) -> Bool {
-    let credentialEntryPrefix =
+    let credentialEntryID =
       CardTokenNamespace.tokenPrefix + DriverConfiguredCredentials.configurationInstanceID
-    if tokenID.hasPrefix(credentialEntryPrefix) {
+    if tokenID == credentialEntryID {
       return false
     }
     if CardTokenNamespace.isDisplacedRemoteCardToken(tokenIdentifier: tokenID) {

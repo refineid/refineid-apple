@@ -57,13 +57,49 @@ internal struct WebEidSecKeyTests {
     return token
   }
 
+  private static func makeRejectedCertificates(
+    authKey: SecKey,
+    otherKey: SecKey
+  ) throws -> [Data] {
+    [
+      Data([0x30, 0x00]),
+      try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+        privateKey: otherKey,
+        kind: .ecP256,
+        keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage
+      ),
+      try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+        privateKey: authKey,
+        kind: .ecP256,
+        keyUsageByte: WebEidTestCertificateFactory.nonRepudiationUsage
+      ),
+      try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+        privateKey: authKey,
+        kind: .ecP256,
+        keyUsageByte: WebEidTestCertificateFactory.digitalSignatureAndNonRepudiationUsage
+      ),
+      try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+        privateKey: authKey,
+        kind: .ecP256,
+        keyUsageByte: WebEidTestCertificateFactory.digitalSignatureAndKeyCertSignUsage
+      ),
+      try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+        privateKey: authKey,
+        kind: .ecP256,
+        keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
+        extendedKeyUsageOids: [SignOids.timestampingKeyPurpose]
+      ),
+    ]
+  }
+
   @Test("P-384 SecKey signature matches independent SHA-384 Web eID vector")
   internal func p384SecKeySignatureMatchesIndependentVector() throws {
     let privateKey = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP384)
     let certDER = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
       privateKey: privateKey,
       kind: .ecP384,
-      keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage
+      keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
+      extendedKeyUsageOids: [SignOids.clientAuthentication]
     )
     let originString = "https://tara.ria.ee"
     let origin = try #require(WebEidOrigin(rawValue: originString))
@@ -141,8 +177,8 @@ internal struct WebEidSecKeyTests {
     )
   }
 
-  @Test("P-256 and RSA-2048 SecKey signatures produce verified Web eID tokens")
-  internal func p256AndRsa2048SecKeySignaturesVerify() throws {
+  @Test("P-256, RSA-2048, and RSA-3072 SecKey signatures produce verified Web eID tokens")
+  internal func p256AndRsaSecKeySignaturesVerifyEndToEnd() throws {
     let originString = "https://web-eid.eu"
     let origin = try #require(WebEidOrigin(rawValue: originString))
     let sha256Payload =
@@ -152,6 +188,7 @@ internal struct WebEidSecKeyTests {
     let cases = [
       ProfileCase(kind: .ecP256, profile: .ecdsaP256, expectedJws: WebEidValues.jwsEs256),
       ProfileCase(kind: .rsa2048, profile: .rsa2048, expectedJws: WebEidValues.jwsRs256),
+      ProfileCase(kind: .rsa3072, profile: .rsa3072, expectedJws: WebEidValues.jwsRs256),
     ]
     for item in cases {
       let privateKey = try WebEidTestCertificateFactory.makeEphemeralKey(item.kind)
@@ -174,14 +211,10 @@ internal struct WebEidSecKeyTests {
       let rawSig = try #require(Data(base64Encoded: token.signature))
       #expect(rawSig.count == item.profile.rawSignatureLength)
     }
-    #expect(
-      WebEidCrypto.secKeyAuthenticationAlgorithm(for: .rsa3072)
-        == .rsaSignatureMessagePKCS1v15SHA256
-    )
   }
 
-  @Test("Verification rejects malformed, mismatched, and non-repudiation certificates")
-  internal func verificationRejectsInvalidMismatchedAndQualifiedCertificates() throws {
+  @Test("Verification rejects malformed, mismatched, QES, CA, and non-clientAuth EKU certificates")
+  internal func verificationRejectsNonAuthenticationCertificates() throws {
     let origin = try #require(WebEidOrigin(rawValue: "https://tara.ria.ee"))
     let payload = try #require(
       WebEidCrypto.authenticationSignedPayload(
@@ -192,24 +225,12 @@ internal struct WebEidSecKeyTests {
     )
     let authKey = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
     let otherKey = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
-    let otherCertDER = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
-      privateKey: otherKey,
-      kind: .ecP256,
-      keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage
-    )
-    let qesCertDER = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
-      privateKey: authKey,
-      kind: .ecP256,
-      keyUsageByte: WebEidTestCertificateFactory.nonRepudiationUsage
-    )
     let authSig = try Self.signPayload(
       payload,
       with: authKey,
       algorithm: WebEidCrypto.secKeyAuthenticationAlgorithm(for: .ecdsaP256)
     )
-
-    #expect(CertificateFacts(der: qesCertDER)?.isAuthenticationLeaf == false)
-    for badCert in [Data([0x30, 0x00]), otherCertDER, qesCertDER] {
+    for badCert in try Self.makeRejectedCertificates(authKey: authKey, otherKey: otherKey) {
       #expect(
         WebEidCrypto.makeVerifiedAuthenticationResponse(
           from: WebEidCrypto.SecKeyAuthenticationResult(

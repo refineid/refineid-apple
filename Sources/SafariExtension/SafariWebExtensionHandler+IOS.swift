@@ -114,10 +114,20 @@
     ) -> Bool {
       guard let rawCommand = message["command"] as? String else { return false }
       if rawCommand == Self.cancelNativeCommandName {
-        if let rawOrigin = message["origin"] as? String {
-          Self.cancelActiveNativeAuth(origin: rawOrigin, tabId: message["tabId"] as? Int)
+        let cancelled: Bool
+        if let rawRequestId = message["requestId"] as? String,
+          !rawRequestId.isEmpty,
+          let rawOrigin = message["origin"] as? String
+        {
+          cancelled = Self.cancelActiveNativeAuth(
+            requestId: rawRequestId,
+            origin: rawOrigin,
+            tabId: message["tabId"] as? Int
+          )
+        } else {
+          cancelled = false
         }
-        Self.complete(context, dictionary: ["cancelled": true])
+        Self.complete(context, dictionary: ["cancelled": cancelled])
         return true
       }
       guard rawCommand == Self.pollCommandName || rawCommand == Self.cancelCommandName else {

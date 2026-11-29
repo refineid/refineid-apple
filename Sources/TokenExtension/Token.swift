@@ -96,6 +96,10 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
   /// drops only a value this token committed.
   internal let pin1Owner = Pin1Memory.Owner()
 
+  /// Monotonic reader-insertion marker for contact/steady-field tokens,
+  /// preventing delayed slot-removal callbacks from clearing a reinserted card's PIN.
+  internal let readerInsertion: Pin1Memory.ReaderInsertion?
+
   /// The card session taken at the mint and kept open for the signature.
   ///
   /// Empty on the contact path, which opens a session per operation.
@@ -142,6 +146,11 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     self.cardNumbering = material.identity.cardNumbering
     self.instanceID = material.instanceID
     self.smartCard = smartCard
+    // A newly inserted reader card never inherits a cached or staged PIN 1
+    // from a prior insertion or contactless session.
+    self.readerInsertion = Pin1Memory.shared.recordReaderInsertion(
+      serial: material.identity.chipSerial
+    )
     super.init(
       smartCard: smartCard,
       aid: aid,
@@ -149,9 +158,6 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
       tokenDriver: tokenDriver
     )
     delegate = self
-    // A newly inserted reader card never inherits a cached or staged PIN 1
-    // from a prior insertion or contactless session.
-    Pin1Memory.shared.clear(serial: chipSerial)
     observeSlotState(of: smartCard)
     TokenLog.info(
       "Token.init(reader): id=\(tokenID) profile=\(String(describing: material.profile))"
@@ -204,6 +210,7 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     self.cardNumbering = material.identity.cardNumbering
     self.instanceID = material.instanceID
     self.smartCard = smartCard
+    self.readerInsertion = nil
     super.init(
       smartCard: smartCard,
       aid: aid,

@@ -80,6 +80,9 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     guard let cardToken = token as? Token, !cardToken.isRevoked else {
       throw TKError(.tokenNotFound)
     }
+    if Pin1Memory.shared.syncFreshPinFence() {
+      PendingSigningState.shared.clear()
+    }
 
     // The constraint names the credential: each published key carries
     // its own, so the qualified key can never be satisfied by a PIN1
@@ -136,8 +139,11 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     correlationID: String
   ) -> TKTokenAuthOperation {
     let serial = cardToken.chipSerial
-    FreshPinRequirement.shared.consumeAndEnforce(on: Pin1Memory.shared)
-    if Pin1Memory.shared.holdsValue(serial: serial) {
+    let hasReusablePin =
+      Pin1Memory.shared.holdsAccepted(serial: serial)
+      || (PendingSigningState.shared.isPendingSign
+        && Pin1Memory.shared.holdsCandidate(serial: serial))
+    if hasReusablePin {
       TokenLog.info(
         "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) "
           + "session=\(sessionID) - satisfied from memory"
@@ -246,6 +252,9 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     cardToken.heldSession.cancelActivityTimeout()
     guard !cardToken.isRevoked else {
       throw TKError(.tokenNotFound)
+    }
+    if Pin1Memory.shared.syncFreshPinFence() {
+      PendingSigningState.shared.clear()
     }
     if (keyObjectID as? String) == Token.signObjectID {
       return try qualifiedThroughReader(

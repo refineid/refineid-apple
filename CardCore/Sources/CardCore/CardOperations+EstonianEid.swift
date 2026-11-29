@@ -99,23 +99,29 @@ extension CardOperations {
       let trailingOffset = ReadOffset(value: UInt16(DocumentNumber.characterCount)),
       let oneByte = ExpectedResponseLength(count: 1)
     else {
-      preconditionFailure("Static EstEID document-number read parameters must be valid")
+      throw CardOperationError.tokenInfoMalformed
     }
     let exact = try transmit(.readBinary(offset: start, expectedLength: exactLength))
     guard exact.statusWord == .success || exact.statusWord == .endOfFile else {
       throw CardOperationError.readFailed(.unexpectedStatus(exact.statusWord))
     }
-    guard exact.payload.count == DocumentNumber.characterCount else {
+    if exact.payload.isEmpty {
       throw CardOperationError.readFailed(.emptyFile)
     }
-    let trailing = try transmit(.readBinary(offset: trailingOffset, expectedLength: oneByte))
-    guard trailing.payload.isEmpty else {
+    guard exact.payload.count == DocumentNumber.characterCount else {
       throw CardOperationError.tokenInfoMalformed
     }
-    guard trailing.statusWord == .endOfFile || trailing.statusWord == .wrongParametersP1P2 else {
+    let trailing = try transmit(.readBinary(offset: trailingOffset, expectedLength: oneByte))
+    switch trailing.statusWord {
+    case .endOfFile, .wrongParametersP1P2, .success:
+      guard trailing.payload.isEmpty else {
+        throw CardOperationError.tokenInfoMalformed
+      }
+      return exact.payload
+
+    default:
       throw CardOperationError.readFailed(.unexpectedStatus(trailing.statusWord))
     }
-    return exact.payload
   }
 
   /// Reads the EstEID 2018 document number from `MF / EF.D003` (DER TLV),

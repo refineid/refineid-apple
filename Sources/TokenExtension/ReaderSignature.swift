@@ -34,7 +34,6 @@ internal enum ReaderSignature {
     request: SignRequest,
     token: Token
   ) throws -> Data {
-    FreshPinRequirement.shared.consumeAndEnforce(on: Pin1Memory.shared)
     if case .organizationPin = unsealing {
       return try OrganizationSignature.authenticate(
         on: channel, enteredPin: enteredPin, request: request, token: token)
@@ -271,7 +270,6 @@ internal enum ReaderSignature {
     pristineAllowance: UInt8
   ) {
     guard
-      FreshPinRequirement.shared.permitsAcceptedPinCommit(),
       let entered = enteredPin,
       let accepted = Pin1(digits: entered),
       let acceptance = Pin1Memory.shared.acceptance(

@@ -81,10 +81,15 @@ public enum WebEidValues {
   /// Darwin notification posted when Safari cancels a pending iOS Web eID request.
   public static let cancelNotification = "fi.refineid.webeid.cancel"
 
-  /// Darwin notification posted before and after an in-Safari native Web eID
-  /// `SecKeyCreateSignature` authentication so the token extension clears
-  /// cached PIN 1 values and forces a fresh system PIN prompt showing the origin.
-  public static let freshPinRequiredNotification = "fi.refineid.webeid.fresh-pin-required"
+  /// Darwin notification posted on iOS right before an in-Safari native Web eID
+  /// `SecKeyCreateSignature` so the token extension atomically clears cached
+  /// PIN 1 state and suppresses accepted-PIN reuse for the duration of the ceremony.
+  public static let freshPinBeginNotification = "fi.refineid.webeid.fresh-pin-begin"
+
+  /// Darwin notification posted on iOS right after an in-Safari native Web eID
+  /// `SecKeyCreateSignature` finishes or cancels so any orphaned PIN 1 state is
+  /// cleared and normal mTLS PIN 1 caching resumes.
+  public static let freshPinEndNotification = "fi.refineid.webeid.fresh-pin-end"
 
   /// POSIX mode `0700` for the private Web eID IPC directory.
   public static let bridgeDirectoryPermissions = 0o700

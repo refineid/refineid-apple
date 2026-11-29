@@ -83,7 +83,6 @@ extension TokenSession {
   }
 
   private func resolveAuthorizedPin(token: Token) throws -> AuthorizedPin1 {
-    FreshPinRequirement.shared.consumeAndEnforce(on: Pin1Memory.shared)
     if let accepted = Pin1Memory.shared.checkoutAccepted(serial: token.chipSerial) {
       TokenLog.trace(
         "sign: session=\(sessionID) token=\(token.tokenID) pin1 source=accepted authorized=true"

@@ -48,29 +48,72 @@ extension WebEidCrypto {
   private static let ecdsaP256CoordinateOctets = 32
   private static let ecdsaP384CoordinateOctets = 48
 
-  /// Returns the `SecKeyAlgorithm` derived from `parameters.cardAlgorithm`
-  /// so outer hashing and signature padding stay locked to ``authParameters(for:)``.
+  /// Returns the `SecKeyAlgorithm` derived from `parameters` so outer hashing
+  /// and signature padding stay locked to ``authParameters(for:)``.
   public static func secKeyAuthenticationAlgorithm(
     for parameters: AuthParameters
   ) -> SecKeyAlgorithm {
-    switch (parameters.cardAlgorithm.scheme, parameters.cardAlgorithm.hash) {
-    case (.ecdsa, .sha256):
+    precondition(
+      parameters.cardAlgorithm.hash == parameters.hashFunction.signingHash,
+      "AuthParameters cardAlgorithm hash must match WebEidHashFunction"
+    )
+    switch parameters.cardAlgorithm.scheme {
+    case .ecdsa:
+      return Self.ecdsaMessageAlgorithm(for: parameters.hashFunction)
+
+    case .rsaPkcs1:
+      return Self.rsaPkcs1MessageAlgorithm(for: parameters.hashFunction)
+
+    case .rsaPss:
+      return Self.rsaPssMessageAlgorithm(for: parameters.hashFunction)
+    }
+  }
+
+  private static func ecdsaMessageAlgorithm(for hash: WebEidHashFunction) -> SecKeyAlgorithm {
+    switch hash {
+    case .sha224:
+      .ecdsaSignatureMessageX962SHA224
+
+    case .sha256:
       .ecdsaSignatureMessageX962SHA256
 
-    case (.ecdsa, .sha384):
+    case .sha384:
       .ecdsaSignatureMessageX962SHA384
 
-    case (.ecdsa, .sha512):
+    case .sha512:
       .ecdsaSignatureMessageX962SHA512
+    }
+  }
 
-    case (.rsaPkcs1, .sha256):
+  private static func rsaPkcs1MessageAlgorithm(for hash: WebEidHashFunction) -> SecKeyAlgorithm {
+    switch hash {
+    case .sha224:
+      .rsaSignatureMessagePKCS1v15SHA224
+
+    case .sha256:
       .rsaSignatureMessagePKCS1v15SHA256
 
-    case (.rsaPkcs1, .sha384):
+    case .sha384:
       .rsaSignatureMessagePKCS1v15SHA384
 
-    case (.rsaPkcs1, .sha512):
+    case .sha512:
       .rsaSignatureMessagePKCS1v15SHA512
+    }
+  }
+
+  private static func rsaPssMessageAlgorithm(for hash: WebEidHashFunction) -> SecKeyAlgorithm {
+    switch hash {
+    case .sha224:
+      .rsaSignatureMessagePSSSHA224
+
+    case .sha256:
+      .rsaSignatureMessagePSSSHA256
+
+    case .sha384:
+      .rsaSignatureMessagePSSSHA384
+
+    case .sha512:
+      .rsaSignatureMessagePSSSHA512
     }
   }
 

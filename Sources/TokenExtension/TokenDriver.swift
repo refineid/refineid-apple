@@ -66,6 +66,9 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
   override internal init() {
     super.init()
     delegate = self
+    // Eagerly register and prime the iOS fresh-PIN Darwin fence before any
+    // PIN 1 can enter memory.
+    _ = Pin1Memory.shared.syncFreshPinFence()
   }
 
   /// Reads the prime, allowing briefly for one being written right now.
@@ -322,9 +325,13 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     // A field is held for signing only once PIN1 is in memory for this
     // card, or a signature waits for the next field; a registration field
     // stays the app's.
-    FreshPinRequirement.shared.consumeAndEnforce(on: Pin1Memory.shared)
+    if Pin1Memory.shared.syncFreshPinFence() {
+      PendingSigningState.shared.clear()
+    }
+    let effectivePendingSign = isPendingSign && PendingSigningState.shared.isPendingSign
     let pinAvailable =
-      Pin1Memory.shared.holdsValue(serial: serial)
-    return isPendingSign || (!isRegistrationField && pinAvailable)
+      Pin1Memory.shared.holdsAccepted(serial: serial)
+      || (effectivePendingSign && Pin1Memory.shared.holdsCandidate(serial: serial))
+    return effectivePendingSign || (!isRegistrationField && pinAvailable)
   }
 }

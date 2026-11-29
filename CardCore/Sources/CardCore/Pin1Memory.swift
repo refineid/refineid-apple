@@ -31,6 +31,12 @@ public final class Pin1Memory: Sendable {
     }
   }
 
+  /// Monotonic reader-insertion marker preventing a delayed slot-removal
+  /// callback from clearing a fresh PIN entered after card reinsertion.
+  public struct ReaderInsertion: Equatable, Sendable {
+    internal let generation: UInt64
+  }
+
   /// A copy of a PIN taken before VERIFY consumes it, held as accepted
   /// only when committed after the card verified it.
   public struct Acceptance: Sendable {
@@ -39,44 +45,63 @@ public final class Pin1Memory: Sendable {
     fileprivate let owner: Owner
   }
 
-  private enum State: Equatable {
+  internal enum State: Equatable {
     case candidate(operationID: UUID)
     case accepted(owner: Owner)
   }
 
-  private struct Entry {
-    let digits: ZeroizingDigitStore
-    let state: State
+  internal struct Entry {
+    internal let digits: ZeroizingDigitStore
+    internal let state: State
 
-    var isCandidate: Bool {
+    internal var isCandidate: Bool {
       if case .candidate = state { return true }
       return false
     }
 
-    var isAccepted: Bool {
+    internal var isAccepted: Bool {
       if case .accepted = state { return true }
       return false
+    }
+  }
+
+  internal struct Storage {
+    internal var entries: [ChipSerial: Entry] = [:]
+    internal var readerGenerations: [ChipSerial: UInt64] = [:]
+    internal var failClosed: Bool
+    internal var freshPinFenceDeadline: ContinuousClock.Instant?
+
+    internal var isAcceptedCachingSuppressed: Bool {
+      failClosed || freshPinFenceDeadline != nil
     }
   }
 
   // MARK: Static Properties
 
   /// The token extension's PIN 1 memory.
-  public static let shared = Pin1Memory()
+  public static let shared = Pin1Memory(fence: FreshPinFence.platformDefault())
 
   // MARK: Properties
 
-  private let entries = OSAllocatedUnfairLock<[ChipSerial: Entry]>(initialState: [:])
+  internal let fence: FreshPinFence
+  internal let storage: OSAllocatedUnfairLock<Storage>
 
   // MARK: Lifecycle
 
-  internal init() {
-    // Starts empty: no PIN has been typed or accepted yet.
+  internal init(fence: FreshPinFence) {
+    self.fence = fence
+    self.storage = OSAllocatedUnfairLock(
+      initialState: Storage(failClosed: fence.initialFailClosed)
+    )
+  }
+
+  internal convenience init() {
+    self.init(fence: FreshPinFence.disabled())
   }
 
   // MARK: Static Functions
 
-  private static func dropCandidates(
+  internal static func dropCandidates(
     in entries: inout [ChipSerial: Entry],
     except serial: ChipSerial
   ) {
@@ -89,9 +114,10 @@ public final class Pin1Memory: Sendable {
 
   /// Whether this card has a candidate or an accepted value.
   public func holdsValue(serial: ChipSerial) -> Bool {
-    entries.withLock { entries in
-      Self.dropCandidates(in: &entries, except: serial)
-      return entries[serial] != nil
+    storage.withLock { current in
+      _ = syncFreshPinFenceLocked(&current)
+      Self.dropCandidates(in: &current.entries, except: serial)
+      return current.entries[serial] != nil
     }
   }
 
@@ -113,17 +139,19 @@ public final class Pin1Memory: Sendable {
     else {
       return false
     }
-    entries.withLock { entries in
-      Self.dropCandidates(in: &entries, except: serial)
-      entries[serial] = Entry(digits: store, state: .candidate(operationID: operationID))
+    storage.withLock { current in
+      _ = syncFreshPinFenceLocked(&current)
+      Self.dropCandidates(in: &current.entries, except: serial)
+      current.entries[serial] = Entry(digits: store, state: .candidate(operationID: operationID))
     }
     return true
   }
 
   /// Drops the candidate the given sheet staged, if it is still held.
   public func cancelCandidate(operationID: UUID) {
-    entries.withLock { entries in
-      entries = entries.filter { _, entry in
+    storage.withLock { current in
+      _ = syncFreshPinFenceLocked(&current)
+      current.entries = current.entries.filter { _, entry in
         entry.state != .candidate(operationID: operationID)
       }
     }
@@ -131,9 +159,10 @@ public final class Pin1Memory: Sendable {
 
   /// A copy of this card's candidate, left in place until VERIFY decides it.
   public func checkoutCandidate(serial: ChipSerial) -> Pin1? {
-    let copy: ZeroizingDigitStore? = entries.withLock { entries in
-      Self.dropCandidates(in: &entries, except: serial)
-      guard let entry = entries[serial], entry.isCandidate else { return nil }
+    let copy: ZeroizingDigitStore? = storage.withLock { current in
+      _ = syncFreshPinFenceLocked(&current)
+      Self.dropCandidates(in: &current.entries, except: serial)
+      guard let entry = current.entries[serial], entry.isCandidate else { return nil }
       return ZeroizingDigitStore(bytes: entry.digits.bytes)
     }
     guard let copy else { return nil }
@@ -142,26 +171,35 @@ public final class Pin1Memory: Sendable {
 
   /// Drops this card's value when it is a candidate.
   public func clearCandidate(serial: ChipSerial) {
-    entries.withLock { entries in
-      if entries[serial]?.isCandidate == true {
-        entries[serial] = nil
+    storage.withLock { current in
+      _ = syncFreshPinFenceLocked(&current)
+      if current.entries[serial]?.isCandidate == true {
+        current.entries[serial] = nil
       }
     }
   }
 
   /// Drops this card's value when it is accepted, keeping a staged candidate.
   public func clearAccepted(serial: ChipSerial) {
-    entries.withLock { entries in
-      if entries[serial]?.isAccepted == true {
-        entries[serial] = nil
+    storage.withLock { current in
+      _ = syncFreshPinFenceLocked(&current)
+      if current.entries[serial]?.isAccepted == true {
+        current.entries[serial] = nil
       }
     }
   }
 
   /// A copy of the PIN this card accepted, or nil when none is held.
   public func checkoutAccepted(serial: ChipSerial) -> Pin1? {
-    let copy: ZeroizingDigitStore? = entries.withLock { entries in
-      guard let entry = entries[serial], entry.isAccepted else { return nil }
+    let copy: ZeroizingDigitStore? = storage.withLock { current in
+      _ = syncFreshPinFenceLocked(&current)
+      guard
+        !current.isAcceptedCachingSuppressed,
+        let entry = current.entries[serial],
+        entry.isAccepted
+      else {
+        return nil
+      }
       return ZeroizingDigitStore(bytes: entry.digits.bytes)
     }
     guard let copy else { return nil }
@@ -257,34 +295,44 @@ public final class Pin1Memory: Sendable {
   }
 
   /// Holds the value as accepted once the card verified it, replacing a
-  /// candidate for the same card.
+  /// candidate for the same card unless the iOS fresh-PIN fence is active.
   public func commit(_ acceptance: Acceptance) {
-    entries.withLock { entries in
-      entries[acceptance.serial] = Entry(
+    storage.withLock { current in
+      _ = syncFreshPinFenceLocked(&current)
+      if current.isAcceptedCachingSuppressed {
+        if current.entries[acceptance.serial]?.isCandidate == true {
+          current.entries[acceptance.serial] = nil
+        }
+        return
+      }
+      current.entries[acceptance.serial] = Entry(
         digits: acceptance.digits, state: .accepted(owner: acceptance.owner))
     }
   }
 
   /// Drops this card's value, whatever its state.
   public func clear(serial: ChipSerial) {
-    entries.withLock { entries in
-      entries[serial] = nil
+    storage.withLock { current in
+      _ = syncFreshPinFenceLocked(&current)
+      current.entries[serial] = nil
     }
   }
 
   /// Drops this card's accepted value when `owner` committed it.
   public func clear(serial: ChipSerial, ownedBy owner: Owner) {
-    entries.withLock { entries in
-      if entries[serial]?.state == .accepted(owner: owner) {
-        entries[serial] = nil
+    storage.withLock { current in
+      _ = syncFreshPinFenceLocked(&current)
+      if current.entries[serial]?.state == .accepted(owner: owner) {
+        current.entries[serial] = nil
       }
     }
   }
 
   /// Drops every value.
   public func clearAll() {
-    entries.withLock { entries in
-      entries.removeAll()
+    storage.withLock { current in
+      _ = syncFreshPinFenceLocked(&current)
+      current.entries.removeAll()
     }
   }
 }

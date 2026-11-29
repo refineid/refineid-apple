@@ -36,6 +36,10 @@
 
     private static let tokenWatcher = TKTokenWatcher()
 
+    internal static func warmTokenWatcher() {
+      _ = Self.tokenWatcher
+    }
+
     internal static func selectTokenIdentity(
       authContext: LAContext
     ) -> IdentityDiscoveryOutcome {
@@ -101,12 +105,12 @@
         return (Self.unresolvedCandidate(tokenID: tokenID, isPhysicalReader: isPhysicalReader), nil)
       }
       let certDER = SecCertificateCopyData(certificate) as Data
-      guard let facts = CertificateFacts(der: certDER) else {
+      guard let facts = CertificateFacts(der: certDER),
+        let publicKey = SecCertificateCopyKey(certificate)
+      else {
         return (Self.unresolvedCandidate(tokenID: tokenID, isPhysicalReader: isPhysicalReader), nil)
       }
-      let profile = SecCertificateCopyKey(certificate).flatMap { publicKey in
-        CardKeyProfile.resolve(fromPublicKey: publicKey)
-      }
+      let profile = CardKeyProfile.resolve(fromPublicKey: publicKey)
       let isAuth = facts.isAuthenticationLeaf && profile != nil
       return (
         WebEidTokenSelector.Candidate(

@@ -7,12 +7,13 @@ import Testing
 @testable import CardCore
 
 /// Ephemeral key and self-signed X.509 v3 certificate generator for Web eID
-/// `SecKey` verification tests across ECDSA P-256, ECDSA P-384, and RSA-2048.
+/// `SecKey` verification tests across ECDSA P-256/P-384 and RSA-2048/3072.
 internal enum WebEidTestCertificateFactory {
   internal enum KeyKind {
     case ecP256
     case ecP384
     case rsa2048
+    case rsa3072
   }
 
   private struct AlgorithmDescriptors {
@@ -24,6 +25,7 @@ internal enum WebEidTestCertificateFactory {
   private static let p256Bits = 256
   private static let p384Bits = 384
   private static let rsa2048Bits = 2_048
+  private static let rsa3072Bits = 3_072
   private static let x509V3Version = 2
   private static let ecPublicKeyOid = "1.2.840.10045.2.1"
   private static let secp256r1Oid = "1.2.840.10045.3.1.7"
@@ -38,6 +40,8 @@ internal enum WebEidTestCertificateFactory {
 
   internal static let digitalSignatureUsage: UInt8 = 0x80
   internal static let nonRepudiationUsage: UInt8 = 0x40
+  internal static let digitalSignatureAndNonRepudiationUsage: UInt8 = 0xC0
+  internal static let digitalSignatureAndKeyCertSignUsage: UInt8 = 0x84
 
   internal static func makeEphemeralKey(_ kind: KeyKind) throws -> SecKey {
     let keyType: CFString
@@ -52,6 +56,9 @@ internal enum WebEidTestCertificateFactory {
     case .rsa2048:
       keyType = kSecAttrKeyTypeRSA
       bits = Self.rsa2048Bits
+    case .rsa3072:
+      keyType = kSecAttrKeyTypeRSA
+      bits = Self.rsa3072Bits
     }
     let attributes: [String: Any] = [
       kSecAttrKeyType as String: keyType,
@@ -69,6 +76,20 @@ internal enum WebEidTestCertificateFactory {
     kind: KeyKind,
     keyUsageByte: UInt8
   ) throws -> Data {
+    try makeSelfSignedCertificate(
+      privateKey: privateKey,
+      kind: kind,
+      keyUsageByte: keyUsageByte,
+      extendedKeyUsageOids: []
+    )
+  }
+
+  internal static func makeSelfSignedCertificate(
+    privateKey: SecKey,
+    kind: KeyKind,
+    keyUsageByte: UInt8,
+    extendedKeyUsageOids: [String]
+  ) throws -> Data {
     let publicKey = try #require(SecKeyCopyPublicKey(privateKey))
     var cfError: Unmanaged<CFError>?
     let publicKeyBytes = try #require(
@@ -78,7 +99,8 @@ internal enum WebEidTestCertificateFactory {
     let tbs = Self.makeTbsCertificate(
       publicKeyBytes: publicKeyBytes,
       descriptors: descriptors,
-      keyUsageByte: keyUsageByte
+      keyUsageByte: keyUsageByte,
+      extendedKeyUsageOids: extendedKeyUsageOids
     )
     let certSig = try #require(
       SecKeyCreateSignature(privateKey, descriptors.secSigAlg, tbs as CFData, &cfError) as Data?
@@ -112,7 +134,7 @@ internal enum WebEidTestCertificateFactory {
         secSigAlg: .ecdsaSignatureMessageX962SHA384
       )
 
-    case .rsa2048:
+    case .rsa2048, .rsa3072:
       return AlgorithmDescriptors(
         spkiAlg: DerEncoder.sequence([
           DerEncoder.objectIdentifier(Self.rsaEncryptionOid),
@@ -130,7 +152,8 @@ internal enum WebEidTestCertificateFactory {
   private static func makeTbsCertificate(
     publicKeyBytes: Data,
     descriptors: AlgorithmDescriptors,
-    keyUsageByte: UInt8
+    keyUsageByte: UInt8,
+    extendedKeyUsageOids: [String]
   ) -> Data {
     let subject = DerEncoder.sequence([
       DerEncoder.setOf([
@@ -144,19 +167,10 @@ internal enum WebEidTestCertificateFactory {
       descriptors.spkiAlg,
       DerEncoder.tlv(DerValues.tagBitString, Data([0x00]) + publicKeyBytes),
     ])
-    let basicConstraints = DerEncoder.sequence([
-      DerEncoder.objectIdentifier(Self.basicConstraintsOid),
-      DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])),
-      DerEncoder.tlv(DerValues.tagOctetString, DerEncoder.sequence([])),
-    ])
-    let keyUsage = DerEncoder.sequence([
-      DerEncoder.objectIdentifier(Self.keyUsageOid),
-      DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])),
-      DerEncoder.tlv(
-        DerValues.tagOctetString,
-        DerEncoder.tlv(DerValues.tagBitString, Data([0x00, keyUsageByte]))
-      ),
-    ])
+    let extensionEntries = Self.makeExtensionEntries(
+      keyUsageByte: keyUsageByte,
+      extendedKeyUsageOids: extendedKeyUsageOids
+    )
     return DerEncoder.sequence([
       DerEncoder.tlv(DerValues.tagContext0Constructed, DerEncoder.integer(Self.x509V3Version)),
       DerEncoder.integer(1),
@@ -168,10 +182,42 @@ internal enum WebEidTestCertificateFactory {
       ]),
       subject,
       spki,
-      DerEncoder.tlv(
-        DerValues.tagContext3Constructed,
-        DerEncoder.sequence([basicConstraints, keyUsage])
-      ),
+      DerEncoder.tlv(DerValues.tagContext3Constructed, DerEncoder.sequence(extensionEntries)),
     ])
+  }
+
+  private static func makeExtensionEntries(
+    keyUsageByte: UInt8,
+    extendedKeyUsageOids: [String]
+  ) -> [Data] {
+    var entries = [
+      DerEncoder.sequence([
+        DerEncoder.objectIdentifier(Self.basicConstraintsOid),
+        DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])),
+        DerEncoder.tlv(DerValues.tagOctetString, DerEncoder.sequence([])),
+      ]),
+      DerEncoder.sequence([
+        DerEncoder.objectIdentifier(Self.keyUsageOid),
+        DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])),
+        DerEncoder.tlv(
+          DerValues.tagOctetString,
+          DerEncoder.tlv(DerValues.tagBitString, Data([0x00, keyUsageByte]))
+        ),
+      ]),
+    ]
+    if !extendedKeyUsageOids.isEmpty {
+      entries.append(
+        DerEncoder.sequence([
+          DerEncoder.objectIdentifier(SignOids.extendedKeyUsage),
+          DerEncoder.tlv(
+            DerValues.tagOctetString,
+            DerEncoder.sequence(
+              extendedKeyUsageOids.map { oid in DerEncoder.objectIdentifier(oid) }
+            )
+          ),
+        ])
+      )
+    }
+    return entries
   }
 }

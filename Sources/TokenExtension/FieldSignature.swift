@@ -126,9 +126,9 @@ internal struct FieldSignature {
       Pin1Memory.shared.clearCandidate(serial: serial)
       throw error
     }
-    // The card verified the PIN: it is held as accepted when both the probe
-    // and fresh-PIN enforcement permit holding, and otherwise the candidate is dropped.
-    if let acceptance, FreshPinRequirement.shared.permitsAcceptedPinCommit() {
+    // The card verified the PIN: it is held as accepted when the probe
+    // permits holding, and otherwise the candidate is dropped.
+    if let acceptance {
       Pin1Memory.shared.commit(acceptance)
     } else {
       Pin1Memory.shared.clearCandidate(serial: serial)

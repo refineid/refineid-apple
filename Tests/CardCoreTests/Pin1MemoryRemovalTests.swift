@@ -9,6 +9,7 @@ import Testing
 @Suite
 internal struct Pin1MemoryRemovalTests {
   private static let digits = "1234"
+  private static let otherDigits = "654321"
 
   private static func serial(_ value: String) throws -> ChipSerial {
     try #require(ChipSerial(value: value))
@@ -34,6 +35,7 @@ internal struct Pin1MemoryRemovalTests {
   internal func clearDropsAcceptedValueRegardlessOfOriginalOwner() throws {
     let memory = Pin1Memory()
     let card = try Self.serial("SYNTHETIC-A")
+    let insertion = memory.recordReaderInsertion(serial: card)
     let acceptance = try #require(
       memory.acceptance(
         of: Self.pin(Self.digits),
@@ -43,18 +45,38 @@ internal struct Pin1MemoryRemovalTests {
       )
     )
     memory.commit(acceptance)
-    memory.clear(serial: card)
+    memory.clear(serial: card, forReaderInsertion: insertion)
     #expect(!present(memory.checkoutAccepted(serial: card)))
     #expect(!memory.holdsValue(serial: card))
   }
 
   @Test
-  internal func clearDropsStagedCandidateAcrossPhysicalRemovalAndReinsertion() throws {
+  internal func readerInsertionDropsPriorCandidateAndIgnoresStaleRemovalCallback() throws {
     let memory = Pin1Memory()
     let card = try Self.serial("SYNTHETIC-A")
     #expect(memory.stageCandidate(digits: Self.digits, serial: card, operationID: UUID()))
-    memory.clear(serial: card)
+    let firstInsertion = memory.recordReaderInsertion(serial: card)
     #expect(!memory.holdsValue(serial: card))
-    #expect(!present(memory.checkoutCandidate(serial: card)))
+
+    // Reinsert the same card and commit a fresh PIN under the second insertion.
+    let secondInsertion = memory.recordReaderInsertion(serial: card)
+    let freshAcceptance = try #require(
+      memory.acceptance(
+        of: Self.pin(Self.otherDigits),
+        serial: card,
+        after: .verified,
+        owner: Pin1Memory.Owner()
+      )
+    )
+    memory.commit(freshAcceptance)
+
+    // Delayed removal callback from the first insertion must not erase the new PIN.
+    memory.clear(serial: card, forReaderInsertion: firstInsertion)
+    #expect(memory.holdsAccepted(serial: card))
+    #expect(present(memory.checkoutAccepted(serial: card)))
+
+    // Removal of the current insertion clears it cleanly.
+    memory.clear(serial: card, forReaderInsertion: secondInsertion)
+    #expect(!memory.holdsValue(serial: card))
   }
 }

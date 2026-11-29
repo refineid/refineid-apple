@@ -2,6 +2,7 @@
 
 import CryptoTokenKit
 import Foundation
+import LocalAuthentication
 import Security
 import Testing
 
@@ -14,13 +15,17 @@ internal struct WebEidTokenSelectorTests {
   private static let localCardC = CardTokenNamespace.tokenPrefix + "refineid-card-cc0000003"
   private static let remoteCard = PersistentTokenIdentity.tokenPrefix + "remote-1"
 
-  @Test("Token prefixes end with the CTK colon separator")
-  internal func tokenPrefixesEndWithSeparator() {
+  @Test("Token prefixes end with the CTK colon separator and match credential entry exactly")
+  internal func tokenPrefixAndCredentialEntryMatching() {
     #expect(CardTokenNamespace.tokenPrefix.hasSuffix(":"))
     #expect(PersistentTokenIdentity.tokenPrefix.hasSuffix(":"))
+    let credentialEntryID =
+      CardTokenNamespace.tokenPrefix + DriverConfiguredCredentials.configurationInstanceID
+    #expect(!WebEidTokenSelector.isLocalCardTokenID(credentialEntryID))
+    #expect(WebEidTokenSelector.isLocalCardTokenID(credentialEntryID + "-card"))
   }
 
-  @Test("Selector filters non-auth roles, foreign providers, and unresolved candidates")
+  @Test("Selector filters non-auth roles, foreign providers, duplicates, and unresolved items")
   internal func tokenSelectorFiltersRolesAndUnresolved() {
     let ownLocalAuth = WebEidTokenSelector.Candidate(
       tokenID: Self.localCardA,
@@ -61,6 +66,7 @@ internal struct WebEidTokenSelectorTests {
     )
     #expect(WebEidTokenSelector.select(from: [foreign, ownLocalAuth]) == .selected(index: 1))
     #expect(WebEidTokenSelector.select(from: [ownLocalSign, ownLocalAuth]) == .selected(index: 1))
+    #expect(WebEidTokenSelector.select(from: [ownLocalAuth, ownLocalAuth]) == .fallbackToApp)
     #expect(WebEidTokenSelector.select(from: [ownLocalSign]) == .fallbackToApp)
     #expect(
       WebEidTokenSelector.select(from: [ownLocalAuth, ownLocalUnresolved]) == .fallbackToApp
@@ -91,8 +97,8 @@ internal struct WebEidTokenSelectorTests {
     #expect(WebEidTokenSelector.select(from: [ownRapp, ownReader]) == .selected(index: 1))
   }
 
-  @Test("Error disposition classifies Security OSStatus codes")
-  internal func errorDispositionClassifiesSecurityCodes() {
+  @Test("Error disposition classifies Security and LocalAuthentication codes")
+  internal func errorDispositionClassifiesSecurityAndLocalAuthCodes() {
     #expect(
       WebEidTokenErrorDisposition.classify(
         domain: NSOSStatusErrorDomain,
@@ -118,6 +124,30 @@ internal struct WebEidTokenSelectorTests {
         ) == .fallbackToApp
       )
     }
+    for code in [
+      LAError.userCancel.rawValue,
+      LAError.systemCancel.rawValue,
+      LAError.appCancel.rawValue,
+    ] {
+      #expect(
+        WebEidTokenErrorDisposition.classify(
+          domain: LAError.errorDomain,
+          code: code
+        ) == .userCancelled
+      )
+    }
+    #expect(
+      WebEidTokenErrorDisposition.classify(
+        domain: LAError.errorDomain,
+        code: LAError.notInteractive.rawValue
+      ) == .fallbackToApp
+    )
+    #expect(
+      WebEidTokenErrorDisposition.classify(
+        domain: LAError.errorDomain,
+        code: LAError.authenticationFailed.rawValue
+      ) == .nativeFatal
+    )
   }
 
   @Test("Error disposition classifies CryptoTokenKit codes")

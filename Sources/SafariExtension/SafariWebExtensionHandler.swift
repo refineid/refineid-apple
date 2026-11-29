@@ -41,6 +41,13 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
     nonisolated(unsafe) private static var activeWaits: [UUID: WebEidBridgeWaitCoordinator] = [:]
   #endif
 
+  override internal init() {
+    super.init()
+    #if os(iOS)
+      Self.warmTokenWatcher()
+    #endif
+  }
+
   internal static func traceDebug(_ event: WebEidDebugTraceEvent) {
     #if DEBUG
       WebEidBridgeStore.shared.appendDebugTrace(event)
@@ -143,6 +150,7 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
       command: command,
       timeoutSeconds: timeoutSeconds,
       tabId: message["tabId"] as? Int,
+      requestId: message["requestId"] as? String,
       context: context
     )
   }
@@ -151,6 +159,7 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
     command: WebEidCommand,
     timeoutSeconds: TimeInterval,
     tabId: Int?,
+    requestId: String?,
     context: NSExtensionContext
   ) {
     #if os(iOS)
@@ -162,6 +171,7 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
             challengeNonce: challengeNonce,
             timeoutSeconds: timeoutSeconds,
             tabId: tabId,
+            requestId: requestId,
             extensionContext: context
           )
         )

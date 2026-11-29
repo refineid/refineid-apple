@@ -12,8 +12,9 @@ extension CertificateFacts {
     internal var subjectKeyIdentifier = SubjectKeyIdentifier.absent
     internal var timestampingUsage = TimestampingUsage.absent
     internal var basicConstraints = BasicConstraints.absent
-    internal var timestampingKeyUsage = TimestampingKeyUsage.absent
-    internal var authenticationKeyUsage = TimestampingKeyUsage.absent
+    internal var timestampingKeyUsage = KeyUsageVerdict.absent
+    internal var authenticationKeyUsage = KeyUsageVerdict.absent
+    internal var authenticationExtendedKeyUsage = KeyUsageVerdict.absent
   }
 
   /// What one extension says about the timestamping EKU.
@@ -48,22 +49,22 @@ extension CertificateFacts {
     }
   }
 
-  /// The KeyUsage status relevant to signing an RFC 3161 token.
-  internal enum TimestampingKeyUsage: Equatable {
-    /// KeyUsage is optional for an RFC 3161 end-entity certificate.
+  /// The KeyUsage or ExtendedKeyUsage verdict for a certificate profile check.
+  internal enum KeyUsageVerdict: Equatable {
+    /// The extension is absent.
     case absent
 
-    /// The usage permits signing but not CA or CRL signing.
+    /// The extension authorizes the checked leaf role without forbidden roles.
     case compatible
 
-    /// The usage lacks signing permission or asserts a CA/CRL role.
+    /// The extension lacks required permission or asserts a forbidden role.
     case incompatible
 
     /// The extension is malformed or duplicated.
     case invalid
 
-    /// An omitted KeyUsage does not itself restrict signing; when present,
-    /// it must authorize a leaf signature and not a CA function.
+    /// An omitted extension does not itself restrict signing; when present,
+    /// it must be compatible.
     internal var isPermittedTimestampSigner: Bool {
       self == .absent || self == .compatible
     }
@@ -181,6 +182,13 @@ extension CertificateFacts {
         facts.authenticationKeyUsage = .invalid
       }
     }
+    if let authEku = Self.authenticationExtendedKeyUsage(of: entry, in: der) {
+      if facts.authenticationExtendedKeyUsage == .absent {
+        facts.authenticationExtendedKeyUsage = authEku
+      } else {
+        facts.authenticationExtendedKeyUsage = .invalid
+      }
+    }
   }
 
   /// Adds URLs found in one AIA or CRL-distribution-points extension.
@@ -294,7 +302,7 @@ extension CertificateFacts {
   private static func keyUsageProfiles(
     of entry: DerReader.Element,
     in der: Data
-  ) -> (timestamping: TimestampingKeyUsage, authentication: TimestampingKeyUsage)? {
+  ) -> (timestamping: KeyUsageVerdict, authentication: KeyUsageVerdict)? {
     guard
       let value = Self.extensionPayload(
         entry, identifier: SignOids.keyUsage, in: der
@@ -318,11 +326,11 @@ extension CertificateFacts {
     guard lastUsageByte & unusedMask == 0 else { return (.invalid, .invalid) }
     let permitsSignature = usages & Self.timestampSigningUsageMask != 0
     let assertsCaRole = usages & Self.certificateAuthorityUsageMask != 0
-    let timestamping: TimestampingKeyUsage =
+    let timestamping: KeyUsageVerdict =
       permitsSignature && !assertsCaRole ? .compatible : .incompatible
     let permitsDigitalSignature = usages & Self.digitalSignatureKeyUsageBit != 0
     let assertsNonRepudiation = usages & Self.contentCommitmentKeyUsageBit != 0
-    let authentication: TimestampingKeyUsage =
+    let authentication: KeyUsageVerdict =
       permitsDigitalSignature && !assertsNonRepudiation && !assertsCaRole
       ? .compatible
       : .incompatible
