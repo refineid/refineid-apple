@@ -1165,6 +1165,12 @@
             "value": "After confirming, hold your ID card against the top of your iPhone."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pärast kinnitamist hoia oma ID-kaarti iPhone’i ülaosa vastas."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3052,6 +3058,12 @@
             "value": "Connection"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühendus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3206,6 +3218,12 @@
             "value": "Could not complete the card operation."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarditoimingut ei õnnestunud lõpule viia."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3270,6 +3288,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not deliver the response to Safari."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vastust ei õnnestunud Safarile edastada."
           }
         },
         "fi": {
@@ -3344,6 +3368,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not read the card over NFC. Check the 6-digit card access number and try again."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarti ei õnnestunud NFC kaudu lugeda. Kontrolli 6-kohalist CAN-koodi ja proovi uuesti."
           }
         },
         "fi": {
@@ -4200,6 +4230,12 @@
             "value": "Enter the 6-digit number printed on the front of your card."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta kaardi esiküljele trükitud 6-kohaline number."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4541,6 +4577,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hold the card selected for signing against your device."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoia allkirjastamiseks valitud kaarti oma seadme vastas."
           }
         },
         "fi": {
@@ -8198,6 +8240,12 @@
             "value": "Return to Safari to continue."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jätkamiseks naase Safarisse."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -11438,6 +11486,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Website"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veebisait"
           }
         },
         "fi": {
