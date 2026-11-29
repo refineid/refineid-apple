@@ -9,7 +9,7 @@
 #   Scripts/test.py pr        # PR / pre-push tier (lint, package tests, iOS build, unit tests, DSS)
 #   Scripts/test.py nfc-signing # retained-field lifecycle and PACE regression tests
 #   Scripts/test.py macos-mvp # localized local-card UI checks
-#   Scripts/test.py repeat <CardCore|PKCS11Bridge> [filter] [max_repetitions]
+#   Scripts/test.py repeat <suite> [filter] [max_repetitions] # RappEngine, PKCS11Bridge, or Xcode
 
 from __future__ import annotations
 
@@ -485,38 +485,72 @@ def main() -> None:
         )
 
     elif mode == "repeat":
-        package = sys.argv[2] if len(sys.argv) > 2 else ""
-        if package not in {"CardCore", "PKCS11Bridge"}:
+        suite_target = sys.argv[2] if len(sys.argv) > 2 else ""
+        spm_packages = {"RappEngine": "CardCore", "PKCS11Bridge": "PKCS11Bridge"}
+        xcode_bundles = {"CardCoreTests", "RefineIDTests"}
+        if suite_target not in spm_packages and suite_target not in xcode_bundles:
             print(
-                f"Usage: {sys.argv[0]} repeat <CardCore|PKCS11Bridge> [filter] [max_repetitions]",
+                f"Usage: {sys.argv[0]} repeat "
+                "<RappEngine|PKCS11Bridge|CardCoreTests|RefineIDTests> "
+                "[filter] [max_repetitions]",
                 file=sys.stderr,
             )
             sys.exit(2)
         test_filter = sys.argv[3] if len(sys.argv) > 3 else None
-        max_repetitions = sys.argv[4] if len(sys.argv) > 4 else "25"
-        if not max_repetitions.isdigit() or int(max_repetitions) < 1:
-            fail(f"max_repetitions must be a positive integer, got: {max_repetitions}")
+        raw_repetitions = sys.argv[4] if len(sys.argv) > 4 else "25"
+        if not (raw_repetitions.isascii() and raw_repetitions.isdigit()):
+            fail(f"max_repetitions must be an ASCII positive integer, got: {raw_repetitions}")
+        repetitions = int(raw_repetitions)
+        if repetitions < 1:
+            fail(f"max_repetitions must be at least 1, got: {raw_repetitions}")
+        max_repetitions = str(repetitions)
         hide_build_from_spotlight()
-        step(f"Repeating {package} Swift Testing suite until failure (max {max_repetitions})")
-        repeat_cmd = [
-            "swift",
-            "test",
-            "--package-path",
-            package,
-            "--scratch-path",
-            f"build/spm/{package}",
-            "--repeat-until",
-            "fail",
-            "--maximum-repetitions",
-            max_repetitions,
-        ]
-        if test_filter:
-            repeat_cmd.extend(["--filter", test_filter])
-        run_command(
-            repeat_cmd,
-            f"{package} repeated test run failed.",
-            deny_warnings=True,
-        )
+        step(f"Repeating {suite_target} until failure (max {max_repetitions})")
+        if suite_target in spm_packages:
+            package = spm_packages[suite_target]
+            repeat_cmd = [
+                "swift",
+                "test",
+                "--package-path",
+                package,
+                "--scratch-path",
+                f"build/spm/{package}",
+                "--repeat-until",
+                "fail",
+                "--maximum-repetitions",
+                max_repetitions,
+            ]
+            if test_filter:
+                repeat_cmd.extend(["--filter", test_filter])
+            run_command(
+                repeat_cmd,
+                f"{suite_target} repeated test run failed.",
+                deny_warnings=True,
+            )
+        else:
+            only_testing = (
+                f"-only-testing:{suite_target}/{test_filter}"
+                if test_filter
+                else f"-only-testing:{suite_target}"
+            )
+            run_command(
+                [
+                    sys.executable,
+                    "Scripts/RunAppleTests.py",
+                    "-derivedDataPath",
+                    str(derived_data),
+                    "-scheme",
+                    "RefineID",
+                    "-destination",
+                    "platform=macOS",
+                    only_testing,
+                    "-test-iterations",
+                    max_repetitions,
+                    "-run-tests-until-failure",
+                    "-quiet",
+                ],
+                f"{suite_target} repeated test run failed.",
+            )
 
     else:
         print(

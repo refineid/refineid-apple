@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
 
 import CryptoKit
+import Darwin
 
 /// A non-reversible, process-local fingerprint of one PIN bound to one
 /// card serial and one credential role.
@@ -57,8 +58,11 @@ public struct PinFingerprint: Equatable, Hashable, Sendable {
     return withTemporaryAllocation(of: UInt8.self, capacity: capacity) {
       (material: inout OutputSpan<UInt8>) in
       defer {
-        for index in 0..<material.count {
-          material[index] = 0
+        var written = material.mutableSpan
+        written.withUnsafeMutableBytes { buffer in
+          if let base = buffer.baseAddress, !buffer.isEmpty {
+            _ = memset_s(base, buffer.count, 0, buffer.count)
+          }
         }
       }
       for byte in Self.processSalt {

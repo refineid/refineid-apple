@@ -70,7 +70,6 @@ internal struct NoiseHandshakeState {
       .publicKey.rawRepresentation
   }
 
-  @diagnose(StrictMemorySafety, as: ignored)
   private static func agree(privateKey: Data, publicKey: Data) throws -> Data {
     let local = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: privateKey)
     let remote = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: publicKey)

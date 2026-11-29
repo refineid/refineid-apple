@@ -23,7 +23,6 @@ internal enum PairKeys {
   /// `HKDF-SHA-256(salt = pair_id, IKM = X25519(local static private,
   /// peer static public), info, L = 32)`, or `nil` when the agreement is
   /// the identity point.
-  @diagnose(StrictMemorySafety, as: ignored)
   internal static func derive(
     pairIdentifier: Data,
     localStaticPrivate: Data,

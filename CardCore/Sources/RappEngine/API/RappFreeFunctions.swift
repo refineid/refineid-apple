@@ -117,7 +117,6 @@ public func rappWithdrawnRecord(candidates: [RappAnnouncementCandidate]) throws 
 }
 
 /// `count` bytes from the system random source, or `nil` when it fails.
-@diagnose(StrictMemorySafety, as: ignored)
 internal func rappRandomBytes(_ count: Int) -> Data? {
   var bytes = Data(count: count)
   let status = unsafe bytes.withUnsafeMutableBytes { buffer in
