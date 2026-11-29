@@ -30,12 +30,12 @@ public enum SmartCardTransmit {
   public static func start(
     _ payload: Data,
     route: SignatureRoute,
-    transmit: (Data, @escaping @Sendable (Data?, (any Error)?) -> Void) -> Void,
+    transmit: (Data, @escaping @Sendable (Data?, any Error?) -> Void) -> Void,
     send: (
       CommandApdu.StructuredCase4,
-      @escaping @Sendable (Data?, UInt16, (any Error)?) -> Void
+      @escaping @Sendable (Data?, UInt16, any Error?) -> Void
     ) -> Void,
-    reply: @escaping @Sendable (Data?, (any Error)?) -> Void
+    reply: @escaping @Sendable (Data?, any Error?) -> Void
   ) {
     guard
       route == .structured,

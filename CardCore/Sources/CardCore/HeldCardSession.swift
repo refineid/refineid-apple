@@ -29,7 +29,7 @@ public final class HeldCardSession: @unchecked Sendable {
   ///
   /// The lock stays held for the lifetime of this value, so the secure
   /// messaging counter cannot be advanced by two token sessions at once.
-  public final class PreparedChannelLease {
+  public final class PreparedChannelLease: ~Sendable {
     /// The established secure channel ready for card operations.
     public let channel: SecureMessagingChannel
     /// The credential reference numbering resolved while preparing the channel, if known.
@@ -92,7 +92,7 @@ public final class HeldCardSession: @unchecked Sendable {
   internal let operationLock = NSLock()
 
   /// The channel whose session is being held, or nil once released.
-  internal var channel: (any HeldCardChannel)?
+  internal var channel: any HeldCardChannel?
 
   /// Preparation state for `channel`.
   internal var preparation = PreparationState.idle
@@ -118,7 +118,7 @@ public final class HeldCardSession: @unchecked Sendable {
   // MARK: Computed Properties
 
   /// The held channel, or nil when none is held.
-  public var current: (any HeldCardChannel)? {
+  public var current: any HeldCardChannel? {
     condition.lock()
     defer { condition.unlock() }
     return channel

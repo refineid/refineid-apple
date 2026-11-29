@@ -38,7 +38,7 @@
     private var waiting: [UUID: CheckedContinuation<Bool, Never>] = [:]
     /// The session each summons was made for.
     private var owners: [UUID: UUID] = [:]
-    private var activationObserver: (any NSObjectProtocol)?
+    private var activationObserver: any NSObjectProtocol?
 
     private init() {
       activationObserver = NotificationCenter.default.addObserver(

@@ -49,7 +49,7 @@
     private let chain = SerialChain()
 
     /// The background observation, held for the actor's lifetime.
-    private var backgroundObserver: (any NSObjectProtocol)?
+    private var backgroundObserver: any NSObjectProtocol?
 
     private init() {
       backgroundObserver = NotificationCenter.default.addObserver(

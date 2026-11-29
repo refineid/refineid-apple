@@ -24,7 +24,7 @@ import Foundation
     public func centralManager(
       _: CBCentralManager,
       didFailToConnect _: CBPeripheral,
-      error _: (any Error)?
+      error _: any Error?
     ) {
       finish(.unreachable)
     }
@@ -33,7 +33,7 @@ import Foundation
     public func centralManager(
       _: CBCentralManager,
       didDisconnectPeripheral _: CBPeripheral,
-      error _: (any Error)?
+      error _: any Error?
     ) {
       disconnected()
     }
@@ -41,7 +41,7 @@ import Foundation
     /// The RAPP service was found.
     public func peripheral(
       _ peripheral: CBPeripheral,
-      didDiscoverServices _: (any Error)?
+      didDiscoverServices _: any Error?
     ) {
       discoveredServices(peripheral)
     }
@@ -50,7 +50,7 @@ import Foundation
     public func peripheral(
       _ peripheral: CBPeripheral,
       didDiscoverCharacteristicsFor service: CBService,
-      error _: (any Error)?
+      error _: any Error?
     ) {
       discoveredCharacteristics(peripheral, service: service)
     }
@@ -59,7 +59,7 @@ import Foundation
     public func peripheral(
       _ peripheral: CBPeripheral,
       didUpdateNotificationStateFor _: CBCharacteristic,
-      error: (any Error)?
+      error: any Error?
     ) {
       notificationEnabled(peripheral, error: error)
     }
@@ -68,7 +68,7 @@ import Foundation
     public func peripheral(
       _: CBPeripheral,
       didUpdateValueFor characteristic: CBCharacteristic,
-      error: (any Error)?
+      error: any Error?
     ) {
       valueUpdated(characteristic, error: error)
     }
@@ -77,7 +77,7 @@ import Foundation
     public func peripheral(
       _: CBPeripheral,
       didWriteValueFor _: CBCharacteristic,
-      error: (any Error)?
+      error: any Error?
     ) {
       wrote(error: error)
     }

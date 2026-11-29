@@ -14,7 +14,7 @@ extension FieldElement51 {
     var prod4: UInt128
   }
 
-  @inline(__always)
+  @inline(always)
   private static func mulLimb(_ xVal: UInt64, _ yVal: UInt64) -> UInt128 {
     UInt128(xVal) * UInt128(yVal)
   }

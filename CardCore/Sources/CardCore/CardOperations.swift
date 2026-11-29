@@ -36,7 +36,7 @@ public struct CardOperations {
 
   /// The plain transport under a channel a credential opened, the one the
   /// card's password states are read over (``credentialsAfterChannel()``).
-  internal let plainChannel: (any CardChannel)?
+  internal let plainChannel: any CardChannel?
 
   /// Full retry allowance of untouched credentials on the resolved card,
   /// defaulting to the FINEID five-try allowance before resolution.
@@ -73,7 +73,7 @@ public struct CardOperations {
   public init(
     channel: any CardChannel,
     openedWith pin: CredentialRole,
-    plainChannel: (any CardChannel)? = nil
+    plainChannel: any CardChannel? = nil
   ) {
     self.channel = channel
     self.channelPin = pin
@@ -156,7 +156,7 @@ public struct CardOperations {
   /// after a certificate read cannot assume which is current, so each
   /// attempt navigates first.
   private func readDirectoryFile(_ file: FileIdentifier) throws -> Data {
-    var lastFailure: (any Error)?
+    var lastFailure: any Error?
     for directory in [CertificateDirectory.pkcs15Application, .esignApplication] {
       do {
         try navigate(to: directory)

@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
 
 import CryptoKit
+import Darwin
 
 /// A non-reversible, process-local fingerprint of one PIN bound to one
 /// card serial and one credential role.
@@ -17,6 +18,9 @@ public struct PinFingerprint: Equatable, Hashable, Sendable {
   /// Separates variable-length fields in the hashed material so field
   /// boundaries cannot be confused.
   private static let fieldSeparator: UInt8 = 0
+
+  /// Fixed single-byte framing count (role tag plus field separator).
+  private static let framingByteCount: Int = 2
 
   /// Process-lifetime random salt.
   private static let processSalt: [UInt8] = (0..<saltByteCount).map { _ in
@@ -47,20 +51,39 @@ public struct PinFingerprint: Equatable, Hashable, Sendable {
     serial: ChipSerial?,
     role: CredentialRole
   ) -> Self {
-    var material: [UInt8] = []
-    material.append(contentsOf: Self.processSalt)
-    material.append(Self.roleTag(role))
-    if let serial {
-      material.append(contentsOf: Array(serial.value.utf8))
-    }
-    material.append(Self.fieldSeparator)
-    material.append(contentsOf: digits.bytes)
-    defer {
-      for index in material.indices {
-        material[index] = 0
+    let serialByteCount = serial?.value.utf8.count ?? 0
+    let digitBytes = digits.bytes
+    let capacity =
+      Self.processSalt.count + Self.framingByteCount + serialByteCount + digitBytes.count
+    return withTemporaryAllocation(of: UInt8.self, capacity: capacity) {
+      (material: inout OutputSpan<UInt8>) in
+      defer {
+        var written = material.mutableSpan
+        written.withUnsafeMutableBytes { buffer in
+          if let base = buffer.baseAddress, !buffer.isEmpty {
+            _ = memset_s(base, buffer.count, 0, buffer.count)
+          }
+        }
       }
+      for byte in Self.processSalt {
+        material.append(byte)
+      }
+      material.append(Self.roleTag(role))
+      if let serial {
+        for byte in serial.value.utf8 {
+          material.append(byte)
+        }
+      }
+      material.append(Self.fieldSeparator)
+      for byte in digitBytes {
+        material.append(byte)
+      }
+      var hasher = SHA256()
+      material.span.withUnsafeBytes { buffer in
+        hasher.update(bufferPointer: buffer)
+      }
+      return Self(digest: Array(hasher.finalize()))
     }
-    return Self(digest: Array(SHA256.hash(data: material)))
   }
 
   /// Stable one-byte domain separator per credential role.

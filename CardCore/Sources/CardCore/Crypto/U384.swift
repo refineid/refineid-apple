@@ -15,16 +15,18 @@ import Foundation
 /// initializer used `precondition`; both are replaced here by a total
 /// six-limb initializer (curve constants live in `BrainpoolP384r1Values`)
 /// and a failable big-endian byte initializer.
+@diagnose(StrictMemorySafety, as: error)
 public struct U384: Equatable, Comparable, Sendable {
-  /// The limb storage, always exactly `limbCount` elements.
+  /// The limb storage, always six 64-bit limbs inline.
   ///
-  /// Every initializer here produces that width and no operation changes it,
-  /// so the count is an invariant of the type rather than something callers
-  /// pass around.
-  internal typealias Limbs = [UInt64]
+  /// The width is part of the type rather than a runtime array length, so
+  /// wrong-width storage is unrepresentable and arithmetic allocates nothing
+  /// on the heap.
+  internal typealias Limbs = InlineArray<6, UInt64>
+  // swiftlint:disable:previous no_magic_numbers
 
   /// Storage with every limb clear, the starting point of each operation.
-  internal static var zeroLimbs: Limbs { Limbs(repeating: 0, count: limbCount) }
+  internal static var zeroLimbs: Limbs { Limbs(repeating: 0) }
 
   /// The number of 64-bit limbs in the representation.
   public static let limbCount = 6
@@ -50,8 +52,18 @@ public struct U384: Equatable, Comparable, Sendable {
   /// The multiplicative identity.
   public static let one = Self(1)
 
-  /// The six limbs, least significant first.
-  internal let limbs: Limbs
+  /// Backing inline limb storage, least significant limb first.
+  private var storage: Limbs
+
+  /// The six limbs, least significant first, borrowed or mutated in place.
+  internal var limbs: Limbs {
+    borrow {
+      storage
+    }
+    mutate {
+      &storage
+    }
+  }
 
   /// True when every limb is zero.
   public var isZero: Bool {
@@ -76,12 +88,12 @@ public struct U384: Equatable, Comparable, Sendable {
 
   /// Zero.
   public init() {
-    limbs = Self.zeroLimbs
+    storage = Self.zeroLimbs
   }
 
   /// A small value that fits in the least significant limb.
   public init(_ value: UInt64) {
-    limbs = [value, 0, 0, 0, 0, 0]
+    storage = [value, 0, 0, 0, 0, 0]
   }
 
   /// The value with the six given little-endian limbs.
@@ -97,12 +109,12 @@ public struct U384: Equatable, Comparable, Sendable {
     limb4: UInt64,
     limb5: UInt64
   ) {
-    limbs = [limb0, limb1, limb2, limb3, limb4, limb5]
+    storage = [limb0, limb1, limb2, limb3, limb4, limb5]
   }
 
-  /// The value whose storage is already exactly six limbs.
+  /// The value whose storage is already six inline limbs.
   private init(limbs: Limbs) {
-    self.limbs = limbs
+    storage = limbs
   }
 
   /// The value encoded by up to `byteCount` big-endian bytes, or nil when
@@ -112,21 +124,26 @@ public struct U384: Equatable, Comparable, Sendable {
   /// wire formats carry fixed-width field elements.
   public init?(bigEndianBytes: Data) {
     guard bigEndianBytes.count <= Self.byteCount else { return nil }
-    var padded = [UInt8](repeating: 0, count: Self.byteCount)
-    padded.replaceSubrange(
-      (Self.byteCount - bigEndianBytes.count)..<Self.byteCount,
-      with: bigEndianBytes
-    )
-    var built = Self.zeroLimbs
-    for limb in 0..<Self.limbCount {
-      let base = (Self.limbCount - 1 - limb) * Self.bytesPerLimb
-      var value: UInt64 = 0
-      for offset in 0..<Self.bytesPerLimb {
-        value = (value << Self.bitsPerByte) | UInt64(padded[base + offset])
+    let leadingZeroCount = Self.byteCount - bigEndianBytes.count
+    storage = withTemporaryAllocation(of: UInt8.self, capacity: Self.byteCount) {
+      (padded: inout OutputSpan<UInt8>) in
+      for _ in 0..<leadingZeroCount {
+        padded.append(0)
       }
-      built[limb] = value
+      for byte in bigEndianBytes {
+        padded.append(byte)
+      }
+      var built = Self.zeroLimbs
+      for limb in 0..<Self.limbCount {
+        let base = (Self.limbCount - 1 - limb) * Self.bytesPerLimb
+        var value: UInt64 = 0
+        for offset in 0..<Self.bytesPerLimb {
+          value = (value << Self.bitsPerByte) | UInt64(padded[base + offset])
+        }
+        built[limb] = value
+      }
+      return built
     }
-    limbs = built
   }
 
   /// Two values are equal when all six limbs match.
@@ -184,16 +201,21 @@ public struct U384: Equatable, Comparable, Sendable {
 
   /// The fixed-width 48-byte big-endian encoding.
   public func bigEndianBytes() -> Data {
-    var out = [UInt8](repeating: 0, count: Self.byteCount)
-    for limb in 0..<Self.limbCount {
-      let value = limbs[limb]
-      let base = (Self.limbCount - 1 - limb) * Self.bytesPerLimb
-      for offset in 0..<Self.bytesPerLimb {
-        let shift = Self.bitsPerByte * (Self.bytesPerLimb - 1 - offset)
-        out[base + offset] = UInt8(truncatingIfNeeded: value >> shift)
+    withTemporaryAllocation(of: UInt8.self, capacity: Self.byteCount) {
+      (out: inout OutputSpan<UInt8>) in
+      for limb in stride(from: Self.limbCount - 1, through: 0, by: -1) {
+        let value = limbs[limb]
+        for offset in 0..<Self.bytesPerLimb {
+          let shift = Self.bitsPerByte * (Self.bytesPerLimb - 1 - offset)
+          out.append(UInt8(truncatingIfNeeded: value >> shift))
+        }
       }
+      var encoded = Data(capacity: Self.byteCount)
+      for index in 0..<out.count {
+        encoded.append(out[index])
+      }
+      return encoded
     }
-    return Data(out)
   }
 
   /// True when the bit at `index` is set, counting from the least

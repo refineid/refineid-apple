@@ -204,7 +204,7 @@ internal enum SlotTokenEntryPoints {
 }
 
 /// Exported C_GetSlotInfo; see SlotTokenEntryPoints.slotInfo.
-@_cdecl("C_GetSlotInfo")
+@c(C_GetSlotInfo)
 internal func cryptokiGetSlotInfo(
   _ slotID: CK_SLOT_ID, _ pointer: CK_SLOT_INFO_PTR?
 ) -> CK_RV {
@@ -212,7 +212,7 @@ internal func cryptokiGetSlotInfo(
 }
 
 /// Exported C_GetTokenInfo; see SlotTokenEntryPoints.tokenInfo.
-@_cdecl("C_GetTokenInfo")
+@c(C_GetTokenInfo)
 internal func cryptokiGetTokenInfo(
   _ slotID: CK_SLOT_ID, _ pointer: CK_TOKEN_INFO_PTR?
 ) -> CK_RV {
@@ -220,7 +220,7 @@ internal func cryptokiGetTokenInfo(
 }
 
 /// Exported C_GetMechanismList; see SlotTokenEntryPoints.mechanismList.
-@_cdecl("C_GetMechanismList")
+@c(C_GetMechanismList)
 internal func cryptokiGetMechanismList(
   _ slotID: CK_SLOT_ID, _ mechanisms: CK_MECHANISM_TYPE_PTR?, _ count: CK_ULONG_PTR?
 ) -> CK_RV {
@@ -228,7 +228,7 @@ internal func cryptokiGetMechanismList(
 }
 
 /// Exported C_GetMechanismInfo; see SlotTokenEntryPoints.mechanismInfo.
-@_cdecl("C_GetMechanismInfo")
+@c(C_GetMechanismInfo)
 internal func cryptokiGetMechanismInfo(
   _ slotID: CK_SLOT_ID, _ mechanism: CK_MECHANISM_TYPE, _ pointer: CK_MECHANISM_INFO_PTR?
 ) -> CK_RV {

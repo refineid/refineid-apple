@@ -70,7 +70,7 @@
     /// Outcome of one protocol-offer session attempt.
     private enum SessionAttemptOutcome {
       case opened
-      case refused((any Error)?)
+      case refused(any Error?)
       case timedOut
     }
 
@@ -126,7 +126,7 @@
     private func attemptSession(offering protocols: TKSmartCardProtocol) -> SessionAttemptOutcome {
       backing.allowedProtocols = protocols
       let began = Box(false)
-      let failure = Box<(any Error)?>(nil)
+      let failure = Box<any Error?>(nil)
       let wait = SessionWait(backing: backing)
       let semaphore = DispatchSemaphore(value: 0)
       #if DEBUG
@@ -182,7 +182,7 @@
     }
 
     #if DEBUG
-      @inline(__always)
+      @inline(always)
       internal func recordExchange(
         request: Data,
         response: Data?,
@@ -199,13 +199,13 @@
         )
       }
 
-      @inline(__always)
+      @inline(always)
       internal func recordTrace(_ message: @autoclosure () -> String) {
         guard let sink = trace.trace else { return }
         sink(message())
       }
 
-      @inline(__always)
+      @inline(always)
       internal func recordError(_ message: @autoclosure () -> String) {
         guard let sink = trace.error else { return }
         sink(message())

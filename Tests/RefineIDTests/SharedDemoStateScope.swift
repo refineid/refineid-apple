@@ -21,12 +21,9 @@ internal struct SharedDemoStateScope: SuiteTrait, TestScoping {
     for _: Test, testCase _: Test.Case?, performing function: @Sendable () async throws -> Void
   ) async throws {
     try await Self.access.acquire()
-    do {
-      try await function()
+    defer {
       await Self.access.release()
-    } catch {
-      await Self.access.release()
-      throw error
     }
+    try await function()
   }
 }

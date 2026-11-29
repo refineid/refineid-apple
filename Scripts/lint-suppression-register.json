@@ -25,6 +25,22 @@
       "count": 1
     },
     {
+      "file": "CardCore/Sources/CardCore/Crypto/MontgomeryDomain.swift",
+      "command": "disable:previous",
+      "rules": [
+        "no_magic_numbers"
+      ],
+      "count": 1
+    },
+    {
+      "file": "CardCore/Sources/CardCore/Crypto/U384.swift",
+      "command": "disable:previous",
+      "rules": [
+        "no_magic_numbers"
+      ],
+      "count": 1
+    },
+    {
       "file": "CardCore/Sources/CardCore/RappBleGattCentral+Delegate.swift",
       "command": "disable",
       "rules": [

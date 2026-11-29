@@ -17,12 +17,14 @@
 /// Provenance: the arithmetic of the RefineID iOS browser donor
 /// `Sources/RefineIDBrowserKit/Crypto/FieldP384.swift`, taken out of its
 /// one fixed prime.
+@diagnose(StrictMemorySafety, as: error)
 public struct MontgomeryDomain: Sendable {
   /// A full 384-by-384-bit product plus one carry limb for reduction.
   ///
-  /// The width is invariant: `fullMultiply` always fills `wideLimbCount`
-  /// limbs and `reduce` reads the same width back.
-  private typealias WideLimbs = [UInt64]
+  /// Held inline as thirteen 64-bit limbs so schoolbook multiplication and
+  /// Montgomery reduction allocate nothing on the heap.
+  private typealias WideLimbs = InlineArray<13, UInt64>
+  // swiftlint:disable:previous no_magic_numbers
 
   /// A product of two 384-bit values is twice as wide as either operand.
   private static let productWidthMultiple = 2
@@ -97,7 +99,7 @@ public struct MontgomeryDomain: Sendable {
 
   /// The full 384-by-384-bit schoolbook product as little-endian limbs.
   private static func fullMultiply(_ lhs: U384, _ rhs: U384) -> WideLimbs {
-    var product = WideLimbs(repeating: 0, count: wideLimbCount)
+    var product = WideLimbs(repeating: 0)
     for outer in 0..<U384.limbCount {
       var carry: UInt64 = 0
       for inner in 0..<U384.limbCount {

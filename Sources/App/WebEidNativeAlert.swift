@@ -76,7 +76,7 @@
     /// accepted length range and gates the default button until complete.
     private final class PinFieldDelegate: NSObject, NSTextFieldDelegate {
       private let limits: PinEntryLimits
-      private weak var confirmButton: NSButton?
+      private weak let confirmButton: NSButton?
 
       init(limits: PinEntryLimits, confirmButton: NSButton?) {
         self.limits = limits

@@ -32,7 +32,7 @@
 
     internal let vault = RappDeviceVault()
     private let policy = RappRequesterPolicy.interactive
-    private var pairingsObserver: (any NSObjectProtocol)?
+    private var pairingsObserver: any NSObjectProtocol?
     /// The sessions open now, by their own identifier.
     internal var sessions: [UUID: ServedSession] = [:]
     /// Hands the card to one operation at a time, across every session.

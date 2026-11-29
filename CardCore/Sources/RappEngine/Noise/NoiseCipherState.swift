@@ -8,6 +8,9 @@ import Foundation
 /// The key is set once and the counter advances on every sealed or opened
 /// message, so a nonce is never reused within a channel direction.
 internal struct NoiseCipherState {
+  private static let counterByteWidth = 8
+  private static let bitsPerByte = 8
+
   private var key: SymmetricKey?
   private var counter: UInt64 = 0
 
@@ -21,7 +24,9 @@ internal struct NoiseCipherState {
   /// ChaChaPoly takes zero padding followed by the little-endian counter.
   private func nonce(for counter: UInt64) throws -> ChaChaPoly.Nonce {
     var bytes = Data(repeating: 0, count: NoiseSizes.nonceZeroPrefixLength)
-    withUnsafeBytes(of: counter.littleEndian) { bytes.append(contentsOf: $0) }
+    for offset in 0..<Self.counterByteWidth {
+      bytes.append(UInt8(truncatingIfNeeded: counter >> (Self.bitsPerByte * offset)))
+    }
     return try ChaChaPoly.Nonce(data: bytes)
   }
 

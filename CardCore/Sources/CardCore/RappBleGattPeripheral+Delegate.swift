@@ -24,7 +24,7 @@ import Foundation
     public func peripheralManager(
       _: CBPeripheralManager,
       didAdd _: CBService,
-      error: (any Error)?
+      error: any Error?
     ) {
       added(error: error)
     }
@@ -32,7 +32,7 @@ import Foundation
     /// Advertising started or failed to.
     public func peripheralManagerDidStartAdvertising(
       _: CBPeripheralManager,
-      error: (any Error)?
+      error: any Error?
     ) {
       advertisingStarted(error: error)
     }

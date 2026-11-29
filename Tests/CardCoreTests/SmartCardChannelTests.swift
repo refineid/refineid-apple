@@ -80,7 +80,7 @@
       #expect(backing.endCount == 1)
 
       let lateBacking = MockSmartCardBacking()
-      let capturedReply = SmartCardChannel.Box<(@Sendable (Bool, (any Error)?) -> Void)?>(nil)
+      let capturedReply = SmartCardChannel.Box<(@Sendable (Bool, any Error?) -> Void)?>(nil)
       lateBacking.beginHandler = { _, reply in
         capturedReply.value = reply
       }

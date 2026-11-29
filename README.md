@@ -60,7 +60,7 @@ qualified signatures.
 
 ## Development
 
-Use macOS 26 and an Xcode toolchain supporting Swift 6.3, as required by the
+Use macOS 26 and an Xcode toolchain supporting Swift 6.4, as required by the
 [CardCore](CardCore/Package.swift) and
 [PKCS11Bridge](PKCS11Bridge/Package.swift) package manifests. Select that
 Xcode for command-line tools and install an iPhone simulator runtime for

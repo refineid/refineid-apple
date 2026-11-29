@@ -139,7 +139,7 @@ internal enum ObjectEntryPoints {
 }
 
 /// Exported C_FindObjectsInit; see ObjectEntryPoints.findInit.
-@_cdecl("C_FindObjectsInit")
+@c(C_FindObjectsInit)
 internal func cryptokiFindObjectsInit(
   _ handle: CK_SESSION_HANDLE, _ template: CK_ATTRIBUTE_PTR?, _ count: CK_ULONG
 ) -> CK_RV {
@@ -147,7 +147,7 @@ internal func cryptokiFindObjectsInit(
 }
 
 /// Exported C_FindObjects; see ObjectEntryPoints.find.
-@_cdecl("C_FindObjects")
+@c(C_FindObjects)
 internal func cryptokiFindObjects(
   _ handle: CK_SESSION_HANDLE,
   _ objects: CK_OBJECT_HANDLE_PTR?,
@@ -158,13 +158,13 @@ internal func cryptokiFindObjects(
 }
 
 /// Exported C_FindObjectsFinal; see ObjectEntryPoints.findFinal.
-@_cdecl("C_FindObjectsFinal")
+@c(C_FindObjectsFinal)
 internal func cryptokiFindObjectsFinal(_ handle: CK_SESSION_HANDLE) -> CK_RV {
   ObjectEntryPoints.findFinal(handle: handle)
 }
 
 /// Exported C_GetAttributeValue; see ObjectEntryPoints.attributeValues.
-@_cdecl("C_GetAttributeValue")
+@c(C_GetAttributeValue)
 internal func cryptokiGetAttributeValue(
   _ handle: CK_SESSION_HANDLE,
   _ object: CK_OBJECT_HANDLE,

@@ -7,6 +7,7 @@ import Foundation
 ///
 /// Nothing outside these cases is representable, so an encoder cannot emit a
 /// type the peer is required to reject.
+@diagnose(StrictMemorySafety, as: error)
 internal enum WireValue: Equatable, Sendable {
   case array([Self])
   case boolean(Bool)
@@ -42,9 +43,11 @@ internal enum WireValue: Equatable, Sendable {
     internal static let eightBytes: UInt8 = 27
 
     /// Byte counts each out-of-line argument form carries.
+    internal static let prefixByteWidth = 1
     internal static let twoByteWidth = 2
     internal static let fourByteWidth = 4
     internal static let eightByteWidth = 8
+    internal static let bitsPerByte = 8
 
     /// Exclusive upper bounds for each argument form.
     internal static let oneByteBound: UInt64 = 256
@@ -59,6 +62,27 @@ internal enum WireValue: Equatable, Sendable {
     internal static let nullValue: UInt8 = 22
   }
 
+  private static func encodedHeader(
+    initialByte: UInt8,
+    argument: UInt64,
+    argumentByteWidth: Int
+  ) -> Data {
+    let totalWidth = Argument.prefixByteWidth + argumentByteWidth
+    return withTemporaryAllocation(of: UInt8.self, capacity: totalWidth) {
+      (output: inout OutputSpan<UInt8>) in
+      output.append(initialByte)
+      for offset in 0..<argumentByteWidth {
+        let shift = Argument.bitsPerByte * (argumentByteWidth - 1 - offset)
+        output.append(UInt8(truncatingIfNeeded: argument >> shift))
+      }
+      var encoded = Data(capacity: totalWidth)
+      for index in 0..<output.count {
+        encoded.append(output[index])
+      }
+      return encoded
+    }
+  }
+
   internal static func header(_ major: MajorType, _ value: UInt64) -> Data {
     let prefix = major.rawValue << MajorType.shift
     switch value {
@@ -69,16 +93,25 @@ internal enum WireValue: Equatable, Sendable {
       return Data([prefix | Argument.oneByte, UInt8(value)])
 
     case ..<Argument.twoByteBound:
-      return Data([prefix | Argument.twoBytes])
-        + withUnsafeBytes(of: UInt16(value).bigEndian) { Data($0) }
+      return encodedHeader(
+        initialByte: prefix | Argument.twoBytes,
+        argument: value,
+        argumentByteWidth: Argument.twoByteWidth
+      )
 
     case ..<Argument.fourByteBound:
-      return Data([prefix | Argument.fourBytes])
-        + withUnsafeBytes(of: UInt32(value).bigEndian) { Data($0) }
+      return encodedHeader(
+        initialByte: prefix | Argument.fourBytes,
+        argument: value,
+        argumentByteWidth: Argument.fourByteWidth
+      )
 
     default:
-      return Data([prefix | Argument.eightBytes])
-        + withUnsafeBytes(of: value.bigEndian) { Data($0) }
+      return encodedHeader(
+        initialByte: prefix | Argument.eightBytes,
+        argument: value,
+        argumentByteWidth: Argument.eightByteWidth
+      )
     }
   }
 

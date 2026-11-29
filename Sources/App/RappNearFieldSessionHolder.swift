@@ -37,7 +37,7 @@
     )
 
     /// The background observation, held for the actor's lifetime.
-    private var backgroundObserver: (any NSObjectProtocol)?
+    private var backgroundObserver: any NSObjectProtocol?
 
     /// Whether a field with the card in it is open now.
     internal var isWarm: Bool {

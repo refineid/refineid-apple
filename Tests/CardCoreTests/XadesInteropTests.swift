@@ -16,8 +16,8 @@ import Testing
 /// octets a verifier computes. The keys come from `openssl`, standing
 /// in for the card.
 ///
-/// Skipped silently when the two tools are not installed; the RefineID
-/// build gates do not require them.
+/// Cancelled dynamically with `Test.cancel` when either tool is not
+/// installed; the RefineID build gates do not require them.
 ///
 /// macOS only: it shells out to host tools, which a simulator has
 /// neither of.
@@ -32,9 +32,14 @@ import Testing
     /// The instant the fixture claims to have signed at.
     private static let signedAt = Date(timeIntervalSince1970: 1_785_849_296)
 
-    /// Whether both external verifiers are installed.
-    private static var toolsAvailable: Bool {
-      Self.tool("xmlsec1") != nil && Self.tool("openssl") != nil
+    /// Required external verifiers for canonicalization and key generation.
+    private static let requiredTools = ["xmlsec1", "openssl"]
+
+    /// Cancels the running test when a required host verifier is absent.
+    private static func requireExternalTools() throws {
+      for name in Self.requiredTools where Self.tool(name) == nil {
+        try Test.cancel("\(name) is not installed")
+      }
     }
 
     /// The first installed location of a named tool, or nil.
@@ -213,8 +218,9 @@ import Testing
     /// The whole pipeline, through a real container: signed here,
     /// taken apart by `unzip`, verified by `xmlsec1`, and refused once
     /// a data object changes.
-    @Test(.enabled(if: Self.toolsAvailable))
+    @Test
     internal func xmlsec1VerifiesTheContainerAndRefusesTampering() throws {
+      try Self.requireExternalTools()
       let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("xades-interop-\(UUID().uuidString)")
       try FileManager.default.createDirectory(

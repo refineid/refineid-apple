@@ -124,7 +124,7 @@ import Foundation
       writeNext()
     }
 
-    internal func valueUpdated(_ characteristic: CBCharacteristic, error: (any Error)?) {
+    internal func valueUpdated(_ characteristic: CBCharacteristic, error: any Error?) {
       guard error == nil, let value = characteristic.value else {
         finish(.protocolViolation)
         return
@@ -161,7 +161,7 @@ import Foundation
     /// the preamble, and after it, ATT error Insufficient Resources refuses CPace
     /// step 1, which sends the requester back to the bootstrap
     /// characteristic (§4.2, "Busy Refusal" item 2).
-    internal func wrote(error: (any Error)?) {
+    internal func wrote(error: any Error?) {
       guard !finished, !rereadingBootstrap else { return }
       if routed, purpose == .pairing,
         (error as? CBATTError)?.code == .insufficientResources,

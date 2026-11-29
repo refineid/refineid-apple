@@ -30,7 +30,7 @@ import Foundation
 /// `Sources/RefineIDBrowserKit/Card/SecureMessaging.swift` and the
 /// `SecureCardSession` transmit of
 /// `Sources/RefineIDBrowserKit/Card/CardSession.swift`.
-public final class SecureMessagingChannel: CardChannel {
+public final class SecureMessagingChannel: CardChannel, ~Sendable {
   /// Why a protected exchange was refused.
   public enum Failure: Error, Equatable {
     /// An earlier exchange on this channel failed, so the send-sequence
