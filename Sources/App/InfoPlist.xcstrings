@@ -11,6 +11,12 @@
             "value" : "RefineID"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RefineID"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35,6 +41,12 @@
             "value" : "RefineID"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RefineID"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -53,6 +65,12 @@
       "comment" : "Home Screen quick action, declared as UIApplicationShortcutItemTitle in Config/RefineID-iOS-Info.plist. The English title in the plist is the key.",
       "extractionState" : "manual",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demorežiim"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75,6 +93,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "RefineID reads your identity card over NFC for authentication, document signing, activation, and PIN management."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RefineID loeb sinu ID-kaarti NFC kaudu isikutuvastuseks, dokumentide allkirjastamiseks, kaardi aktiveerimiseks ja PIN-koodide haldamiseks."
           }
         },
         "fi" : {
@@ -101,6 +125,12 @@
             "value" : "RefineID connects your phone and computer over Bluetooth while Remote Access is on."
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RefineID ühendab sinu telefoni ja arvuti Bluetoothi kaudu, kui kaardi kaugkasutus on sisse lülitatud."
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -125,6 +155,12 @@
             "value" : "RefineID reads the access number printed on your card so you do not have to type it."
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RefineID loeb kaardile trükitud juurdepääsunumbri, et sa ei peaks seda käsitsi sisestama."
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -144,6 +180,12 @@
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copyright 2026 Petri Koistinen"
+          }
+        },
+        "et" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copyright 2026 Petri Koistinen"
@@ -171,6 +213,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "RefineID connects your phone and computer over the local network while Remote Access is on."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RefineID ühendab sinu telefoni ja arvuti kohaliku võrgu kaudu, kui kaardi kaugkasutus on sisse lülitatud."
           }
         },
         "fi" : {

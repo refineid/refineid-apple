@@ -15,7 +15,7 @@ internal struct PurposeStringLocalizationTests {
   ]
 
   /// The languages the app ships besides English.
-  private static let translatedLanguages = ["fi", "sv"]
+  private static let translatedLanguages = ["fi", "sv", "et"]
 
   private static var root: URL {
     URL(fileURLWithPath: #filePath)

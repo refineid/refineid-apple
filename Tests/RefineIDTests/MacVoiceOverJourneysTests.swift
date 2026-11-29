@@ -219,9 +219,7 @@
 
       let statusNodes = await Self.inspect(StatusView())
       let holderIndex = statusNodes.firstIndex { node in
-        node.spokenText.contains("DOE JANE")
-          || node.spokenText.contains("ESIMERKKI ERJA")
-          || node.spokenText.contains("EXEMPEL EVA")
+        node.spokenText.contains(demo.holderName)
       }
       let keyIndex = statusNodes.firstIndex { node in
         node.identifier == "pinCodesButton" && node.spokenText.contains("PIN Codes")

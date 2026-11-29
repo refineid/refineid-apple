@@ -10,6 +10,12 @@
             "value" : "Apply"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rakenda"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31,6 +37,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apply virtual card changes"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rakenda virtuaalkaardi muudatused"
           }
         },
         "fi" : {
@@ -56,6 +68,12 @@
             "value" : "Cancel"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loobu"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77,6 +95,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancel virtual card changes"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tühista virtuaalkaardi muudatused"
           }
         },
         "fi" : {
@@ -102,6 +126,12 @@
             "value" : "Activation PIN"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiveerimis-PIN"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -123,6 +153,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Basic PIN 1 is in factory state"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Põhi-PIN 1 on tehase algolekus"
           }
         },
         "fi" : {
@@ -148,6 +184,12 @@
             "value" : "Signature PIN 2 is in factory state"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allkirja-PIN 2 on tehase algolekus"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -169,6 +211,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activation scheme"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiveerimisviis"
           }
         },
         "fi" : {
@@ -194,6 +242,12 @@
             "value" : "Activation PIN is PUK"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiveerimis-PIN on PUK"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -215,6 +269,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Separate activation PIN"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eraldi aktiveerimis-PIN"
           }
         },
         "fi" : {
@@ -240,6 +300,12 @@
             "value" : "Estonian ID card (2025)"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eesti ID-kaart (2025)"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -261,6 +327,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finnish ID card"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soome ID-kaart"
           }
         },
         "fi" : {
@@ -286,6 +358,12 @@
             "value" : "Card type"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaardi tüüp"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -307,6 +385,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Authentication"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isikutuvastus"
           }
         },
         "fi" : {
@@ -332,6 +416,12 @@
             "value" : "Expired"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aegunud"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -353,6 +443,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Missing"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puudub"
           }
         },
         "fi" : {
@@ -378,6 +474,12 @@
             "value" : "Revoked"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tühistatud"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -399,6 +501,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Signature"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allkiri"
           }
         },
         "fi" : {
@@ -424,6 +532,12 @@
             "value" : "Unreadable"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loetamatu"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -445,6 +559,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Valid"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kehtiv"
           }
         },
         "fi" : {
@@ -470,6 +590,12 @@
             "value" : "Card Access Number (CAN)"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaardi juurdepääsunumber (CAN)"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -488,6 +614,12 @@
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CAN"
+          }
+        },
+        "et" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "CAN"
@@ -516,6 +648,12 @@
             "value" : "Card present"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaart olemas"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -537,6 +675,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reader connected"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaardilugeja ühendatud"
           }
         },
         "fi" : {
@@ -562,6 +706,12 @@
             "value" : "Transport"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ühendusviis"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -583,6 +733,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld attempts remaining"
+          }
+        },
+        "et" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld katse jäänud"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld katset jäänud"
+                }
+              }
+            }
           }
         },
         "fi" : {
@@ -608,6 +776,12 @@
             "value" : "Basic PIN 1"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Põhi-PIN 1"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -629,6 +803,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Basic PIN 1 attempts"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Põhi-PIN 1 katsed"
           }
         },
         "fi" : {
@@ -654,6 +834,12 @@
             "value" : "Basic PIN 1 value"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Põhi-PIN 1 väärtus"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -675,6 +861,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Signature PIN 2"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allkirja-PIN 2"
           }
         },
         "fi" : {
@@ -700,6 +892,12 @@
             "value" : "Signature PIN 2 attempts"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allkirja-PIN 2 katsed"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -723,6 +921,12 @@
             "value" : "Signature PIN 2 value"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allkirja-PIN 2 väärtus"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -741,6 +945,12 @@
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PUK"
+          }
+        },
+        "et" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "PUK"
@@ -769,6 +979,12 @@
             "value" : "PUK attempts"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PUK-i katsed"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -790,6 +1006,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PUK value"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PUK-i väärtus"
           }
         },
         "fi" : {
@@ -815,6 +1037,12 @@
             "value" : "Connected CAN"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ühendatud CAN"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -836,6 +1064,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Identity cached"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identiteet vahemälus"
           }
         },
         "fi" : {
@@ -861,6 +1095,12 @@
             "value" : "Basic PIN 1 stored"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Põhi-PIN 1 salvestatud"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -882,6 +1122,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Signing request pending"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allkirjastustaotlus ootel"
           }
         },
         "fi" : {
@@ -907,6 +1153,12 @@
             "value" : "Stored CAN"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvestatud CAN"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -928,6 +1180,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Token registered"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tõend registreeritud"
           }
         },
         "fi" : {
@@ -953,6 +1211,12 @@
             "value" : "Initial Signature PIN 2 must be changed before signing"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algne allkirja-PIN 2 tuleb enne allkirjastamist muuta"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -974,6 +1238,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Card removed during PIN change"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaart eemaldatakse PIN-koodi muutmise ajal"
           }
         },
         "fi" : {
@@ -999,6 +1269,12 @@
             "value" : "Card removed during signing"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaart eemaldatakse allkirjastamise ajal"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1020,6 +1296,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Certificate read failure"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sertifikaadi lugemise viga"
           }
         },
         "fi" : {
@@ -1045,6 +1327,12 @@
             "value" : "NFC disconnects before connection"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC katkeb enne ühendamist"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1066,6 +1354,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "None"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puudub"
           }
         },
         "fi" : {
@@ -1091,6 +1385,12 @@
             "value" : "Fault"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tõrge"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1112,6 +1412,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reader fails retry counter query"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lugeja katsete loenduri päring ebaõnnestub"
           }
         },
         "fi" : {
@@ -1137,6 +1443,12 @@
             "value" : "Response lost after Basic PIN 1 activation"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vastus kaob pärast põhi-PIN 1 aktiveerimist"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1158,6 +1470,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Response lost after Signature PIN 2 activation"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vastus kaob pärast allkirja-PIN 2 aktiveerimist"
           }
         },
         "fi" : {
@@ -1183,6 +1501,12 @@
             "value" : "Response lost after signing"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vastus kaob pärast allkirjastamist"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1204,6 +1528,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Token publication failure"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tõendi avaldamise viga"
           }
         },
         "fi" : {
@@ -1229,6 +1559,12 @@
             "value" : "Simulated card and token state for testing"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simuleeritud kaardi ja tõendi olek testimiseks"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1250,6 +1586,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chip serial"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiibi seerianumber"
           }
         },
         "fi" : {
@@ -1275,6 +1617,12 @@
             "value" : "Electronic client identifier"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elektrooniline klienditunnus"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1296,6 +1644,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Name"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimi"
           }
         },
         "fi" : {
@@ -1321,6 +1675,12 @@
             "value" : "Opens the virtual card settings."
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avab virtuaalse ID-kaardi seaded."
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1342,6 +1702,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No card"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaarti pole"
           }
         },
         "fi" : {
@@ -1367,6 +1733,12 @@
             "value" : "Virtual card scenario"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virtuaalkaardi stsenaarium"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1388,6 +1760,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activated NFC card"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiveeritud NFC-kaart"
           }
         },
         "fi" : {
@@ -1413,6 +1791,12 @@
             "value" : "Activated reader card"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiveeritud kaart lugejas"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1434,6 +1818,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Estonian NFC card (initial PIN 2)"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eesti NFC-kaart (algne PIN 2)"
           }
         },
         "fi" : {
@@ -1459,6 +1849,12 @@
             "value" : "Estonian reader card (initial PIN 2)"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eesti ID-kaart lugejas (algne PIN 2)"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1480,6 +1876,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Estonian PIN 2 recovery with reader"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eesti ID-kaardi PIN 2 lähtestamine lugejaga"
           }
         },
         "fi" : {
@@ -1505,6 +1907,12 @@
             "value" : "Estonian NFC card (ready)"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eesti NFC-kaart (valmis)"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1526,6 +1934,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Estonian reader card (ready)"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eesti ID-kaart lugejas (valmis)"
           }
         },
         "fi" : {
@@ -1551,6 +1965,12 @@
             "value" : "Factory-fresh NFC card"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tehaseuus NFC-kaart"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1572,6 +1992,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Factory-fresh reader card"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tehaseuus kaart lugejas"
           }
         },
         "fi" : {
@@ -1597,6 +2023,12 @@
             "value" : "Factory-fresh legacy NFC card"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tehaseuus vanema põlvkonna NFC-kaart"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1618,6 +2050,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partially activated NFC card"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osaliselt aktiveeritud NFC-kaart"
           }
         },
         "fi" : {
@@ -1643,6 +2081,12 @@
             "value" : "Basic PIN 1 recovery with reader"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Põhi-PIN 1 taastamine kaardilugejaga"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1664,6 +2108,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Signature PIN 2 recovery with reader"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allkirja-PIN 2 taastamine kaardilugejaga"
           }
         },
         "fi" : {
@@ -1689,6 +2139,12 @@
             "value" : "Preset"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eelseadistus"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1710,6 +2166,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PUK recovery refused with reader"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PUK-i taastamine keelatud kaardilugejaga"
           }
         },
         "fi" : {
@@ -1735,6 +2197,12 @@
             "value" : "Registered NFC identity"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registreeritud NFC-identiteet"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1756,6 +2224,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activation"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiveerimine"
           }
         },
         "fi" : {
@@ -1781,6 +2255,12 @@
             "value" : "Certificates"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sertifikaadid"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1802,6 +2282,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connection"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ühendus"
           }
         },
         "fi" : {
@@ -1827,6 +2313,12 @@
             "value" : "Device state"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seadme olek"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1848,6 +2340,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Estonian card state"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eesti kaardi olek"
           }
         },
         "fi" : {
@@ -1873,6 +2371,12 @@
             "value" : "Identity"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identiteet"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1894,6 +2398,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next deterministic fault"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Järgmine määratud tõrge"
           }
         },
         "fi" : {
@@ -1919,6 +2429,12 @@
             "value" : "Scenario"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stsenaarium"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1940,6 +2456,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Disabled"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keelatud"
           }
         },
         "fi" : {
@@ -1965,6 +2487,12 @@
             "value" : "Enabled"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lubatud"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1986,6 +2514,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NFC, card present"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC, kaart olemas"
           }
         },
         "fi" : {
@@ -2011,6 +2545,12 @@
             "value" : "NFC, no card present"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC, kaarti pole"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2032,6 +2572,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Card reader, card present"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaardilugeja, kaart olemas"
           }
         },
         "fi" : {
@@ -2057,6 +2603,12 @@
             "value" : "Card reader, no card present"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaardilugeja, kaarti pole"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2080,6 +2632,12 @@
             "value" : "Virtual ID Card"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virtuaalne ID-kaart"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2098,6 +2656,12 @@
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFC"
+          }
+        },
+        "et" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "NFC"
@@ -2124,6 +2688,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Card reader"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaardilugeja"
           }
         },
         "fi" : {

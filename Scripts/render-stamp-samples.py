@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
 # Usage: Scripts/render-stamp-samples.py [output-directory] [rotation-degrees]
-# Render production PDF stamp operators with Apple's PDFKit into EN/FI/SV PNGs.
+# Render production PDF stamp operators with Apple's PDFKit into EN/FI/SV/ET PNGs.
 
 from __future__ import annotations
 

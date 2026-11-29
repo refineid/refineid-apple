@@ -9,6 +9,12 @@
             "value": "%1$@ %2$@"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -31,6 +37,12 @@
             "value": "%@ asks you to authenticate with Basic PIN 1. Unlock your phone."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ palub sul end põhi-PIN 1 abil autentida. Ava telefoni lukustus."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -47,6 +59,12 @@
     },
     "%@ asks you to authenticate.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ palub sul end autentida."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -68,6 +86,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ asks you to sign %2$@."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ palub sul allkirjastada dokumendi %2$@."
           }
         },
         "fi": {
@@ -93,6 +117,12 @@
             "value": "%1$@ asks you to sign the documents %2$@."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ palub sul allkirjastada dokumendid %2$@."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -114,6 +144,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ asks you to sign the package %2$@ holding %3$@."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ palub sul allkirjastada ümbriku %2$@, milles on %3$@."
           }
         },
         "fi": {
@@ -138,6 +174,12 @@
             "value": "%@ asks you to sign with Signature PIN 2. Unlock your phone."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ palub sul allkirjastada allkirja-PIN 2 abil. Ava telefoni lukustus."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -154,6 +196,12 @@
     },
     "%@ asks you to sign.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ palub sul allkirjastada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -175,6 +223,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ forgot this computer."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ unustas selle arvuti."
           }
         },
         "fi": {
@@ -199,6 +253,12 @@
             "value": "%@ needs your identity card."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ vajab sinu ID-kaarti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -215,6 +275,12 @@
     },
     "%@ signed": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ allkirjastatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -232,6 +298,12 @@
     "%@, variant not in DVV's table": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, teisend puudub DVV tabelist"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -261,6 +333,24 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld characters"
+                }
+              }
+            }
+          }
+        },
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld märk"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld märki"
                 }
               }
             }
@@ -306,6 +396,24 @@
     },
     "%lld documents": {
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dokument"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dokumenti"
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -322,6 +430,24 @@
     },
     "%lld documents to sign": {
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dokument allkirjastamiseks"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dokumenti allkirjastamiseks"
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -338,6 +464,24 @@
     },
     "%u attempts remaining": {
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%u katse jäänud"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%u katset jäänud"
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -354,6 +498,24 @@
     },
     "%u attempts remaining - low": {
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%u katse jäänud - vähe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%u katset jäänud - vähe"
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -377,6 +539,12 @@
             "value": "(no Origin header)"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(Origin-päis puudub)"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -393,6 +561,12 @@
     },
     "(via phone)": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(telefoni kaudu)"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -409,6 +583,12 @@
     },
     "A PIN code needs a reset": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-kood tuleb lähtestada"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -426,6 +606,12 @@
     "A credential has fewer than five attempts remaining": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühel koodil on jäänud alla viie katse"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -442,6 +628,12 @@
     },
     "A credential is blocked or has only one attempt remaining": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Üks kood on blokeeritud või on selle sisestamiseks jäänud vaid üks katse"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -458,6 +650,24 @@
     },
     "A wrong PUK spends one attempt. %lld attempts remain. Exhausting the PUK cannot be undone by software.": {
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Vale PUK kulutab ühe katse. Jäänud on %lld katse. Ammendatud PUK-i ei saa tarkvaraga taastada."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Vale PUK kulutab ühe katse. Jäänud on %lld katset. Ammendatud PUK-i ei saa tarkvaraga taastada."
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -474,6 +684,24 @@
     },
     "A wrong current Basic PIN 1 spends one attempt. %lld attempts remain.": {
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Vale praegune põhi-PIN 1 kulutab ühe katse. Jäänud on %lld katse."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Vale praegune põhi-PIN 1 kulutab ühe katse. Jäänud on %lld katset."
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -490,6 +718,24 @@
     },
     "A wrong current Signature PIN 2 spends one attempt. %lld attempts remain.": {
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Vale praegune allkirja-PIN 2 kulutab ühe katse. Jäänud on %lld katse."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Vale praegune allkirja-PIN 2 kulutab ühe katse. Jäänud on %lld katset."
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -506,6 +752,12 @@
     },
     "ASiC-E": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASiC-E"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -528,6 +780,12 @@
             "value": "About RefineID"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teave RefineID kohta"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -544,6 +802,12 @@
     },
     "Action": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toiming"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -565,6 +829,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Action: Log in"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toiming: sisselogimine"
           }
         },
         "fi": {
@@ -590,6 +860,12 @@
             "value": "Action: Sign document"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toiming: dokumendi allkirjastamine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -606,6 +882,12 @@
     },
     "Activate": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiveeri"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -622,6 +904,12 @@
     },
     "Activate Card": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiveeri kaart"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -638,6 +926,12 @@
     },
     "Activate the card first, then return here to take it into use.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiveeri kaart esmalt ja naase siis siia, et see kasutusele võtta."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -660,6 +954,12 @@
             "value": "Activate this card first, then try setup again."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiveeri see kaart esmalt ja proovi siis seadistamist uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -676,6 +976,12 @@
     },
     "Activating Card": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi aktiveerimine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -692,6 +998,12 @@
     },
     "Activating a card is not part of this version of RefineID.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi aktiveerimine ei kuulu sellesse RefineID versiooni."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -708,6 +1020,12 @@
     },
     "Activation PIN": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiveerimis-PIN"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -725,6 +1043,12 @@
     "Activation PIN is incorrect.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiveerimis-PIN on vale."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -741,6 +1065,12 @@
     },
     "Add": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lisa"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -763,6 +1093,12 @@
             "value": "Add a stamp to the PDF file"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lisa PDF-failile tempel"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -779,6 +1115,12 @@
     },
     "Add more…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lisa veel…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -795,6 +1137,12 @@
     },
     "Add…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lisa…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -812,6 +1160,12 @@
     "All credential attempts are available": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kõik koodikatsed on saadaval"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -828,6 +1182,12 @@
     },
     "Allow this device": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luba see seade"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -850,6 +1210,12 @@
             "value": "Another card operation is still in progress. Try again."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teine kaarditoiming on veel pooleli. Proovi uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -867,6 +1233,12 @@
     "Application": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rakendus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -883,6 +1255,12 @@
     },
     "Attempts left:": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Katseid jäänud:"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -899,6 +1277,12 @@
     },
     "Authenticating": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isiku tuvastamine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -915,6 +1299,12 @@
     },
     "Authentication": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isikutuvastus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -931,6 +1321,12 @@
     },
     "Back": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagasi"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -947,6 +1343,12 @@
     },
     "Basic PIN 1": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -963,6 +1365,12 @@
     },
     "Basic PIN 1 again": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 uuesti"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -983,6 +1391,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Basic PIN 1 and Signature PIN 2 reset."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 ja allkirja-PIN 2 on lähtestatud."
           }
         },
         "fi": {
@@ -1007,6 +1421,12 @@
             "value": "Basic PIN 1 changed."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 on muudetud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1027,6 +1447,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Basic PIN 1 could not be verified safely."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 ei saanud turvaliselt kontrollida."
           }
         },
         "fi": {
@@ -1051,6 +1477,12 @@
             "value": "Basic PIN 1 does not fit its digit rules."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 ei vasta numbrinõuetele."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1068,6 +1500,12 @@
     "Basic PIN 1 is blocked.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 on blokeeritud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1085,6 +1523,12 @@
     "Basic PIN 1 is incorrect.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 on vale."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1105,6 +1549,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Basic PIN 1 reset."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 on lähtestatud."
           }
         },
         "fi": {
@@ -1129,6 +1579,12 @@
             "value": "Basic PIN 1 was reset, but Signature PIN 2 was not: %@"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 lähtestati, kuid allkirja-PIN 2 mitte: %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1151,6 +1607,12 @@
             "value": "Basic PIN 1 was set, but Signature PIN 2 was not: %@"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 määrati, kuid allkirja-PIN 2 mitte: %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1167,6 +1629,12 @@
     },
     "Blocked: %@": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blokeeritud: %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1183,6 +1651,12 @@
     },
     "Bluetooth is not allowed": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth ei ole lubatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1199,6 +1673,12 @@
     },
     "Bluetooth is off": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth on välja lülitatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1215,6 +1695,12 @@
     },
     "CAN": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CAN"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1237,6 +1723,12 @@
             "value": "Cache"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vahemälu"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1253,6 +1745,12 @@
     },
     "Cancel": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loobu"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1269,6 +1767,12 @@
     },
     "Card": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaart"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1285,6 +1789,12 @@
     },
     "Card Access Number": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi juurdepääsunumber"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1301,6 +1811,12 @@
     },
     "Card Access Number (CAN)": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi juurdepääsunumber (CAN)"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1324,6 +1840,12 @@
             "value": "Card Remote Access"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi kaugkasutus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1341,6 +1863,12 @@
     "Card access number": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi juurdepääsunumber"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1361,6 +1889,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Card activated: Basic PIN 1 and Signature PIN 2 are set."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaart aktiveeritud: põhi-PIN 1 ja allkirja-PIN 2 on määratud."
           }
         },
         "fi": {
@@ -1385,6 +1919,12 @@
             "value": "Card activated: Basic PIN 1 is set; Signature PIN 2 already was."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaart aktiveeritud: põhi-PIN 1 on määratud; allkirja-PIN 2 oli juba määratud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1407,6 +1947,12 @@
             "value": "Card activated: Signature PIN 2 is set; Basic PIN 1 already was."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaart aktiveeritud: allkirja-PIN 2 on määratud; põhi-PIN 1 oli juba määratud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1423,6 +1969,12 @@
     },
     "Card details already stored on this iPhone.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi andmed on sellesse iPhone'i juba salvestatud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1440,6 +1992,12 @@
     "Card on NFC": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaart NFC-l"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1457,6 +2015,12 @@
     "Card on reader": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaart lugejas"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1479,6 +2043,12 @@
             "value": "Card reader"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardilugeja"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1496,6 +2066,12 @@
     "Card type": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi tüüp"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1512,6 +2088,12 @@
     },
     "Cards": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1528,6 +2110,12 @@
     },
     "Change": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muuda"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1544,6 +2132,12 @@
     },
     "Change %@": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muuda %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1560,6 +2154,12 @@
     },
     "Change Basic PIN 1": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muuda põhi-PIN 1"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1580,6 +2180,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Change PIN 1"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muuda PIN 1"
           }
         },
         "fi": {
@@ -1604,6 +2210,12 @@
             "value": "Change PIN 2"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muuda PIN 2"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1626,6 +2238,12 @@
             "value": "Change PIN 2 so you can sign documents."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muuda PIN 2, et saaksid dokumente allkirjastada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1642,6 +2260,12 @@
     },
     "Change Signature PIN 2": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muuda allkirja-PIN 2"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1658,6 +2282,12 @@
     },
     "Change both PINs": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muuda mõlemad PIN-koodid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1674,6 +2304,12 @@
     },
     "Change or Reset PINs": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muuda või lähtesta PIN-koodid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1690,6 +2326,12 @@
     },
     "Changing Basic PIN 1": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 muutmine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1706,6 +2348,12 @@
     },
     "Changing Signature PIN 2": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirja-PIN 2 muutmine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1726,6 +2374,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check the PIN length and try again."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrolli PIN-koodi pikkust ja proovi uuesti."
           }
         },
         "fi": {
@@ -1750,6 +2404,12 @@
             "value": "Check the address and test again."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrolli aadressi ja testi uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1767,6 +2427,12 @@
     "Checking...": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrollimine..."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1783,6 +2449,12 @@
     },
     "Choose a different document…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vali teine dokument…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1799,6 +2471,12 @@
     },
     "Choose…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vali…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1815,6 +2493,12 @@
     },
     "Clear": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tühjenda"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1831,6 +2515,12 @@
     },
     "Clear diagnostic logs": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tühjenda diagnostikalogid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1847,6 +2537,12 @@
     },
     "Clear diagnostic logs?": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kas tühjendada diagnostikalogid?"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1864,6 +2560,12 @@
     "Clear refused by the keychain: %lld": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Võtmehoidja keeldus tühjendamisest: %lld"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1880,6 +2582,12 @@
     },
     "Clears only RefineID's diagnostic trace.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tühjendab ainult RefineID diagnostikajälje."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1896,6 +2604,12 @@
     },
     "Code copied": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kood kopeeritud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1918,6 +2632,12 @@
             "value": "Confirm"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kinnita"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1934,6 +2654,12 @@
     },
     "Confirm Basic PIN 1 change?": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kas kinnitada põhi-PIN 1 muutmine?"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1950,6 +2676,12 @@
     },
     "Confirm Basic PIN 1 reset?": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kas kinnitada põhi-PIN 1 lähtestamine?"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1966,6 +2698,12 @@
     },
     "Confirm Signature PIN 2 change?": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kas kinnitada allkirja-PIN 2 muutmine?"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1982,6 +2720,12 @@
     },
     "Confirm Signature PIN 2 reset?": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kas kinnitada allkirja-PIN 2 lähtestamine?"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -1998,6 +2742,12 @@
     },
     "Confirm card activation?": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kas kinnitada kaardi aktiveerimine?"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2014,6 +2764,12 @@
     },
     "Confirm the other device": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kinnita teine seade"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2036,6 +2792,12 @@
             "value": "Connect"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühenda"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2052,6 +2814,12 @@
     },
     "Connect Identity Card": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühenda ID-kaart"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2074,6 +2842,12 @@
             "value": "Connect Remote Reader"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühenda kauglugeja"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2090,6 +2864,12 @@
     },
     "Connect a card reader, open RefineID on iPhone, or connect an Android phone with code: %@": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühenda kaardilugeja, ava iPhone'is RefineID või ühenda Android-telefon koodiga: %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2106,6 +2886,12 @@
     },
     "Connect a card reader.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühenda kaardilugeja."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2122,6 +2908,12 @@
     },
     "Connect phone as reader with code: %@": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühenda telefon lugejana koodiga: %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2144,6 +2936,12 @@
             "value": "Connected"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühendatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2160,6 +2958,12 @@
     },
     "Connecting to %@…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühendamine seadmega %@…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2176,6 +2980,12 @@
     },
     "Connecting to the phone": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühendamine telefoniga"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2192,6 +3002,12 @@
     },
     "Connecting...": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühendamine…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2208,6 +3024,12 @@
     },
     "Connection interrupted.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühendus katkes."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2224,6 +3046,12 @@
     },
     "Connection timed out.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühendus aegus."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2240,6 +3068,12 @@
     },
     "Contactless (NFC) cards": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontaktivabad (NFC) kaardid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2256,6 +3090,12 @@
     },
     "Continue on your phone.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jätka telefonis."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2272,6 +3112,12 @@
     },
     "Copy Code": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopeeri kood"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2288,6 +3134,12 @@
     },
     "Copy report": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopeeri raport"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2304,6 +3156,12 @@
     },
     "Could not connect to the phone. Check that the phone and this Mac are on the same network and that RefineID is allowed to use the local network.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefoniga ei saanud ühendust. Kontrolli, et telefon ja see Mac oleksid samas võrgus ning et RefineID-l oleks lubatud kasutada kohalikku võrku."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2320,6 +3178,12 @@
     },
     "Could not connect to the phone. Check that the phone and this device are on the same network and that RefineID is allowed to use the local network.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefoniga ei saanud ühendust. Kontrolli, et telefon ja see seade oleksid samas võrgus ning et RefineID-l oleks lubatud kasutada kohalikku võrku."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2343,6 +3207,12 @@
             "value": "Could not prepare the localhost TLS certificate in Keychain."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Võtmehoidjas ei õnnestunud hosti localhost TLS-sertifikaati ette valmistada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2360,6 +3230,12 @@
     "Could not read the card - remove it and insert it again": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarti ei saanud lugeda - eemalda see ja sisesta uuesti"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2382,6 +3258,12 @@
             "value": "Could not read the card."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarti ei saanud lugeda."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2398,6 +3280,12 @@
     },
     "Could not save card details.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi andmeid ei saanud salvestada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2414,6 +3302,12 @@
     },
     "Could not store Basic PIN 1 (%d).": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 ei saanud salvestada (%d)."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2430,6 +3324,12 @@
     },
     "Could not store the card access number (%d).": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi juurdepääsunumbrit ei saanud salvestada (%d)."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2446,6 +3346,12 @@
     },
     "Credential": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kood"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2462,6 +3368,12 @@
     },
     "Current Basic PIN 1": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Praegune põhi-PIN 1"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2478,6 +3390,12 @@
     },
     "Current Signature PIN 2": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Praegune allkirja-PIN 2"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2494,6 +3412,12 @@
     },
     "DEMO MODE": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DEMOREŽIIM"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2511,6 +3435,12 @@
     "DOE JANE": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NÄIDIS MARI"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2527,6 +3457,12 @@
     },
     "Demo Mode": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demorežiim"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2543,6 +3479,12 @@
     },
     "Demo Mode…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demorežiim…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2559,6 +3501,12 @@
     },
     "Device": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seade"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2575,6 +3523,12 @@
     },
     "Diagnostic logs cleared.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostikalogid on tühjendatud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2591,6 +3545,12 @@
     },
     "Diagnostic report": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostikaraport"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2607,6 +3567,12 @@
     },
     "Diagnostics": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostika"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2630,6 +3596,12 @@
             "value": "Digest (SHA-256): %1$@"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Räsi (SHA-256): %1$@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2646,6 +3618,12 @@
     },
     "Document signing": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokumentide allkirjastamine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2662,6 +3640,12 @@
     },
     "Document to sign": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjastatav dokument"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2678,6 +3662,12 @@
     },
     "Documents to sign": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjastatavad dokumendid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2695,6 +3685,12 @@
     "Documents to verify": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrollitavad dokumendid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2712,6 +3708,12 @@
     "Done": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valmis"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2729,6 +3731,12 @@
     "Driver included": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaasasolev draiver"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2745,6 +3753,12 @@
     },
     "Drop a document here to sign it": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lohista dokument siia, et see allkirjastada"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2762,6 +3776,12 @@
     "Drop documents here to sign or verify them.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lohista dokumendid siia, et neid allkirjastada või kontrollida."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2778,6 +3798,12 @@
     },
     "Drop documents here to sign them.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lohista dokumendid siia, et neid allkirjastada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2795,6 +3821,12 @@
     "Drop documents here to verify them.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lohista dokumendid siia, et neid kontrollida."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2817,6 +3849,12 @@
             "value": "EU trusted lists unavailable"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ELi usaldusnimekirjad ei ole saadaval"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2833,6 +3871,12 @@
     },
     "Edit Virtual Card…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muuda virtuaalkaarti…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2849,6 +3893,12 @@
     },
     "Enable": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luba"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2865,6 +3915,12 @@
     },
     "Enable the RefineID Web eID extension in Safari to log in with an Estonian ID card.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luba Safaris laiendus RefineID Web eID, et Eesti ID-kaardiga sisse logida."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2882,6 +3938,12 @@
     "Enter Basic PIN 1": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta põhi-PIN 1"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2902,6 +3964,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enter PIN 1"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta PIN 1"
           }
         },
         "fi": {
@@ -2926,6 +3994,12 @@
             "value": "Enter PIN 2"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta PIN 2"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2943,6 +4017,12 @@
     "Enter PUK": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta PUK"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2959,6 +4039,12 @@
     },
     "Enter Pairing Code": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta sidumiskood"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2976,6 +4062,12 @@
     "Enter Signature PIN 2": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta allkirja-PIN 2"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -2992,6 +4084,12 @@
     },
     "Enter the code shown on your other device to connect.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühendamiseks sisesta teises seadmes kuvatav kood."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3008,6 +4106,12 @@
     },
     "Enter this code in RefineID on your iPhone to pair.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumiseks sisesta see kood oma iPhone'i RefineID rakendusse."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3024,6 +4128,12 @@
     },
     "Establishing a secure connection": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turvalise ühenduse loomine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3040,6 +4150,12 @@
     },
     "Exit Demo Mode": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Välju demorežiimist"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3056,6 +4172,12 @@
     },
     "Explore with a Virtual Demo Card": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutvu virtuaalse demokaardiga"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3076,6 +4198,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Failed %1$@"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ebaõnnestus %1$@"
           }
         },
         "fi": {
@@ -3100,6 +4228,12 @@
             "value": "Failed %1$@: %2$@"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ebaõnnestus %1$@: %2$@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3116,6 +4250,12 @@
     },
     "Fetching validity information…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kehtivusandmete laadimine…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3133,6 +4273,12 @@
     "Finnish identity card middleware": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soome ID-kaardi vahetarkvara"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3149,6 +4295,12 @@
     },
     "Forget": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unusta"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3165,6 +4317,12 @@
     },
     "Forget identity": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unusta identiteet"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3181,6 +4339,12 @@
     },
     "Forget identity?": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kas unustada identiteet?"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3197,6 +4361,12 @@
     },
     "Format": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorming"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3213,6 +4383,12 @@
     },
     "Hide %@": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peida %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3233,6 +4409,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hold the identity card flat against the top back of the iPhone, where the picture shows, and keep it still until reading finishes."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoia ID-kaarti lamedalt iPhone'i tagakülje ülaosa vastas pildil näidatud kohas ja hoia seda paigal, kuni lugemine lõpeb."
           }
         },
         "fi": {
@@ -3257,6 +4439,12 @@
             "value": "Hold your identity card against the top back of the iPhone and keep it still."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoia ID-kaarti iPhone'i tagakülje ülaosa vastas ja hoia seda paigal."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3273,6 +4461,12 @@
     },
     "Identity": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identiteet"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3290,6 +4484,12 @@
     "Identity card": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID-kaart"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3306,6 +4506,12 @@
     },
     "Identity card activation": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID-kaardi aktiveerimine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3322,6 +4528,12 @@
     },
     "Insert card to reader": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta kaart lugejasse"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3338,6 +4550,12 @@
     },
     "Insert the card into the phone's card reader.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta kaart telefoni kaardilugejasse."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3354,6 +4572,12 @@
     },
     "Insert the card into the reader.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta kaart lugejasse."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3374,6 +4598,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Insert the card selected for signing."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta allkirjastamiseks valitud kaart lugejasse."
           }
         },
         "fi": {
@@ -3398,6 +4628,12 @@
             "value": "Insert your ID card into the reader."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta oma ID-kaart lugejasse."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3414,6 +4650,12 @@
     },
     "Insert your card": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta oma kaart"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3431,6 +4673,12 @@
     "Insert your identity card": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta oma ID-kaart"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3447,6 +4695,12 @@
     },
     "Insert your identity card into the reader, open RefineID on iPhone, or connect an Android phone with code: %@": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta ID-kaart lugejasse, ava iPhone'is RefineID või ühenda Android-telefon koodiga: %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3463,6 +4717,12 @@
     },
     "Invalid entry": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vigane sisestus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3485,6 +4745,12 @@
             "value": "Invalid timestamp response"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vigane ajatemplivastus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3502,6 +4768,12 @@
     "Invalidated - see recovery instructions": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kehtetuks tunnistatud - vaata taastamisjuhiseid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3522,6 +4794,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Local Network Access Is Off"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kohaliku võrgu juurdepääs on välja lülitatud"
           }
         },
         "fi": {
@@ -3547,6 +4825,12 @@
             "value": "Local signing port 53952 is already in use or unavailable."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kohalik allkirjastamisport 53952 on juba kasutusel või pole saadaval."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3570,6 +4854,12 @@
             "value": "Local signing port 53952 is unavailable; another signing service may be running."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kohalik allkirjastamisport 53952 ei ole saadaval; mõni teine allkirjastamisteenus võib töötada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3587,6 +4877,12 @@
     "Locked - see recovery instructions": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lukustatud - vaata taastamisjuhiseid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3608,6 +4904,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Log in"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logi sisse"
           }
         },
         "fi": {
@@ -3633,6 +4935,12 @@
             "value": "Logging in as: %1$@"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisselogija: %1$@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3655,6 +4963,12 @@
             "value": "Login website"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisselogimise veebileht"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3671,6 +4985,12 @@
     },
     "Mac": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3687,6 +5007,12 @@
     },
     "Manage": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haldus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3709,6 +5035,12 @@
             "value": "NFC"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NFC"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3725,6 +5057,12 @@
     },
     "New Basic PIN 1": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uus põhi-PIN 1"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3741,6 +5079,12 @@
     },
     "New Signature PIN 2": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uus allkirja-PIN 2"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3757,6 +5101,12 @@
     },
     "No card was found. Hold the card against the top of the phone.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarti ei leitud. Hoia kaarti telefoni ülaosa vastas."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3773,6 +5123,12 @@
     },
     "No handwritten signature; the stamp will show the certificate identity.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Käsitsi kirjutatud allkiri puudub; templil kuvatakse sertifikaadi omaniku andmed."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3795,6 +5151,12 @@
             "value": "No network connection"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Võrguühendus puudub"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3811,6 +5173,12 @@
     },
     "No paired device selected": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühtegi seotud seadet pole valitud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3827,6 +5195,12 @@
     },
     "No paired devices": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seotud seadmeid pole"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3843,6 +5217,12 @@
     },
     "No phone in pairing mode was found.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumisrežiimis telefoni ei leitud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3859,6 +5239,12 @@
     },
     "No readable card.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loetavat kaarti pole."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3879,6 +5265,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "No readable card. Connect a reader and insert the card."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loetavat kaarti pole. Ühenda kaardilugeja ja sisesta kaart."
           }
         },
         "fi": {
@@ -3903,6 +5295,12 @@
             "value": "No suitable certificate was found on the card."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardilt ei leitud sobivat sertifikaati."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3920,6 +5318,12 @@
     "Not a supported identity card": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaart ei ole toetatud ID-kaart"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3942,6 +5346,12 @@
             "value": "Not a usable address"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aadress ei ole kasutatav"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3959,6 +5369,12 @@
     "Not available": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pole saadaval"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3976,6 +5392,12 @@
     "Not included": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ei ole lisatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -3996,6 +5418,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not on the EU trusted lists"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puudub ELi usaldusnimekirjadest"
           }
         },
         "fi": {
@@ -4020,6 +5448,12 @@
             "value": "Not tested"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testimata"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4036,6 +5470,12 @@
     },
     "Notifications are off.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teavitused on välja lülitatud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4058,6 +5498,12 @@
             "value": "OK"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4074,6 +5520,12 @@
     },
     "Off": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Väljas"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4090,6 +5542,12 @@
     },
     "Off, a card is read only when inserted into a reader. On, a card presented on a contactless reader is opened with the access number printed on its face.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Väljas olekus loetakse kaarti ainult lugejasse sisestatult. Sees olekus avatakse kontaktivabale lugejale asetatud kaart kaardi esiküljele trükitud juurdepääsunumbriga."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4106,6 +5564,12 @@
     },
     "On": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sees"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4123,6 +5587,24 @@
     "Only %u attempts remain for Basic PIN 1.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Põhi-PIN 1 jaoks on jäänud ainult %u katse."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Põhi-PIN 1 jaoks on jäänud ainult %u katset."
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4139,6 +5621,24 @@
     },
     "Only %u attempts remain for PIN 1.": {
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "PIN 1 jaoks on jäänud ainult %u katse."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "PIN 1 jaoks on jäänud ainult %u katset."
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4155,6 +5655,24 @@
     },
     "Only %u attempts remain for PIN 2.": {
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "PIN 2 jaoks on jäänud ainult %u katse."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "PIN 2 jaoks on jäänud ainult %u katset."
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4172,6 +5690,24 @@
     "Only %u attempts remain for Signature PIN 2.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allkirja-PIN 2 jaoks on jäänud ainult %u katse."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allkirja-PIN 2 jaoks on jäänud ainult %u katset."
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4189,6 +5725,12 @@
     "Only 1 attempt remains for Basic PIN 1.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 jaoks on jäänud ainult 1 katse."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4205,6 +5747,12 @@
     },
     "Only 1 attempt remains for PIN 1.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN 1 jaoks on jäänud ainult 1 katse."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4221,6 +5769,12 @@
     },
     "Only 1 attempt remains for PIN 2.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN 2 jaoks on jäänud ainult 1 katse."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4238,6 +5792,12 @@
     "Only 1 attempt remains for Signature PIN 2.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirja-PIN 2 jaoks on jäänud ainult 1 katse."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4254,6 +5814,12 @@
     },
     "Only the listed supported access is granted to this device": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sellele seadmele antakse ainult loetletud toetatud juurdepääsuõigused"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4270,6 +5836,12 @@
     },
     "Open RefineID on phone (code %@).": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ava telefonis RefineID (kood %@)."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4286,6 +5858,12 @@
     },
     "Open RefineID remote access on your phone and enter the pairing code:": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ava telefonis RefineID kaugkasutus ja sisesta sidumiskood:"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4302,6 +5880,12 @@
     },
     "Open Safari Settings…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ava Safari seaded…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4324,6 +5908,12 @@
             "value": "Open Settings"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ava seaded"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4341,6 +5931,12 @@
     "Operation refused.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toimingust keelduti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4357,6 +5953,12 @@
     },
     "Organisation card activation": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organisatsioonikaardi aktiveerimine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4373,6 +5975,12 @@
     },
     "Organization cards are not supported in this build.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organisatsioonikaarte selles versioonis ei toetata."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4391,6 +5999,12 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Origin: %1$@"
+          }
+        },
+        "et": {
           "stringUnit": {
             "state": "translated",
             "value": "Origin: %1$@"
@@ -4419,6 +6033,12 @@
             "value": "Origin: (none - the request sent no Origin header)"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Origin: (puudub - päring ei saatnud Origin-päist)"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4435,6 +6055,12 @@
     },
     "PDF": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4451,6 +6077,12 @@
     },
     "PIN 1 is blocked.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN 1 on blokeeritud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4467,6 +6099,12 @@
     },
     "PIN 1 is incorrect.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN 1 on vale."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4483,6 +6121,12 @@
     },
     "PIN 2 is blocked.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN 2 on blokeeritud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4499,6 +6143,12 @@
     },
     "PIN 2 is incorrect.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN 2 on vale."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4515,6 +6165,12 @@
     },
     "PIN Codes": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-koodid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4538,6 +6194,12 @@
             "value": "PIN is blocked on the card"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-kood on kaardil blokeeritud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4554,6 +6216,12 @@
     },
     "PIN management": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-koodide haldus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4577,6 +6245,24 @@
             "value": "PIN rejected (%1$lld attempts remaining)"
           }
         },
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "PIN-kood lükati tagasi (%1$lld katse jäänud)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "PIN-kood lükati tagasi (%1$lld katset jäänud)"
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4593,6 +6279,12 @@
     },
     "PIN rejected (1 attempt remaining)": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-kood lükati tagasi (1 katse jäänud)"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4609,6 +6301,12 @@
     },
     "PUK": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PUK"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4626,6 +6324,12 @@
     "PUK is incorrect.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PUK on vale."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4642,6 +6346,12 @@
     },
     "Pair": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seo"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4658,6 +6368,12 @@
     },
     "Pair a phone": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seo telefon"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4678,6 +6394,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Paired"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seotud"
           }
         },
         "fi": {
@@ -4703,6 +6425,12 @@
             "value": "Paired computers"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seotud arvutid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4725,6 +6453,12 @@
             "value": "Paired device"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seotud seade"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4741,6 +6475,12 @@
     },
     "Paired device selected": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seotud seade valitud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4757,6 +6497,12 @@
     },
     "Paired devices": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seotud seadmed"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4773,6 +6519,12 @@
     },
     "Pairing Code": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumiskood"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4789,6 +6541,12 @@
     },
     "Pairing QR code": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumise QR-kood"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4805,6 +6563,12 @@
     },
     "Pairing code": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumiskood"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4821,6 +6585,12 @@
     },
     "Pairing code scanner": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumiskoodi skanner"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4837,6 +6607,12 @@
     },
     "Pairing could not be started.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumist ei saanud alustada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4853,6 +6629,12 @@
     },
     "Pairing ended before it was completed.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumine lõppes enne valmimist."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4876,6 +6658,12 @@
             "value": "Pairing failed"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumine ebaõnnestus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4892,6 +6680,12 @@
     },
     "Pairing was denied": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumisest keelduti"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4908,6 +6702,12 @@
     },
     "Person": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isik"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4928,6 +6728,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "PINs"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-koodid"
           }
         },
         "fi": {
@@ -4952,6 +6758,12 @@
             "value": "PINs"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-koodid"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4968,6 +6780,12 @@
     },
     "Phone connected": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefon ühendatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -4984,6 +6802,12 @@
     },
     "Place the card on the phone.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aseta kaart telefonile."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5000,6 +6824,12 @@
     },
     "Platform": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platvorm"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5016,6 +6846,12 @@
     },
     "Preparing pairing code...": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumiskoodi ettevalmistamine…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5032,6 +6868,12 @@
     },
     "Present your identity card": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esita oma ID-kaart"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5048,6 +6890,12 @@
     },
     "Push the card fully into the reader's contact slot.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lükka kaart lõpuni lugeja kontaktipessa."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5064,6 +6912,12 @@
     },
     "Put the card back.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pane kaart tagasi."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5080,6 +6934,12 @@
     },
     "Put the card in the reader's card slot.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aseta kaart lugeja kaardipessa."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5100,6 +6960,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Qualified timestamp server"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kvalifitseeritud ajatempliserver"
           }
         },
         "fi": {
@@ -5124,6 +6990,12 @@
             "value": "Read Identity Card"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loe ID-kaarti"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5141,6 +7013,12 @@
     "Reader": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardilugeja"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5157,6 +7035,12 @@
     },
     "Reading Identity Card": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID-kaardi lugemine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5179,6 +7063,12 @@
             "value": "Reading card…"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi lugemine…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5195,6 +7085,12 @@
     },
     "Reading information…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andmete lugemine…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5211,6 +7107,12 @@
     },
     "Reading report": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raporti lugemine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5227,6 +7129,12 @@
     },
     "Reading the card…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi lugemine…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5243,6 +7151,12 @@
     },
     "RefineID does not use Basic PIN 1 on the last attempt.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RefineID ei kasuta põhi-PIN 1 viimasel katsel."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5259,6 +7173,12 @@
     },
     "RefineID does not use PIN 1 on the last attempt.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RefineID ei kasuta PIN 1 viimasel katsel."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5275,6 +7195,12 @@
     },
     "RefineID does not use PIN 2 on the last attempt.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RefineID ei kasuta PIN 2 viimasel katsel."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5291,6 +7217,12 @@
     },
     "RefineID does not use Signature PIN 2 on the last attempt.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RefineID ei kasuta allkirja-PIN 2 viimasel katsel."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5307,6 +7239,12 @@
     },
     "RefineID does not use the last PUK attempt.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RefineID ei kasuta viimast PUK-katset."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5323,6 +7261,12 @@
     },
     "RefineID does not use the last attempt.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RefineID ei kasuta viimast katset."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5339,6 +7283,12 @@
     },
     "RefineID is not allowed to use the local network. Allow it in Settings › Privacy & Security › Local Network.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RefineID-l ei ole lubatud kohalikku võrku kasutada. Luba see menüüs Seaded › Privaatsus ja turvalisus › Kohalik võrk."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5355,6 +7305,12 @@
     },
     "RefineID's Safari card identities were reset.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RefineID Safari kaardiidentiteedid lähtestati."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5372,6 +7328,12 @@
     "Refresh": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Värskenda"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5388,6 +7350,12 @@
     },
     "Refresh report": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Värskenda raportit"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5404,6 +7372,12 @@
     },
     "Remote": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaugkasutus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5420,6 +7394,12 @@
     },
     "Remote Access": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaugkasutus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5442,6 +7422,12 @@
             "value": "Remote Access needs it to let other devices find this iPhone."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaugkasutus vajab seda, et teised seadmed leiaksid selle iPhone'i."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5458,6 +7444,12 @@
     },
     "Remote Card": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaugkaart"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5474,6 +7466,12 @@
     },
     "Remote card connections": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaugkaardi ühendused"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5490,6 +7488,12 @@
     },
     "Remove %@": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eemalda %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5507,6 +7511,12 @@
     "Remove the card and put it back, so the system reads it again.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eemalda kaart ja aseta see tagasi, et süsteem loeks seda uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5523,6 +7533,12 @@
     },
     "Remove the card from the reader for a moment.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Võta kaart korraks lugejast välja."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5540,6 +7556,12 @@
     "Replace": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asenda"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5556,6 +7578,12 @@
     },
     "Report actions": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raporti toimingud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5572,6 +7600,12 @@
     },
     "Report copied": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raport kopeeritud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5588,6 +7622,12 @@
     },
     "Requested access": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taotletud juurdepääs"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5604,6 +7644,12 @@
     },
     "Reset": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5620,6 +7666,12 @@
     },
     "Reset %@": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5636,6 +7688,12 @@
     },
     "Reset Basic PIN 1": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta põhi-PIN 1"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5652,6 +7710,12 @@
     },
     "Reset Basic PIN 1 with the PUK, or use other software.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta põhi-PIN 1 PUK-i abil või kasuta muud tarkvara."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5669,6 +7733,12 @@
     "Reset Basic PIN 1 with your PUK.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta põhi-PIN 1 oma PUK-i abil."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5691,6 +7761,12 @@
             "value": "Reset PIN 1"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta PIN 1"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5707,6 +7783,12 @@
     },
     "Reset PIN 1 with the PUK, or use other software.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta PIN 1 PUK-i abil või kasuta muud tarkvara."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5723,6 +7805,12 @@
     },
     "Reset PIN 1 with your PUK.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta PIN 1 oma PUK-i abil."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5745,6 +7833,12 @@
             "value": "Reset PIN 2"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta PIN 2"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5761,6 +7855,12 @@
     },
     "Reset PIN 2 with the PUK, or use other software.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta PIN 2 PUK-i abil või kasuta muud tarkvara."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5777,6 +7877,12 @@
     },
     "Reset PIN 2 with your PUK.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta PIN 2 oma PUK-i abil."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5793,6 +7899,12 @@
     },
     "Reset Signature PIN 2": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta allkirja-PIN 2"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5809,6 +7921,12 @@
     },
     "Reset Signature PIN 2 with the PUK, or use other software.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta allkirja-PIN 2 PUK-i abil või kasuta muud tarkvara."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5826,6 +7944,12 @@
     "Reset Signature PIN 2 with your PUK.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lähtesta allkirja-PIN 2 oma PUK-i abil."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5842,6 +7966,12 @@
     },
     "Resetting Basic PIN 1": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 lähtestamine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5858,6 +7988,12 @@
     },
     "Resetting Signature PIN 2": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirja-PIN 2 lähtestamine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5880,6 +8016,12 @@
             "value": "Restore Defaults"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taasta vaikeväärtused"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5897,6 +8039,12 @@
     "Safari login (CTK)": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safari sisselogimine (CTK)"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5913,6 +8061,12 @@
     },
     "Safari setup did not finish.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safari seadistamine jäi pooleli."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5935,6 +8089,12 @@
             "value": "Safari setup did not finish. Try again."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safari seadistamine ei lõppenud. Proovi uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5952,6 +8112,12 @@
     "Save": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvesta"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5968,6 +8134,12 @@
     },
     "Scan": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skanni"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -5990,6 +8162,12 @@
             "value": "Read QR code"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loe QR-kood"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6006,6 +8184,12 @@
     },
     "Scan pairing code": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skanni sidumiskood"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6022,6 +8206,12 @@
     },
     "Scan the code shown on the other device": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skanni teisel seadmel kuvatav kood"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6038,6 +8228,12 @@
     },
     "Scan with RefineID on the phone": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skanni telefonis RefineID rakendusega"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6054,6 +8250,12 @@
     },
     "Secure pairing established": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turvaline sidumine loodud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6076,6 +8278,12 @@
             "value": "Secure random bytes unavailable"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turvalised juhubaidid pole saadaval"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6092,6 +8300,12 @@
     },
     "Select": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vali"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6108,6 +8322,12 @@
     },
     "Select %@": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vali %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6124,6 +8344,12 @@
     },
     "Selected": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valitud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6146,6 +8372,12 @@
             "value": "Service unreachable"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teenus pole kättesaadav"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6162,6 +8394,12 @@
     },
     "Set": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Määra"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6179,6 +8417,12 @@
     "Set up your card": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seadista oma kaart"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6195,6 +8439,12 @@
     },
     "Setup was cancelled.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seadistamine tühistati."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6217,6 +8467,12 @@
             "value": "Share Signing Certificate"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jaga allkirjastamissertifikaati"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6233,6 +8489,12 @@
     },
     "Share report": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jaga raportit"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6249,6 +8511,12 @@
     },
     "Show %@": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kuva %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6265,6 +8533,12 @@
     },
     "Sign": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjasta"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6285,6 +8559,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sign Document"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjasta dokument"
           }
         },
         "fi": {
@@ -6309,6 +8589,12 @@
             "value": "Sign document"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjasta dokument"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6325,6 +8611,12 @@
     },
     "Signature": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkiri"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6347,6 +8639,12 @@
             "value": "Signature Creation Service"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjastamisteenus (Signature Creation Service)"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6363,6 +8661,12 @@
     },
     "Signature PIN 2": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirja-PIN 2"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6379,6 +8683,12 @@
     },
     "Signature PIN 2 again": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirja-PIN 2 uuesti"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6401,6 +8711,12 @@
             "value": "Signature PIN 2 changed."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirja-PIN 2 on muudetud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6418,6 +8734,12 @@
     "Signature PIN 2 is blocked.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirja-PIN 2 on blokeeritud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6435,6 +8757,12 @@
     "Signature PIN 2 is incorrect.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirja-PIN 2 on vale."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6457,6 +8785,12 @@
             "value": "Signature PIN 2 reset."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirja-PIN 2 on lähtestatud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6477,6 +8811,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Signature PIN 2 was not set: %@"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirja-PIN 2 ei määratud: %@"
           }
         },
         "fi": {
@@ -6502,6 +8842,12 @@
             "value": "Signature request waiting for approval: %1$@"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjastustaotlus ootab kinnitamist: %1$@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6524,6 +8870,12 @@
             "value": "Signatures require an RFC 3161 authority listed on the EU trusted lists."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjad nõuavad ühte ELi usaldusnimekirjadest kantud RFC 3161 ajatempliteenust."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6540,6 +8892,24 @@
     },
     "Signed and saved %lld documents.": {
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allkirjastatud ja salvestatud %lld dokument."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allkirjastatud ja salvestatud %lld dokumenti."
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6556,6 +8926,12 @@
     },
     "Signed and saved.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjastatud ja salvestatud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6572,6 +8948,12 @@
     },
     "Signing": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjastamine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6592,6 +8974,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Signing Service"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjastamisteenus"
           }
         },
         "fi": {
@@ -6617,6 +9005,12 @@
             "value": "Signing as: %1$@"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjastaja: %1$@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6633,6 +9027,12 @@
     },
     "Signing document…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokumendi allkirjastamine…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6649,6 +9049,12 @@
     },
     "Sign…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjasta…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6666,6 +9072,12 @@
     "Six digits": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kuus numbrit"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6683,6 +9095,12 @@
     "Smart-card support is unavailable on this device": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiipkaardi tugi pole selles seadmes saadaval"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6700,6 +9118,12 @@
     "Software cannot reset a PUK; contact the card issuer.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarkvara ei saa PUK-i lähtestada; võta ühendust kaardi väljaandjaga."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6716,6 +9140,12 @@
     },
     "Some RefineID Safari identity state could not be removed.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Osa RefineID Safari identiteediandmetest ei õnnestunud eemaldada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6738,6 +9168,12 @@
             "value": "Stamp"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempel"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6754,6 +9190,12 @@
     },
     "Stamp with CAN (optional)": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempel CAN-numbriga (valikuline)"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6771,6 +9213,12 @@
     "Status unavailable": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Olek pole saadaval"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6787,6 +9235,12 @@
     },
     "Store the card access number first, then try again.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvesta esmalt kaardi juurdepääsunumber ja proovi uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6804,6 +9258,12 @@
     "Stored": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvestatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6820,6 +9280,12 @@
     },
     "Style": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stiil"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6836,6 +9302,12 @@
     },
     "Take the card off the reader.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Võta kaart lugeja pealt ära."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6852,6 +9324,12 @@
     },
     "Talking to the card…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suhtlemine kaardiga…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6869,6 +9347,12 @@
     "Task": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ülesanne"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6885,6 +9369,12 @@
     },
     "Test the RefineID identity token": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testi RefineID identiteeditõendit"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6907,6 +9397,12 @@
             "value": "Testing…"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testimine…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6923,6 +9419,12 @@
     },
     "That card access number was refused.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seda kaardi juurdepääsunumbrit ei võetud vastu."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6939,6 +9441,12 @@
     },
     "The Basic PIN 1 retry counter could not be read; nothing was sent.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Põhi-PIN 1 järelejäänud katsete arvu ei saanud lugeda; midagi ei saadetud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6955,6 +9463,12 @@
     },
     "The Card Access Number (CAN) is incorrect.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi juurdepääsunumber (CAN) on vale."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6971,6 +9485,12 @@
     },
     "The PUK retry counter could not be read; nothing was sent.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PUK-i järelejäänud katsete arvu ei saanud lugeda; midagi ei saadetud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -6987,6 +9507,12 @@
     },
     "The Signature PIN 2 retry counter could not be read; nothing was sent.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirja-PIN 2 järelejäänud katsete arvu ei saanud lugeda; midagi ei saadetud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7003,6 +9529,12 @@
     },
     "The activation PIN retry counter could not be read; nothing was sent.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiveerimis-PIN-i järelejäänud katsete arvu ei saanud lugeda; midagi ei saadetud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7019,6 +9551,12 @@
     },
     "The camera cannot scan pairing codes right now": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaamera ei saa praegu sidumiskoode skannida"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7035,6 +9573,12 @@
     },
     "The card access number (CAN) is also in the QR code, which you can read with the camera.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi juurdepääsunumber (CAN) on ka QR-koodis, mida saad lugeda kaameraga."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7052,6 +9596,12 @@
     "The card answered that the PUK is blocked.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaart vastas, et PUK on blokeeritud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7072,6 +9622,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "The card certificate could not be read."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi sertifikaati ei saanud lugeda."
           }
         },
         "fi": {
@@ -7096,6 +9652,12 @@
             "value": "The card could not be classified for activation."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarti ei saanud aktiveerimiseks liigitada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7118,6 +9680,12 @@
             "value": "The card could not be read over NFC. Check its card access number and try again."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarti ei saanud NFC kaudu lugeda. Kontrolli selle juurdepääsunumbrit ja proovi uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7134,6 +9702,12 @@
     },
     "The card could not be read. Hold it still and try again.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarti ei saanud lugeda. Hoia seda paigal ja proovi uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7150,6 +9724,12 @@
     },
     "The card details could not be stored on this iPhone.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi andmeid ei saanud sellesse iPhone'i salvestada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7166,6 +9746,12 @@
     },
     "The card details were stored, but Safari setup did not finish. Try priming the card again.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi andmed salvestati, kuid Safari seadistamine jäi pooleli. Proovi kaardi eellaadimist uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7182,6 +9768,12 @@
     },
     "The card did not return a usable certificate.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaart ei tagastanud kasutatavat sertifikaati."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7199,6 +9791,12 @@
     "The card is in use by another app - try again": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarti kasutab teine rakendus - proovi uuesti"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7221,6 +9819,12 @@
             "value": "The card operation did not complete."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarditoiming ei lõppenud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7237,6 +9841,12 @@
     },
     "The card was not recognized. Try holding it again.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarti ei tuntud ära. Proovi seda uuesti vastu hoida."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7253,6 +9863,12 @@
     },
     "The certificate identity could not be read.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sertifikaadi omaniku andmeid ei saanud lugeda."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7269,6 +9885,12 @@
     },
     "The connection to the card was interrupted. Hold the card still against the top back of the phone and try again.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ühendus kaardiga katkes. Hoia kaarti paigal telefoni tagakülje ülaosa vastas ja proovi uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7289,6 +9911,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "The credential on the card is invalidated."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardil olev kood on kehtetuks tunnistatud."
           }
         },
         "fi": {
@@ -7313,6 +9941,12 @@
             "value": "The credential slot is invalidated."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koodipesa on kehtetuks tunnistatud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7329,6 +9963,12 @@
     },
     "The device did not give its name.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seade ei teatanud oma nime."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7345,6 +9985,12 @@
     },
     "The disk is full. Free some space and try again.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ketas on täis. Vabasta ruumi ja proovi uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7367,6 +10013,12 @@
             "value": "The entry does not fit the credential's digit rules."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisestatud kood ei vasta numbrinõuetele."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7383,6 +10035,12 @@
     },
     "The handwritten signature could not be read; no visible stamp was added.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Käsitsi kirjutatud allkirja ei saanud lugeda; nähtavat templit ei lisatud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7403,6 +10061,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "The identity card could not be classified. Try again."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID-kaarti ei saanud tuvastada. Proovi uuesti."
           }
         },
         "fi": {
@@ -7427,6 +10091,12 @@
             "value": "The identity card could not be read. Try again."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID-kaarti ei saanud lugeda. Proovi uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7443,6 +10113,12 @@
     },
     "The keychain refused to clear the logs (%lld).": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Võtmehoidja keeldus logisid tühjendamast (%lld)."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7460,6 +10136,12 @@
     "The new PIN must differ from the current PIN.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uus PIN peab praegusest erinema."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7476,6 +10158,12 @@
     },
     "The new entries differ.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uued sisestused ei ühti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7493,6 +10181,12 @@
     "The operation was not sent.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toimingut ei saadetud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7509,6 +10203,12 @@
     },
     "The paired device could not be removed": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seotud seadet ei saanud eemaldada"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7525,6 +10225,12 @@
     },
     "The paired device could not be selected.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seotud seadet ei saanud valida."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7541,6 +10247,12 @@
     },
     "The paired device is no longer available": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seotud seade ei ole enam saadaval"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7557,6 +10269,12 @@
     },
     "The pairing code is invalid or expired": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumiskood on vigane või aegunud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7573,6 +10291,12 @@
     },
     "The pairing code is invalid.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumiskood on vigane."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7589,6 +10313,12 @@
     },
     "The pairing code was not accepted.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumiskoodi ei võetud vastu."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7605,6 +10335,12 @@
     },
     "The pairing could not be stored.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumist ei saanud salvestada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7621,6 +10357,12 @@
     },
     "The pairing could not be stored. %@": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sidumist ei saanud salvestada. %@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7637,6 +10379,12 @@
     },
     "The phone's card reader is busy. Try again in a moment.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefoni kaardilugeja on hõivatud. Proovi hetke pärast uuesti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7653,6 +10401,12 @@
     },
     "The remote card could not be read.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaugkaarti ei saanud lugeda."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7669,6 +10423,12 @@
     },
     "The signature image could not be read.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjapilti ei saanud lugeda."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7685,6 +10445,12 @@
     },
     "The signed ASiC-E file cannot replace one of the originals.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjastatud ümbrik ei saa asendada ühtegi algfaili."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7701,6 +10467,12 @@
     },
     "The signed document cannot replace the original.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjastatud dokument ei saa algdokumenti asendada."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7717,6 +10489,12 @@
     },
     "The system is ready.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Süsteem on valmis."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7737,6 +10515,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "This card is already activated."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See kaart on juba aktiveeritud."
           }
         },
         "fi": {
@@ -7761,6 +10545,12 @@
             "value": "This card looks activated already."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See kaart paistab olevat juba aktiveeritud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7777,6 +10567,12 @@
     },
     "This clears RefineID's diagnostic trace. It does not remove your card details or Safari identity.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See tühjendab RefineID diagnostikajälje. See ei eemalda sinu kaardi andmeid ega Safari identiteeti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7793,6 +10589,12 @@
     },
     "This iPhone would not open a card reading session.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See iPhone ei avanud kaardilugemise seanssi."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7809,6 +10611,12 @@
     },
     "This identity card has not been activated yet.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seda ID-kaarti ei ole veel aktiveeritud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7829,6 +10637,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Time Stamp"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajatempel"
           }
         },
         "fi": {
@@ -7853,6 +10667,12 @@
             "value": "Timestamp declined"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajatempel lükati tagasi"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7869,6 +10689,12 @@
     },
     "Timestamping…": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajatempliga varustamine…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7891,6 +10717,12 @@
             "value": "Try Again"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proovi uuesti"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7907,6 +10739,12 @@
     },
     "Trying the CAN in memory.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proovitakse mälus olevat CAN-numbrit."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7929,6 +10767,12 @@
             "value": "Turn on remote use from the top right corner."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lülita kaugkasutus sisse paremast ülanurgast."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7945,6 +10789,12 @@
     },
     "Two cards are waiting for activation. Remove one of them.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaks kaarti ootavad aktiveerimist. Eemalda üks neist."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7961,6 +10811,12 @@
     },
     "USB-C reader connected with ID card.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB-C lugeja ja ID-kaart on ühendatud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7977,6 +10833,12 @@
     },
     "USB-C readers connected with ID cards.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB-C lugejad ja ID-kaardid on ühendatud."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -7994,6 +10856,12 @@
     "Unblock %@": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tühista %@ blokeering"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8011,6 +10879,12 @@
     "Unblock %@?": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kas tühistada %@ blokeering?"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8028,6 +10902,12 @@
     "Unblock Basic PIN 1": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tühista põhi-PIN 1 blokeering"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8045,6 +10925,12 @@
     "Unblock Signature PIN 2": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tühista allkirja-PIN 2 blokeering"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8062,6 +10948,12 @@
     "Unexpected answer from the card (%@)": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ootamatu vastus kaardilt (%@)"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8079,6 +10971,12 @@
     "Unknown": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tundmatu"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8095,6 +10993,12 @@
     },
     "Unknown access": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tundmatu juurdepääs"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8111,6 +11015,12 @@
     },
     "Unknown card": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tundmatu kaart"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8134,6 +11044,12 @@
             "value": "Unlock your phone, please."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ava telefoni lukustus."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8151,6 +11067,12 @@
     "Use a connected card reader": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kasuta ühendatud kaardilugejat"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8168,6 +11090,12 @@
     "Use other software to recover the card.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taasta kaart muu tarkvaraga."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8184,6 +11112,12 @@
     },
     "Valid entry": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobiv sisestus"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8206,6 +11140,12 @@
             "value": "Verified %1$@"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kinnitatud %1$@"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8223,6 +11163,12 @@
     "Verified in this session": {
       "extractionState": "stale",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selles seansis kinnitatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8245,6 +11191,12 @@
             "value": "Verify document"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrolli dokumenti"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8262,6 +11214,12 @@
     "Verify…": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrolli…"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8278,6 +11236,12 @@
     },
     "Waiting for the phone": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefoni ootamine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8300,6 +11264,12 @@
             "value": "Website Login"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veebilehele sisselogimine"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8316,6 +11286,12 @@
     },
     "Where should the signed ASiC-E file be saved?": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kuhu allkirjastatud ümbrik salvestada?"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8332,6 +11308,12 @@
     },
     "Where should the signed document be saved?": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kuhu allkirjastatud dokument salvestada?"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8348,6 +11330,12 @@
     },
     "Where should the signed documents be saved?": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kuhu allkirjastatud dokumendid salvestada?"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8364,6 +11352,12 @@
     },
     "Write a name in front of the signing time.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirjuta nimi allkirjastamisaja ette."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8381,6 +11375,24 @@
     "You have %u attempts remaining.": {
       "extractionState": "manual",
       "localizations": {
+        "et": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sul on jäänud %u katse."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sul on jäänud %u katset."
+                }
+              }
+            }
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8397,6 +11409,12 @@
     },
     "You have 1 attempt remaining.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sul on jäänud 1 katse."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8420,6 +11438,12 @@
             "value": "Your phone needs an ID card, please."
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefon vajab ID-kaarti."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8436,6 +11460,12 @@
     },
     "blocked": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "blokeeritud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8452,6 +11482,12 @@
     },
     "blocked - unblock with the PUK": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "blokeeritud – tühista blokeering PUK-i abil"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8473,6 +11509,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Identifier"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identifikaator"
           }
         },
         "fi": {
@@ -8498,6 +11540,12 @@
             "value": "Remove identity from phone"
           }
         },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eemalda identiteet telefonist"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8514,6 +11562,12 @@
     },
     "invalidated": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kehtetuks tunnistatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8530,6 +11584,12 @@
     },
     "invalidated - contact the issuer": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kehtetuks tunnistatud - võta ühendust väljaandjaga"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8546,6 +11606,12 @@
     },
     "local network is not allowed": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kohalik võrk ei ole lubatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8562,6 +11628,12 @@
     },
     "macOS is blocking RefineID from the local network. Allow it in System Settings › Privacy & Security › Local Network.": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS blokeerib RefineID kohaliku võrgu kasutamist. Luba see menüüs Süsteemiseaded › Privaatsus ja turvalisus › Kohalik võrk."
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8578,6 +11650,12 @@
     },
     "no card": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kaarti pole"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8594,6 +11672,12 @@
     },
     "no card present": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kaarti pole lugejas"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8610,6 +11694,12 @@
     },
     "none chosen": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "valimata"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8626,6 +11716,12 @@
     },
     "state unknown": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "olek teadmata"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8642,6 +11738,12 @@
     },
     "unknown": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "teadmata"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8658,6 +11760,12 @@
     },
     "verified": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kinnitatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",
@@ -8674,6 +11782,12 @@
     },
     "verified this session": {
       "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "selles seansis kinnitatud"
+          }
+        },
         "fi": {
           "stringUnit": {
             "state": "translated",

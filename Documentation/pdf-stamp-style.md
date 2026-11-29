@@ -26,8 +26,9 @@ The PDF signature, rather than the visible stamp, supplies that verification.
 - EN center: CHECK / DOCUMENT / ELECTRONIC / SIGNATURE; FI above, SV below.
 - FI center: TARKASTA / ASIAKIRJAN / SÄHKÖINEN / ALLEKIRJOITUS; SV above, EN below.
 - SV center: KONTROLLERA / DOKUMENTETS / ELEKTRONISKA / SIGNATUR; FI above, EN below.
+- ET center: KONTROLLI / DOKUMENDI / ELEKTROONILIST / ALLKIRJA; EN above, FI below.
 
-Run `Scripts/render-stamp-samples.py` to produce three randomly tilted PNGs on
+Run `Scripts/render-stamp-samples.py` to produce four randomly tilted PNGs on
 the Desktop from production vector operators using Apple's PDFKit. Filenames
 end in `-tilted.png`, preserving upright reference samples. Pass an output
 directory and a fixed angle from 5 to 15 for repeatable examples, such as

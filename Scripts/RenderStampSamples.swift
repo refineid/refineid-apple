@@ -35,7 +35,7 @@ enum RenderStampSamples {
     {
       throw RenderError.invalidRotation(requestedAngle ?? 0)
     }
-    for language in ["en", "fi", "sv"] {
+    for language in ["en", "fi", "sv", "et"] {
       let angle = requestedAngle ?? Double.random(in: PdfStampRenderer.rotationDegreesRange)
       let mark = PdfStampRenderer.stampMark(
         locale: Locale(identifier: language), rotationDegrees: angle)

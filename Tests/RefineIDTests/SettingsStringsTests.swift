@@ -10,22 +10,6 @@
   /// The Settings words are said in every language.
   @Suite
   internal struct SettingsStringsTests {
-    /// One language's expected Settings titles.
-    private struct TitleRow {
-      let language: String
-      let authority: String
-      let card: String
-      let organization: String
-      let stamp: String
-    }
-
-    /// One key's expected Finnish and Swedish words.
-    private struct TranslationRow {
-      let key: String
-      let finnish: String
-      let swedish: String
-    }
-
     private static var catalog: URL {
       URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -34,147 +18,121 @@
         .appending(path: "Sources/App/Localizable.xcstrings")
     }
 
-    /// Each expected key carries its Finnish and Swedish words.
-    private static func check(
-      _ expected: [TranslationRow],
-      in strings: [String: Any]
-    ) throws {
-      for row in expected {
-        let entry = try #require(strings[row.key] as? [String: Any])
+    private static func check(_ expected: [String: [String: String]]) throws {
+      let data = try Data(contentsOf: Self.catalog)
+      let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+      let strings = try #require(json["strings"] as? [String: Any])
+      for (key, translations) in expected {
+        let entry = try #require(strings[key] as? [String: Any])
         let localizations = try #require(entry["localizations"] as? [String: Any])
-        for (language, value) in [("fi", row.finnish), ("sv", row.swedish)] {
+        for (language, value) in translations {
           let localization = try #require(localizations[language] as? [String: Any])
           let unit = try #require(localization["stringUnit"] as? [String: Any])
-          #expect(unit["value"] as? String == value, "\(row.key) in \(language)")
+          #expect(unit["value"] as? String == value, "\(key) in \(language)")
         }
       }
     }
 
-    private static func catalogStrings() throws -> [String: Any] {
-      let data = try Data(contentsOf: Self.catalog)
-      let json = try #require(
-        JSONSerialization.jsonObject(with: data) as? [String: Any]
-      )
-      return try #require(json["strings"] as? [String: Any])
-    }
-
-    /// Each Settings key carries its Finnish and Swedish words.
+    /// Each Settings key carries its Finnish, Swedish, and Estonian words.
     @Test
     internal func settingsKeysAreTranslated() throws {
-      try Self.check(
-        [
-          TranslationRow(key: "Time Stamp", finnish: "Aikaleima", swedish: "Tidsstämpel"),
-          TranslationRow(key: "Stamp", finnish: "Leima", swedish: "Stämpel"),
-          TranslationRow(
-            key: "Add a stamp to the PDF file",
-            finnish: "Lisää PDF-tiedostoon leima",
-            swedish: "Lägg till en stämpel i PDF-filen"
-          ),
-          TranslationRow(
-            key: "Qualified timestamp server",
-            finnish: "Hyväksytty aikaleimapalvelin",
-            swedish: "Kvalificerad tidsstämpelserver"
-          ),
-          TranslationRow(
-            key: "Restore Defaults",
-            finnish: "Palauta oletukset",
-            swedish: "Återställ standardvärden"
-          ),
-          TranslationRow(
-            key: "Not a usable address",
-            finnish: "Osoite ei ole käyttökelpoinen",
-            swedish: "Adressen kan inte användas"
-          ),
-          TranslationRow(
-            key: "Signing Service",
-            finnish: "Allekirjoituspalvelu",
-            swedish: "Underskriftstjänst"
-          ),
-          TranslationRow(
-            key: "Signature Creation Service",
-            finnish: "Allekirjoituspalvelu (Signature Creation Service)",
-            swedish: "Underskriftstjänst (Signature Creation Service)"
-          ),
+      try Self.check([
+        "Time Stamp": ["fi": "Aikaleima", "sv": "Tidsstämpel", "et": "Ajatempel"],
+        "Stamp": ["fi": "Leima", "sv": "Stämpel", "et": "Tempel"],
+        "Add a stamp to the PDF file": [
+          "fi": "Lisää PDF-tiedostoon leima",
+          "sv": "Lägg till en stämpel i PDF-filen",
+          "et": "Lisa PDF-failile tempel",
         ],
-        in: try Self.catalogStrings()
-      )
+        "Qualified timestamp server": [
+          "fi": "Hyväksytty aikaleimapalvelin",
+          "sv": "Kvalificerad tidsstämpelserver",
+          "et": "Kvalifitseeritud ajatempliserver",
+        ],
+        "Restore Defaults": [
+          "fi": "Palauta oletukset",
+          "sv": "Återställ standardvärden",
+          "et": "Taasta vaikeväärtused",
+        ],
+        "Not a usable address": [
+          "fi": "Osoite ei ole käyttökelpoinen",
+          "sv": "Adressen kan inte användas",
+          "et": "Aadress ei ole kasutatav",
+        ],
+        "Signing Service": [
+          "fi": "Allekirjoituspalvelu",
+          "sv": "Underskriftstjänst",
+          "et": "Allkirjastamisteenus",
+        ],
+        "Signature Creation Service": [
+          "fi": "Allekirjoituspalvelu (Signature Creation Service)",
+          "sv": "Underskriftstjänst (Signature Creation Service)",
+          "et": "Allkirjastamisteenus (Signature Creation Service)",
+        ],
+      ])
     }
 
-    /// Each timestamp Test key carries its Finnish and Swedish words.
+    /// Each timestamp Test key carries its Finnish, Swedish, and Estonian words.
     @Test
     internal func timestampStatusKeysAreTranslated() throws {
-      try Self.check(
-        [
-          TranslationRow(key: "Not tested", finnish: "Ei testattu", swedish: "Ej testad"),
-          TranslationRow(key: "Testing…", finnish: "Testataan…", swedish: "Testar…"),
-          TranslationRow(
-            key: "Verified %@",
-            finnish: "Vahvistettu %1$@",
-            swedish: "Verifierad %1$@"
-          ),
-          TranslationRow(
-            key: "Failed %@",
-            finnish: "Epäonnistui %1$@",
-            swedish: "Misslyckades %1$@"
-          ),
-          TranslationRow(
-            key: "Failed %@: %@",
-            finnish: "Epäonnistui %1$@: %2$@",
-            swedish: "Misslyckades %1$@: %2$@"
-          ),
+      try Self.check([
+        "Not tested": ["fi": "Ei testattu", "sv": "Ej testad", "et": "Testimata"],
+        "Testing…": ["fi": "Testataan…", "sv": "Testar…", "et": "Testimine…"],
+        "Verified %@": [
+          "fi": "Vahvistettu %1$@", "sv": "Verifierad %1$@", "et": "Kinnitatud %1$@",
         ],
-        in: try Self.catalogStrings()
-      )
+        "Failed %@": [
+          "fi": "Epäonnistui %1$@", "sv": "Misslyckades %1$@", "et": "Ebaõnnestus %1$@",
+        ],
+        "Failed %@: %@": [
+          "fi": "Epäonnistui %1$@: %2$@",
+          "sv": "Misslyckades %1$@: %2$@",
+          "et": "Ebaõnnestus %1$@: %2$@",
+        ],
+      ])
     }
 
-    /// Each timestamp failure reason carries its Finnish and Swedish words.
+    /// Each timestamp failure reason carries its Finnish, Swedish, and Estonian words.
     @Test
     internal func timestampReasonKeysAreTranslated() throws {
-      try Self.check(
-        [
-          TranslationRow(
-            key: "Not on the EU trusted lists",
-            finnish: "Ei EU:n luottamuslistoilla",
-            swedish: "Inte på EU:s förteckning över betrodda tjänster"
-          ),
-          TranslationRow(
-            key: "EU trusted lists unavailable",
-            finnish: "EU:n luottamuslistat eivät olleet saatavilla",
-            swedish: "EU:s förteckningar över betrodda tjänster var inte tillgängliga"
-          ),
-          TranslationRow(
-            key: "Invalid timestamp response",
-            finnish: "Virheellinen aikaleimavastaus",
-            swedish: "Ogiltigt tidsstämpelsvar"
-          ),
-          TranslationRow(
-            key: "Secure random bytes unavailable",
-            finnish: "Suojattuja satunnaislukuja ei saatu",
-            swedish: "Säkra slumptal kunde inte skapas"
-          ),
-          TranslationRow(
-            key: "Timestamp declined",
-            finnish: "Aikaleima evätty",
-            swedish: "Tidsstämpel nekad"
-          ),
-          TranslationRow(
-            key: "Service unreachable",
-            finnish: "Palvelimeen ei saatu yhteyttä",
-            swedish: "Tjänsten kunde inte nås"
-          ),
-          TranslationRow(
-            key: "No network connection",
-            finnish: "Ei verkkoyhteyttä",
-            swedish: "Ingen nätverksanslutning"
-          ),
-          TranslationRow(
-            key: "Check the address and test again.",
-            finnish: "Tarkista osoite ja testaa uudelleen.",
-            swedish: "Kontrollera adressen och testa igen."
-          ),
+      try Self.check([
+        "Not on the EU trusted lists": [
+          "fi": "Ei EU:n luottamuslistoilla",
+          "sv": "Inte på EU:s förteckning över betrodda tjänster",
+          "et": "Puudub ELi usaldusnimekirjadest",
         ],
-        in: try Self.catalogStrings()
-      )
+        "EU trusted lists unavailable": [
+          "fi": "EU:n luottamuslistat eivät olleet saatavilla",
+          "sv": "EU:s förteckningar över betrodda tjänster var inte tillgängliga",
+          "et": "ELi usaldusnimekirjad ei ole saadaval",
+        ],
+        "Invalid timestamp response": [
+          "fi": "Virheellinen aikaleimavastaus",
+          "sv": "Ogiltigt tidsstämpelsvar",
+          "et": "Vigane ajatemplivastus",
+        ],
+        "Secure random bytes unavailable": [
+          "fi": "Suojattuja satunnaislukuja ei saatu",
+          "sv": "Säkra slumptal kunde inte skapas",
+          "et": "Turvalised juhubaidid pole saadaval",
+        ],
+        "Timestamp declined": [
+          "fi": "Aikaleima evätty", "sv": "Tidsstämpel nekad", "et": "Ajatempel lükati tagasi",
+        ],
+        "Service unreachable": [
+          "fi": "Palvelimeen ei saatu yhteyttä",
+          "sv": "Tjänsten kunde inte nås",
+          "et": "Teenus pole kättesaadav",
+        ],
+        "No network connection": [
+          "fi": "Ei verkkoyhteyttä", "sv": "Ingen nätverksanslutning", "et": "Võrguühendus puudub",
+        ],
+        "Check the address and test again.": [
+          "fi": "Tarkista osoite ja testaa uudelleen.",
+          "sv": "Kontrollera adressen och testa igen.",
+          "et": "Kontrolli aadressi ja testi uuesti.",
+        ],
+      ])
     }
 
     /// Each Settings language carries the group titles.
@@ -186,44 +144,42 @@
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .appending(path: "Settings.bundle")
-      for row in [
-        TitleRow(
-          language: "en",
-          authority: "Qualified Time Stamping Authority",
-          card: "Card",
-          organization: "Organization Card",
-          stamp: "Stamp"
-        ),
-        TitleRow(
-          language: "fi",
-          authority: "Hyväksytty aikaleimavarmentaja",
-          card: "Kortti",
-          organization: "Organisaatiokortti",
-          stamp: "Leima"
-        ),
-        TitleRow(
-          language: "sv",
-          authority: "Kvalificerad tidsstämplingsauktoritet",
-          card: "Kort",
-          organization: "Organisationskort",
-          stamp: "Stämpel"
-        ),
-      ] {
-        let strings = bundle.appending(path: "\(row.language).lproj/Root.strings")
-        let data = try Data(contentsOf: strings)
+      let expected: [String: [String: String]] = [
+        "en": [
+          "Qualified Time Stamping Authority": "Qualified Time Stamping Authority",
+          "Card": "Card",
+          "Organization Card": "Organization Card",
+          "Stamp": "Stamp",
+        ],
+        "fi": [
+          "Qualified Time Stamping Authority": "Hyväksytty aikaleimavarmentaja",
+          "Card": "Kortti",
+          "Organization Card": "Organisaatiokortti",
+          "Stamp": "Leima",
+        ],
+        "sv": [
+          "Qualified Time Stamping Authority": "Kvalificerad tidsstämplingsauktoritet",
+          "Card": "Kort",
+          "Organization Card": "Organisationskort",
+          "Stamp": "Stämpel",
+        ],
+        "et": [
+          "Qualified Time Stamping Authority": "Kvalifitseeritud ajatempliteenuse osutaja",
+          "Card": "Kaart",
+          "Organization Card": "Organisatsioonikaart",
+          "Stamp": "Tempel",
+        ],
+      ]
+      for (language, row) in expected {
+        let data = try Data(contentsOf: bundle.appending(path: "\(language).lproj/Root.strings"))
         let table = try #require(
-          PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String]
-        )
-        #expect(table["Qualified Time Stamping Authority"] == row.authority)
-        #expect(table["Card"] == row.card)
-        #expect(table["Organization Card"] == row.organization)
-        #expect(table["Stamp"] == row.stamp)
+          PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
+        for (key, value) in row { #expect(table[key] == value) }
         #expect(table["Address"] == nil)
       }
     }
 
-    /// The iOS Settings bundle edits the store's key, prefilled with
-    /// the store's default.
+    /// The iOS Settings bundle edits the store's key, prefilled with the store's default.
     @Test
     internal func settingsBundleEditsTheStore() throws {
       let bundle = Self.catalog
@@ -232,32 +188,26 @@
         .appending(path: "Settings.bundle/Root.plist")
       let data = try Data(contentsOf: bundle)
       let plist = try #require(
-        PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-      )
+        PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
       let specifiers = try #require(plist["PreferenceSpecifiers"] as? [[String: Any]])
-      let fields = specifiers.filter { $0["Type"] as? String == "PSTextFieldSpecifier" }
-      let field = try #require(fields.first)
-      #expect(fields.count == 1)
+      let field = try #require(specifiers.first { $0["Type"] as? String == "PSTextFieldSpecifier" })
+      #expect(specifiers.filter { $0["Type"] as? String == "PSTextFieldSpecifier" }.count == 1)
       #expect(field["Key"] as? String == TimestampAuthorityStore.key)
       #expect(field["DefaultValue"] as? String == TimestampAuthorityStore.defaultAddress)
-      let organizationToggles = specifiers.filter { specifier in
-        specifier["Key"] as? String == OrganizationCardStore.key
-      }
+      let orgToggles = specifiers.filter { $0["Key"] as? String == OrganizationCardStore.key }
       #if FEATURE_ORGANIZATION_CARD
-        #expect(organizationToggles.count == 1)
+        #expect(orgToggles.count == 1)
       #else
         // No build enables organization cards right now, so Settings
         // offers no switch for them; a value stored earlier stays
         // stored and gated, not deleted.
-        #expect(organizationToggles.isEmpty)
+        #expect(orgToggles.isEmpty)
       #endif
       // The Settings bundle ships on iOS only, and iOS keeps the
       // visible stamp; the macOS build's flag does not govern it.
-      let stampToggles = specifiers.filter { specifier in
-        specifier["Key"] as? String == StampStore.key
-      }
-      #expect(stampToggles.count == 1)
-      let stampToggle = try #require(stampToggles.first)
+      let stampToggle = try #require(
+        specifiers.first { $0["Key"] as? String == StampStore.key })
+      #expect(specifiers.filter { $0["Key"] as? String == StampStore.key }.count == 1)
       #expect(stampToggle["DefaultValue"] as? Bool == false)
     }
   }

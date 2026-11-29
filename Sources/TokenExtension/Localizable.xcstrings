@@ -10,6 +10,12 @@
             "value" : "Your phone needs an ID card, please."
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon vajab ID-kaarti."
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27,6 +33,12 @@
     "Basic PIN 1" : {
       "extractionState" : "manual",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Põhi-PIN 1"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
@@ -44,6 +56,12 @@
     "Signature PIN 2" : {
       "extractionState" : "manual",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allkirja-PIN 2"
+          }
+        },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",

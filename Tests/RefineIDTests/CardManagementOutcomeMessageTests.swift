@@ -23,7 +23,9 @@ internal final class CardManagementOutcomeMessageTests {
     )
   }
 
-  private static func assertTranslations(of key: String, finnish: String, swedish: String) throws {
+  private static func assertTranslations(
+    of key: String, finnish: String, swedish: String, estonian: String
+  ) throws {
     let catalog = URL(fileURLWithPath: #filePath)
       .deletingLastPathComponent()
       .deletingLastPathComponent()
@@ -33,7 +35,7 @@ internal final class CardManagementOutcomeMessageTests {
     let strings = try #require((json as? [String: Any])?["strings"] as? [String: Any])
     let entry = try #require(strings[key] as? [String: Any])
     let localizations = try #require(entry["localizations"] as? [String: Any])
-    for (language, expected) in [("fi", finnish), ("sv", swedish)] {
+    for (language, expected) in [("fi", finnish), ("sv", swedish), ("et", estonian)] {
       let localization = try #require(localizations[language] as? [String: Any])
       let unit = try #require(localization["stringUnit"] as? [String: Any])
       #expect((unit["value"] as? String) == (expected), "\(language)")
@@ -90,11 +92,13 @@ internal final class CardManagementOutcomeMessageTests {
     try Self.assertTranslations(
       of: "The card answered that the PUK is blocked.",
       finnish: "Kortti vastasi, että PUK on lukittu.",
-      swedish: "Kortet svarade att PUK-koden är spärrad.")
+      swedish: "Kortet svarade att PUK-koden är spärrad.",
+      estonian: "Kaart vastas, et PUK on blokeeritud.")
     try Self.assertTranslations(
       of: "Software cannot reset a PUK; contact the card issuer.",
       finnish: "Ohjelmisto ei voi nollata PUK-koodia; ota yhteyttä kortin myöntäjään.",
-      swedish: "Programvara kan inte återställa en PUK-kod; kontakta kortutfärdaren.")
+      swedish: "Programvara kan inte återställa en PUK-kod; kontakta kortutfärdaren.",
+      estonian: "Tarkvara ei saa PUK-i lähtestada; võta ühendust kaardi väljaandjaga.")
   }
 
   @Test
@@ -102,7 +106,8 @@ internal final class CardManagementOutcomeMessageTests {
     try Self.assertTranslations(
       of: "Card activated: Basic PIN 1 and Signature PIN 2 are set.",
       finnish: "Kortti aktivoitu: perustunnusluku 1 ja allekirjoitustunnusluku 2 on asetettu.",
-      swedish: "Kortet aktiverat: grund PIN 1 och signaturkod 2 har angetts.")
+      swedish: "Kortet aktiverat: grund PIN 1 och signaturkod 2 har angetts.",
+      estonian: "Kaart aktiveeritud: põhi-PIN 1 ja allkirja-PIN 2 on määratud.")
   }
 
   @Test
@@ -112,6 +117,8 @@ internal final class CardManagementOutcomeMessageTests {
       finnish: "Aktivointitunnusluvun jäljellä olevien yritysten määrää ei voitu lukea, "
         + "joten mitään ei lähetetty.",
       swedish: "Antalet återstående försök för aktiveringskoden kunde inte läsas, "
-        + "så inget skickades.")
+        + "så inget skickades.",
+      estonian: "Aktiveerimis-PIN-i järelejäänud katsete arvu ei saanud lugeda; "
+        + "midagi ei saadetud.")
   }
 }

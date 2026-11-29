@@ -37,6 +37,11 @@ internal final class LocalizationUITests: XCTestCase {
     check(language: "sv")
   }
 
+  /// Estonian exposes the same localized action.
+  internal func testTheAppSpeaksEstonian() {
+    check(language: "et")
+  }
+
   /// Finnish does not clip anything the English run sized.
   ///
   /// A Finnish or Swedish sentence is routinely longer than the English
@@ -85,6 +90,15 @@ internal final class LocalizationUITests: XCTestCase {
         "PIN Management is not exposed in \(language)"
       )
       attachScreenshot(app.screenshot(), named: "menu-\(language)")
+      if language == "et" {
+        app.buttons[UITestIdentifiers.pinCodesButton].tap()
+        for tab in ["Muuda PIN 1", "Muuda PIN 2", "Lähtesta PIN 1", "Lähtesta PIN 2"] {
+          XCTAssertTrue(
+            app.buttons[tab].waitForExistence(timeout: UITestApp.appearTimeout),
+            "compact PIN tab '\(tab)' missing in Estonian")
+        }
+        app.navigationBars.buttons.firstMatch.tap()
+      }
       app.typeKey(.escape, modifierFlags: [])
     #else
       let app = UITestApp.launch(language: language)

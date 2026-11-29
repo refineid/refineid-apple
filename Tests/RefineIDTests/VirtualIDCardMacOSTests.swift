@@ -38,6 +38,7 @@
         demo.holderName == "DOE JANE"
           || demo.holderName == "ESIMERKKI ERJA"
           || demo.holderName == "EXEMPEL EVA"
+          || demo.holderName == "NÄIDIS MARI"
       )
       #expect(demo.hasIdentity == false)
 
@@ -229,6 +230,7 @@
         title == "Virtual ID Card"
           || title == "Virtuaalikortti"
           || title == "Virtuellt ID-kort"
+          || title == "Virtuaalne ID-kaart"
       )
     }
 

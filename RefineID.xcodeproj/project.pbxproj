@@ -632,6 +632,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				et,
 				fi,
 				sv,
 				Base,

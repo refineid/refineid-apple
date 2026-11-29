@@ -93,5 +93,11 @@
         language: "sv",
         labels: ["Underskriftssätt", "PDF", "ASiC-E"])
     }
+
+    internal func testSigningScreenIsLocalizedInEstonian() {
+      assertSigningLocalization(
+        language: "et",
+        labels: ["Allkirjastamisviis", "PDF", "ASiC-E"])
+    }
   }
 #endif

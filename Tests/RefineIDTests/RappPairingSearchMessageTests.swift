@@ -51,8 +51,9 @@
             """)
     #endif
 
-    private static func assertTranslations(of key: String, finnish: String, swedish: String) throws
-    {
+    private static func assertTranslations(
+      of key: String, finnish: String, swedish: String, estonian: String
+    ) throws {
       let catalog = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
         .deletingLastPathComponent()
@@ -62,7 +63,7 @@
       let strings = try #require((json as? [String: Any])?["strings"] as? [String: Any])
       let entry = try #require(strings[key] as? [String: Any])
       let localizations = try #require(entry["localizations"] as? [String: Any])
-      for (language, expected) in [("fi", finnish), ("sv", swedish)] {
+      for (language, expected) in [("fi", finnish), ("sv", swedish), ("et", estonian)] {
         let localization = try #require(localizations[language] as? [String: Any])
         let unit = try #require(localization["stringUnit"] as? [String: Any])
         #expect((unit["value"] as? String) == (expected), "\(language)")
@@ -127,7 +128,8 @@
       try Self.assertTranslations(
         of: "No phone in pairing mode was found.",
         finnish: "Yhdistämistilassa olevaa puhelinta ei löytynyt.",
-        swedish: "Ingen telefon i parkopplingsläge hittades.")
+        swedish: "Ingen telefon i parkopplingsläge hittades.",
+        estonian: "Sidumisrežiimis telefoni ei leitud.")
     }
 
     @Test
@@ -144,6 +146,10 @@
         swedish: """
           macOS hindrar RefineID från att använda det lokala nätverket. Tillåt det i \
           Systeminställningar › Integritet och säkerhet › Lokalt nätverk.
+          """,
+        estonian: """
+          macOS blokeerib RefineID kohaliku võrgu kasutamist. Luba see menüüs \
+          Süsteemiseaded › Privaatsus ja turvalisus › Kohalik võrk.
           """)
     }
   }

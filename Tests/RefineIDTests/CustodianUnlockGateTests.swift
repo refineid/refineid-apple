@@ -168,6 +168,7 @@ internal struct CustodianUnlockGateTests {
       ("en", "Basic PIN 1", "Signature PIN 2"),
       ("fi", "perustunnusluvulla 1", "allekirjoitustunnusluvulla 2"),
       ("sv", "grund PIN 1", "signaturkod 2"),
+      ("et", "põhi-PIN 1", "allkirja-PIN 2"),
     ])
   internal func noticeWords(language: String, basic: String, signature: String) throws {
     let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
