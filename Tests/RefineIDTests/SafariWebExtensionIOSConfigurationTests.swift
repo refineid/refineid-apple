@@ -33,6 +33,7 @@ internal struct SafariWebExtensionIOSConfigurationTests {
         line.contains("RefineIDSafariExtension.appex in Embed Foundation Extensions")
       }
     )
+    #expect(!embedLine.contains("platformFilters"))
     #expect(!embedLine.contains("platformFilter"))
     #expect(
       project.components(

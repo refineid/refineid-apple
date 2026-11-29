@@ -24,7 +24,7 @@
         String?,
         CardMaintenance.Transport,
         String?,
-        Date
+        @escaping @Sendable () -> Bool
       ) async -> Result<WebEidResponsePayload, WebEidCardFailure>
 
     internal typealias PrimedContextProvider = () -> PrimedContext
@@ -101,16 +101,17 @@
     private convenience init() {
       self.init(
         store: .shared,
-        executor: { command, pin, transport, cardAccessNumber, deadline in
+        executor: { command, pin, transport, cardAccessNumber, shouldContinue in
           await WebEidCardRunner.executeOnCard(
             command: command,
             pin: pin,
             transport: transport,
             cardAccessNumber: cardAccessNumber,
-            deadline: deadline
+            shouldContinue: shouldContinue
           )
         },
         notifyResponse: {
+          // Keeps the shared App Group response signal consistent with macOS.
           notify_post(WebEidValues.responseNotification)
         },
         primedContextProvider: Self.livePrimedContext
@@ -188,14 +189,16 @@
       return true
     }
 
-    /// Aborts an active pre-execution ceremony if Safari recorded cancellation
-    /// for its nonce (for example from the banner or a closed/reloaded tab).
+    /// Aborts an active ceremony if Safari recorded cancellation for its nonce
+    /// (for example from the banner or a closed/reloaded tab).
     internal func checkExternalCancellation() {
-      guard case .prompting(let session) = phase, !session.isBusy else { return }
+      guard case .prompting(let session) = phase else { return }
       guard store.isCancelled(nonce: session.request.nonce) else { return }
       store.removeCancellation(nonce: session.request.nonce)
       expiryTask?.cancel()
       expiryTask = nil
+      // Leave executionTask non-nil until the task drains so a successor cannot race it.
+      executionTask?.cancel()
       phase = .idle
     }
 
@@ -203,6 +206,7 @@
     internal func cancel() {
       expiryTask?.cancel()
       expiryTask = nil
+      // Leave executionTask non-nil until the task drains so a successor cannot race it.
       executionTask?.cancel()
       if case .prompting(let session) = phase {
         _ = deliver(
@@ -239,7 +243,13 @@
     }
 
     private func accept(_ request: WebEidBridgeRequest) {
-      guard request.expiresAt > Date() else { return }
+      guard request.expiresAt > Date() else {
+        _ = deliver(
+          WebEidBridgeResponse(nonce: request.nonce, error: WebEidLabels.timeoutError),
+          expiresAt: request.expiresAt
+        )
+        return
+      }
       if case .status = request.command {
         _ = deliver(
           WebEidBridgeResponse(

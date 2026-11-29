@@ -27,18 +27,28 @@
       let request = session.request
       let canToOffer = transport == .nearField ? cardAccessNumber : nil
       let runExecutor = executor
+      let bridgeStore = store
+      let shouldContinue: @Sendable () -> Bool = {
+        Date() < request.expiresAt && !bridgeStore.isCancelled(nonce: request.nonce)
+      }
       executionTask = Task { [weak self] in
         let result = await runExecutor(
           request.command,
           pin,
           transport,
           canToOffer,
-          request.expiresAt
+          shouldContinue
         )
+        let completedAt = Date()
         guard let self else { return }
         executionTask = nil
         guard !Task.isCancelled else { return }
-        handleExecutionResult(result, nonce: request.nonce, transport: transport)
+        handleExecutionResult(
+          result,
+          nonce: request.nonce,
+          transport: transport,
+          completedAt: completedAt
+        )
       }
     }
 
@@ -49,6 +59,7 @@
     ) {
       expiryTask?.cancel()
       expiryTask = nil
+      // Leave executionTask non-nil until the task drains so a successor cannot race it.
       executionTask?.cancel()
       _ = deliver(
         WebEidBridgeResponse(nonce: session.request.nonce, error: error),
@@ -68,10 +79,18 @@
     private func handleExecutionResult(
       _ result: Result<WebEidResponsePayload, WebEidCardFailure>,
       nonce: UUID,
-      transport: CardMaintenance.Transport
+      transport: CardMaintenance.Transport,
+      completedAt: Date
     ) {
       guard case .prompting(var session) = phase, session.request.nonce == nonce else { return }
-      guard Date() < session.request.expiresAt else {
+      if store.isCancelled(nonce: nonce) {
+        store.removeCancellation(nonce: nonce)
+        expiryTask?.cancel()
+        expiryTask = nil
+        phase = .idle
+        return
+      }
+      guard completedAt < session.request.expiresAt else {
         finishWithError(WebEidLabels.timeoutError, session: session, showNotice: nil)
         return
       }

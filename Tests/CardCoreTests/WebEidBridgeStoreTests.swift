@@ -184,4 +184,32 @@ internal struct WebEidBridgeStoreTests {
     store.removeCancellation(nonce: nonce)
     #expect(!store.isCancelled(nonce: nonce))
   }
+
+  @Test("Handoff bindings persist across restarts and stale auxiliary files are swept")
+  internal func handoffBindingsAndStaleCleanup() throws {
+    let tempDir = try Self.makeTempBridgeDirectory()
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+
+    let store = WebEidBridgeStore(directory: tempDir)
+    let now = Date()
+    let nonce = UUID()
+    let binding = WebEidHandoffBinding(
+      nonce: nonce,
+      origin: "https://tara.ria.ee",
+      action: "web-eid:authenticate",
+      tabId: 7,
+      expiresAt: now.addingTimeInterval(Fixtures.activeLifetimeSeconds)
+    )
+
+    #expect(store.writeHandoffBinding(binding))
+    #expect(store.readHandoffBinding(nonce: nonce) == binding)
+    #expect(store.writeCancellation(nonce: nonce))
+
+    let futureNow = now.addingTimeInterval(
+      WebEidValues.staleBridgeFileAgeSeconds + Fixtures.staleMarginSeconds
+    )
+    store.sweepStaleFiles(now: futureNow)
+    #expect(store.readHandoffBinding(nonce: nonce) == nil)
+    #expect(!store.isCancelled(nonce: nonce))
+  }
 }

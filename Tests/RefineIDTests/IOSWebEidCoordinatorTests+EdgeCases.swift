@@ -66,6 +66,34 @@
         return
       }
     }
+
+    @Test("Safari cancellation during execution suppresses response delivery")
+    internal func midExecutionCancellationSuppressesResponse() async throws {
+      let (dir, store) = try Self.makeTempBridgeStore()
+      defer { try? FileManager.default.removeItem(at: dir) }
+
+      let request = try Self.makeAuthRequest()
+      #expect(store.writeRequest(request))
+
+      let payload = Self.makeSampleAuthPayload()
+      let coordinator = Self.makeCoordinator(
+        store: store,
+        notifyResponse: { _ = () },
+        executor: { _, _, _, _, shouldContinue in
+          _ = store.writeCancellation(nonce: request.nonce)
+          #expect(!shouldContinue())
+          return .success(payload)
+        }
+      )
+
+      #expect(coordinator.handleOpenURL(WebEidValues.iosLaunchURL(nonce: request.nonce)))
+      coordinator.submit(pin: Fixtures.syntheticPin1, cardAccessNumber: nil, transport: .nearField)
+      await Self.waitUntilNotBusy(coordinator)
+
+      #expect(coordinator.phase == .idle)
+      #expect(store.takeResponse(nonce: request.nonce) == nil)
+      #expect(!store.isCancelled(nonce: request.nonce))
+    }
   }
 
 #endif

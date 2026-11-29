@@ -10,6 +10,7 @@
     "web-eid:sign",
   ]);
   const IOS_HANDOFF_KIND = "ios-app";
+  // Mirrors WebEidValues.iosLaunchURL(nonce:) (`refineid://web-eid?nonce=<UUID>`).
   const IOS_LAUNCH_PREFIX = "refineid://web-eid?nonce=";
   const IOS_POLL_ACTION = "web-eid:ios-poll";
   const IOS_CANCEL_ACTION = "web-eid:ios-cancel";
@@ -17,7 +18,7 @@
   const UUID_PATTERN =
     /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
-  let activeHandoffCleanup = null;
+  let activeHandoffAbort = null;
 
   function localized(key, fallback) {
     try {
@@ -209,12 +210,15 @@
       return;
     }
 
-    if (activeHandoffCleanup) {
-      activeHandoffCleanup();
-      activeHandoffCleanup = null;
+    if (activeHandoffAbort) {
+      activeHandoffAbort();
+      activeHandoffAbort = null;
     }
 
-    const deadlineMs = Date.now() + (typeof handoff.timeout === "number" ? handoff.timeout : 120000);
+    const deadlineMs =
+      typeof handoff.expiresAtMs === "number" && handoff.expiresAtMs > 0
+        ? handoff.expiresAtMs
+        : Date.now() + 120000;
     let finished = false;
     let polling = false;
     let timerId = null;
@@ -236,6 +240,7 @@
       try {
         const reply = await browser.runtime.sendMessage({
           action: IOS_CANCEL_ACTION,
+          expectedAction: handoff.action,
           nonce: handoff.nonce,
           reason,
         });
@@ -257,6 +262,7 @@
         // Always check for a timely completed response before timing out.
         const reply = await browser.runtime.sendMessage({
           action: IOS_POLL_ACTION,
+          expectedAction: handoff.action,
           nonce: handoff.nonce,
         });
         if (finished) return;
@@ -268,6 +274,7 @@
         }
         finish(reply);
       } catch (error) {
+        if (finished) return;
         if (expired) {
           cancel("timeout");
           return;
@@ -304,12 +311,17 @@
       if (banner.host && banner.host.parentNode) {
         banner.host.parentNode.removeChild(banner.host);
       }
-      if (activeHandoffCleanup === cleanup) {
-        activeHandoffCleanup = null;
+      if (activeHandoffAbort === abortReplaced) {
+        activeHandoffAbort = null;
       }
     };
 
-    activeHandoffCleanup = cleanup;
+    const abortReplaced = () => {
+      finished = true;
+      cleanup();
+    };
+
+    activeHandoffAbort = abortReplaced;
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onFocus);
     window.addEventListener("pageshow", onFocus);

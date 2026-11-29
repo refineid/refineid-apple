@@ -22,9 +22,9 @@
       pin: String?,
       transport: CardMaintenance.Transport,
       cardAccessNumber: String?,
-      deadline: Date
+      shouldContinue: @escaping @Sendable () -> Bool
     ) async -> Result<WebEidResponsePayload, WebEidCardFailure> {
-      guard !Task.isCancelled, Date() < deadline else {
+      guard !Task.isCancelled, shouldContinue() else {
         return .failure(.cardError)
       }
       OrganizationCardStore.synchronize()
@@ -72,7 +72,7 @@
         operation: operation,
         failedStep: failedStep
       ) { operations in
-        Self.runInSession(operations, command: command, pin: pin, deadline: deadline)
+        Self.runInSession(operations, command: command, pin: pin, shouldContinue: shouldContinue)
       }
       return answer ?? .failure(.noCard)
     }
@@ -81,11 +81,16 @@
       _ operations: CardOperations,
       command: WebEidCommand,
       pin: String?,
-      deadline: Date
+      shouldContinue: @escaping @Sendable () -> Bool
     ) -> Result<WebEidResponsePayload, WebEidCardFailure> {
-      guard Date() < deadline else {
+      guard shouldContinue() else {
         return .failure(.cardError)
       }
+      let policy = SessionPolicy(
+        expectedIdentity: nil,
+        expectedChipSerial: nil,
+        shouldContinue: shouldContinue
+      )
       switch command {
       case .authenticate(let origin, let challengeNonce, _):
         return authenticateInSession(
@@ -93,7 +98,7 @@
           origin: origin,
           challengeNonce: challengeNonce,
           pinDigits: pin ?? "",
-          expectedIdentity: nil
+          policy: policy
         )
 
       case .getSigningCertificate:
@@ -107,7 +112,7 @@
           operations,
           request: request,
           pinDigits: pin ?? "",
-          expectedChipSerial: nil
+          policy: policy
         )
 
       case .status:

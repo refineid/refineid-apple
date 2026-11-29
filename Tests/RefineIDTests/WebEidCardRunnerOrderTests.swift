@@ -84,7 +84,7 @@ internal struct WebEidCardRunnerOrderTests {
       operations,
       request: request,
       pinDigits: Fixtures.syntheticPin2,
-      expectedChipSerial: nil
+      policy: .unpinned
     )
     #expect(result == .failure(.certificateMismatch))
     #expect(channel.pinVerifyCount == 0)
@@ -105,13 +105,39 @@ internal struct WebEidCardRunnerOrderTests {
       origin: origin,
       challengeNonce: Fixtures.challengeNonce,
       pinDigits: Fixtures.syntheticPin1,
-      expectedIdentity: nil
+      policy: .unpinned
     )
     guard case .failure(.retryFloorRefused(.refuseLowAttempts, let remaining)) = result else {
       Issue.record("Expected retryFloorRefused(.refuseLowAttempts)")
       return
     }
     #expect(remaining?.attemptsRemaining == Fixtures.lowRetryNibble)
+    #expect(channel.pinVerifyCount == 0)
+  }
+
+  @Test("Expired or cancelled session policy aborts with zero VERIFY APDUs transmitted")
+  internal func expiredOrCancelledPolicyAbortsBeforeVerify() throws {
+    let liveCert = try MockCardCertificate.makeCertificate(commonName: "LIVE HOLDER")
+    let channel = RecordingCardChannel(
+      files: [(.authCertificate, liveCert)],
+      remainingAttempts: RetryCount.pristineAllowance
+    )
+    let operations = CardOperations(channel: channel)
+    let origin = try #require(WebEidOrigin(Fixtures.origin))
+    let expiredPolicy = WebEidCardRunner.SessionPolicy(
+      expectedIdentity: nil,
+      expectedChipSerial: nil,
+      shouldContinue: { false }
+    )
+
+    let result = WebEidCardRunner.authenticateInSession(
+      operations,
+      origin: origin,
+      challengeNonce: Fixtures.challengeNonce,
+      pinDigits: Fixtures.syntheticPin1,
+      policy: expiredPolicy
+    )
+    #expect(result == .failure(.cardError))
     #expect(channel.pinVerifyCount == 0)
   }
 }

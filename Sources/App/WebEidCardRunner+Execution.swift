@@ -12,6 +12,35 @@ extension WebEidCardRunner {
     internal let certificateDER: Data
   }
 
+  /// Session-scoped preflight expectations and cancellation/deadline gate.
+  internal struct SessionPolicy: Sendable {
+    internal static let unpinned = Self(
+      expectedIdentity: nil,
+      expectedChipSerial: nil,
+      shouldContinue: { true }
+    )
+
+    internal let expectedIdentity: ExpectedCardIdentity?
+    internal let expectedChipSerial: ChipSerial?
+    internal let shouldContinue: @Sendable () -> Bool
+
+    internal static func pinned(_ identity: ExpectedCardIdentity) -> Self {
+      Self(
+        expectedIdentity: identity,
+        expectedChipSerial: identity.chipSerial,
+        shouldContinue: { true }
+      )
+    }
+
+    internal static func pinned(chipSerial: ChipSerial) -> Self {
+      Self(
+        expectedIdentity: nil,
+        expectedChipSerial: chipSerial,
+        shouldContinue: { true }
+      )
+    }
+  }
+
   /// Verifies PIN 1, signs the Web eID authentication digest, and locally
   /// verifies the resulting raw signature before returning the token payload.
   internal static func executeAuthenticate(
@@ -33,7 +62,7 @@ extension WebEidCardRunner {
           origin: origin,
           challengeNonce: challengeNonce,
           pinDigits: pin1,
-          expectedIdentity: expectedIdentity
+          policy: .pinned(expectedIdentity)
         )
       }
     return answer ?? .failure(.noCard)
@@ -76,7 +105,7 @@ extension WebEidCardRunner {
           operations,
           request: request,
           pinDigits: pin2,
-          expectedChipSerial: expectedChipSerial
+          policy: .pinned(chipSerial: expectedChipSerial)
         )
       }
     return answer ?? .failure(.noCard)
@@ -87,12 +116,12 @@ extension WebEidCardRunner {
     origin: WebEidOrigin,
     challengeNonce: String,
     pinDigits: String,
-    expectedIdentity: ExpectedCardIdentity?
+    policy: SessionPolicy
   ) -> Result<WebEidResponsePayload, WebEidCardFailure> {
     guard let pin = Pin1(digits: pinDigits) else {
       return .failure(.invalidPinEntry)
     }
-    if let expectedIdentity {
+    if let expectedIdentity = policy.expectedIdentity {
       guard let serial = try? operations.readChipSerial(), serial == expectedIdentity.chipSerial
       else {
         return .failure(.certificateMismatch)
@@ -101,7 +130,9 @@ extension WebEidCardRunner {
     guard let resolved = readResolvedCertificate(operations, signing: false) else {
       return .failure(.certificateUnavailable)
     }
-    if let expectedIdentity, resolved.der != expectedIdentity.certificateDER {
+    if let expectedIdentity = policy.expectedIdentity,
+      resolved.der != expectedIdentity.certificateDER
+    {
       return .failure(.certificateMismatch)
     }
     let openedByPin1 = operations.channelPin == .pin1
@@ -117,6 +148,9 @@ extension WebEidCardRunner {
       )
     else {
       return .failure(.unsupportedAlgorithm)
+    }
+    guard policy.shouldContinue() else {
+      return .failure(.cardError)
     }
     return performAuthentication(
       operations,
@@ -157,12 +191,12 @@ extension WebEidCardRunner {
     _ operations: CardOperations,
     request: WebEidCommand.SignRequest,
     pinDigits: String,
-    expectedChipSerial: ChipSerial?
+    policy: SessionPolicy
   ) -> Result<WebEidResponsePayload, WebEidCardFailure> {
     guard let pin = Pin2(digits: pinDigits) else {
       return .failure(.invalidPinEntry)
     }
-    if let expectedChipSerial {
+    if let expectedChipSerial = policy.expectedChipSerial {
       guard let serial = try? operations.readChipSerial(), serial == expectedChipSerial else {
         return .failure(.certificateMismatch)
       }
@@ -173,23 +207,23 @@ extension WebEidCardRunner {
     guard resolved.der == request.certificateDER else {
       return .failure(.certificateMismatch)
     }
-    let openedByPin2 = operations.channelPin == .pin2
-    if !openedByPin2 {
-      let requiresChange: Bool
-      do {
-        requiresChange = try operations.requiresPin2ChangeBeforeSigning()
-      } catch {
-        return .failure(.cardError)
+    let requiresChange: Bool
+    do {
+      requiresChange = try operations.requiresPin2ChangeBeforeSigning()
+    } catch {
+      return .failure(.cardError)
+    }
+    if requiresChange {
+      Task { @MainActor in
+        CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
       }
-      if requiresChange {
-        Task { @MainActor in
-          CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
-        }
-        return .failure(.pin2RequiresChangeBeforeSigning)
-      }
-      if let floorFailure = checkRetryFloor(operations, role: .pin2) {
-        return .failure(floorFailure)
-      }
+      return .failure(.pin2RequiresChangeBeforeSigning)
+    }
+    if operations.channelPin != .pin2, let floorFailure = checkRetryFloor(operations, role: .pin2) {
+      return .failure(floorFailure)
+    }
+    guard policy.shouldContinue() else {
+      return .failure(.cardError)
     }
     return performQualifiedSign(
       operations,

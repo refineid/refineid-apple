@@ -18,11 +18,6 @@ import SafariServices
 /// Answers `status` immediately with the Web eID v2.x compatible version and
 /// bridges interactive card commands (`authenticate`, `get-signing-certificate`,
 /// `sign`) to the containing `RefineID.app` over the shared App Group container.
-///
-/// On macOS the handler waits synchronously for the response while waking the
-/// containing app in the background. On iOS the handler returns an immediate
-/// URL-scheme handoff descriptor and answers fast `poll` / `cancel` checks so
-/// iOS background suspension during app switching never tears down the bridge.
 internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
   private final class CarriedCompletion: @unchecked Sendable {
     let context: NSExtensionContext
@@ -34,7 +29,7 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
     }
   }
 
-  private static let logger = Logger(
+  internal static let logger = Logger(
     subsystem: "fi.refineid.ReFineID",
     category: "safari-web-eid"
   )
@@ -46,10 +41,18 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
     nonisolated(unsafe) private static var activeWaits: [UUID: WebEidBridgeWaitCoordinator] = [:]
   #endif
 
-  #if os(iOS)
-    private static let pollCommandName = "poll"
-    private static let cancelCommandName = "cancel"
-  #endif
+  internal static func complete(_ context: NSExtensionContext, dictionary: [String: Any]) {
+    let response = NSExtensionItem()
+    response.userInfo = [SFExtensionMessageKey: dictionary]
+    if Thread.isMainThread {
+      context.completeRequest(returningItems: [response], completionHandler: nil)
+    } else {
+      let carried = CarriedCompletion(context: context, item: response)
+      DispatchQueue.main.async {
+        carried.context.completeRequest(returningItems: [carried.item], completionHandler: nil)
+      }
+    }
+  }
 
   private static func clampedTimeout(from message: [String: Any]) -> TimeInterval {
     guard
@@ -64,19 +67,6 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
       max(seconds, WebEidValues.minimumBridgeTimeoutSeconds),
       WebEidValues.maximumBridgeTimeoutSeconds
     )
-  }
-
-  private static func complete(_ context: NSExtensionContext, dictionary: [String: Any]) {
-    let response = NSExtensionItem()
-    response.userInfo = [SFExtensionMessageKey: dictionary]
-    if Thread.isMainThread {
-      context.completeRequest(returningItems: [response], completionHandler: nil)
-    } else {
-      let carried = CarriedCompletion(context: context, item: response)
-      DispatchQueue.main.async {
-        carried.context.completeRequest(returningItems: [carried.item], completionHandler: nil)
-      }
-    }
   }
 
   #if os(macOS)
@@ -135,88 +125,17 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
     }
 
     let timeoutSeconds = Self.clampedTimeout(from: message)
-    forwardToContainingApp(command: command, timeoutSeconds: timeoutSeconds, context: context)
+    #if os(iOS)
+      forwardToContainingApp(
+        command: command,
+        timeoutSeconds: timeoutSeconds,
+        tabId: message["tabId"] as? Int,
+        context: context
+      )
+    #else
+      forwardToContainingApp(command: command, timeoutSeconds: timeoutSeconds, context: context)
+    #endif
   }
-
-  #if os(iOS)
-    private func handleIOSControlCommand(
-      _ message: [String: Any],
-      context: NSExtensionContext
-    ) -> Bool {
-      guard let rawCommand = message["command"] as? String else { return false }
-      guard rawCommand == Self.pollCommandName || rawCommand == Self.cancelCommandName else {
-        return false
-      }
-      guard
-        let rawNonce = message["nonce"] as? String,
-        let nonce = UUID(uuidString: rawNonce)
-      else {
-        Self.complete(
-          context,
-          dictionary: WebEidError(
-            code: .nativeInvalidArgument,
-            message: "Invalid Web eID bridge nonce"
-          ).responseDictionary()
-        )
-        return true
-      }
-
-      let store = WebEidBridgeStore.shared
-      if rawCommand == Self.pollCommandName {
-        if let response = store.takeResponse(nonce: nonce) {
-          Self.complete(context, dictionary: response.toExtensionDictionary())
-        } else {
-          Self.complete(context, dictionary: ["pending": true])
-        }
-        return true
-      }
-
-      store.removeRequest(nonce: nonce)
-      _ = store.writeCancellation(nonce: nonce)
-      _ = store.takeResponse(nonce: nonce)
-      notify_post(WebEidValues.cancelNotification)
-      Self.complete(context, dictionary: ["cancelled": true])
-      return true
-    }
-
-    private func forwardToContainingApp(
-      command: WebEidCommand,
-      timeoutSeconds: TimeInterval,
-      context: NSExtensionContext
-    ) {
-      let store = WebEidBridgeStore.shared
-      let nonce = UUID()
-      let createdAt = Date()
-      let request = WebEidBridgeRequest(
-        nonce: nonce,
-        createdAt: createdAt,
-        expiresAt: createdAt.addingTimeInterval(timeoutSeconds),
-        command: command
-      )
-      guard store.writeRequest(request) else {
-        Self.logger.error("web-eid: App Group container unavailable")
-        Self.complete(
-          context,
-          dictionary: WebEidError(
-            code: .nativeFatal,
-            message: "RefineID App Group container is unavailable"
-          ).responseDictionary()
-        )
-        return
-      }
-
-      let timeoutMs = Int((timeoutSeconds * WebEidValues.millisecondsPerSecond).rounded())
-      Self.complete(
-        context,
-        dictionary: [
-          "handoff": WebEidValues.iosHandoffKind,
-          "nonce": nonce.uuidString,
-          "launchUrl": WebEidValues.iosLaunchURL(nonce: nonce).absoluteString,
-          "timeoutMs": timeoutMs,
-        ]
-      )
-    }
-  #endif
 
   #if os(macOS)
     private func forwardToContainingApp(
