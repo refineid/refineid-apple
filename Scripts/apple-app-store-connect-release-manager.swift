@@ -348,11 +348,11 @@ private func releaseArchiveLayout(at archive: URL) -> ReleaseArchiveLayout {
     safariPlist: safariBundle.appendingPathComponent("Info.plist"),
     expectedArchitectures: ["arm64"],
     // The first full version carries the remote card (owner decision
-    // 2026-09-10), so an iOS candidate carries the RAPP extension
-    // and the local-network declarations.
+    // 2026-09-10) and the Safari Web eID extension for Mobile Safari, so an
+    // iOS candidate carries the RAPP, discovery, and Safari extensions.
     hasRapp: true,
     hasDiscovery: true,
-    hasSafari: false
+    hasSafari: true
   )
 }
 
@@ -680,18 +680,37 @@ private func inspectReleaseArchive(_ archive: URL) {
     }
     entitlementRules = rules
   } else {
-    let allowed: Set<String> = [
-      "keychain-access-groups",
-      "com.apple.developer.nfc.readersession.formats",
+    let signingEntitlements: Set<String> = [
       "application-identifier",
       "com.apple.developer.team-identifier",
       "get-task-allow",
     ]
+    let tokenAllowed = signingEntitlements.union([
+      "keychain-access-groups",
+      "com.apple.developer.nfc.readersession.formats",
+    ])
     // The app alone raises the time-sensitive summons that brings the
-    // holder to the phone when a paired computer needs the card.
-    let appOnly: Set<String> = ["com.apple.developer.usernotifications.time-sensitive"]
+    // holder to the phone when a paired computer needs the card, and shares
+    // its App Group container with the Safari Web eID extension.
+    let appAllowed = tokenAllowed.union([
+      "com.apple.developer.usernotifications.time-sensitive",
+      "com.apple.security.application-groups",
+    ])
+    let safariAllowed = signingEntitlements.union([
+      "com.apple.security.application-groups"
+    ])
     entitlementRules = bundles.map { bundle in
-      (bundle, bundle == layout.app ? allowed.union(appOnly) : allowed, ["keychain-access-groups"])
+      if bundle == layout.app {
+        return (
+          bundle,
+          appAllowed,
+          ["keychain-access-groups", "com.apple.security.application-groups"]
+        )
+      }
+      if layout.hasSafari && bundle == layout.safariBundle {
+        return (bundle, safariAllowed, ["com.apple.security.application-groups"])
+      }
+      return (bundle, tokenAllowed, ["keychain-access-groups"])
     }
   }
   for rule in entitlementRules {

@@ -51,6 +51,20 @@ public enum WebEidValues {
   /// the main status window stays suppressed.
   public static let webEidLaunchArgument = "--web-eid-bridge"
 
+  /// Custom URL scheme used on iOS to hand off a pending Web eID request from
+  /// Mobile Safari to RefineID.
+  public static let iosLaunchURLScheme = "refineid"
+
+  /// Host component of the iOS Web eID handoff URL (`refineid://web-eid?nonce=...`).
+  public static let iosLaunchURLHost = "web-eid"
+
+  /// Query parameter name carrying the opaque request UUID on iOS handoff URLs.
+  public static let iosLaunchNonceQueryItem = "nonce"
+
+  /// Native reply marker telling `background.js` and `content.js` to switch to
+  /// RefineID via the iOS URL scheme and poll for the completed response.
+  public static let iosHandoffKind = "ios-app"
+
   /// Subdirectory name inside the App Group container for Web eID IPC files.
   public static let bridgeDirectoryName = "WebEidBridge"
 
@@ -86,4 +100,44 @@ public enum WebEidValues {
 
   /// Web eID `paddingScheme` identifier for RSASSA-PKCS1-v1_5 signatures.
   public static let paddingSchemePkcs1 = "PKCS1.5"
+
+  /// Builds the iOS handoff URL (`refineid://web-eid?nonce=<UUID>`) for `nonce`.
+  public static func iosLaunchURL(nonce: UUID) -> URL {
+    var components = URLComponents()
+    components.scheme = iosLaunchURLScheme
+    components.host = iosLaunchURLHost
+    components.queryItems = [
+      URLQueryItem(name: iosLaunchNonceQueryItem, value: nonce.uuidString)
+    ]
+    guard let url = components.url else {
+      preconditionFailure("Valid Web eID iOS handoff URL components must produce a URL")
+    }
+    return url
+  }
+
+  /// Extracts the opaque request UUID from a valid `refineid://web-eid?nonce=<UUID>`
+  /// handoff URL, rejecting every other scheme, host, path, or query shape.
+  public static func nonce(fromIOSLaunchURL url: URL) -> UUID? {
+    guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+      return nil
+    }
+    guard
+      components.scheme?.lowercased() == iosLaunchURLScheme,
+      components.host?.lowercased() == iosLaunchURLHost,
+      components.path.isEmpty || components.path == "/"
+    else {
+      return nil
+    }
+    let queryItems = components.queryItems ?? []
+    guard
+      queryItems.count == 1,
+      let item = queryItems.first,
+      item.name == iosLaunchNonceQueryItem,
+      let rawValue = item.value,
+      let nonce = UUID(uuidString: rawValue)
+    else {
+      return nil
+    }
+    return nonce
+  }
 }

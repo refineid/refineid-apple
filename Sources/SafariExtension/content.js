@@ -9,6 +9,13 @@
     "web-eid:get-signing-certificate",
     "web-eid:sign",
   ]);
+  const IOS_HANDOFF_KIND = "ios-app";
+  const IOS_LAUNCH_PREFIX = "refineid://web-eid?nonce=";
+  const IOS_POLL_ACTION = "web-eid:ios-poll";
+  const IOS_CANCEL_ACTION = "web-eid:ios-cancel";
+  const IOS_POLL_INTERVAL_MS = 350;
+
+  let activeHandoffCleanup = null;
 
   function isInitialWebEidMessage(event) {
     if (event.source !== window) return false;
@@ -18,6 +25,298 @@
     if (action === "web-eid:warning") return false;
     if (RESPONSE_SUFFIXES.some((suffix) => action.endsWith(suffix))) return false;
     return INITIAL_ACTIONS.has(action);
+  }
+
+  function createHandoffBanner(launchUrl, origin, onCancel) {
+    const host = document.createElement("div");
+    host.style.all = "initial";
+    host.style.position = "fixed";
+    host.style.inset = "0";
+    host.style.zIndex = "2147483647";
+    host.style.pointerEvents = "none";
+
+    const shadow = host.attachShadow({ mode: "closed" });
+    const style = document.createElement("style");
+    style.textContent = `
+      :host { all: initial; }
+      .backdrop {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+        background: rgba(0, 0, 0, 0.28);
+        pointer-events: auto;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        border-radius: 18px;
+        padding: 18px;
+        background: #ffffff;
+        color: #111111;
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.24);
+        box-sizing: border-box;
+      }
+      .title {
+        margin: 0 0 6px;
+        font-size: 17px;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      .origin {
+        margin: 0 0 14px;
+        font-size: 14px;
+        color: #555555;
+        word-break: break-all;
+      }
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .primary {
+        display: block;
+        width: 100%;
+        padding: 12px 16px;
+        border-radius: 12px;
+        background: #007aff;
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 600;
+        text-align: center;
+        text-decoration: none;
+        box-sizing: border-box;
+      }
+      .secondary {
+        width: 100%;
+        padding: 11px 16px;
+        border: none;
+        border-radius: 12px;
+        background: #eef0f4;
+        color: #111111;
+        font-size: 16px;
+        font-weight: 500;
+        cursor: pointer;
+        box-sizing: border-box;
+      }
+      @media (prefers-color-scheme: dark) {
+        .card {
+          background: #1c1c1e;
+          color: #f2f2f7;
+        }
+        .origin {
+          color: #aeaeb2;
+        }
+        .secondary {
+          background: #2c2c2e;
+          color: #f2f2f7;
+        }
+      }
+    `;
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "backdrop";
+    const card = document.createElement("div");
+    card.className = "card";
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-modal", "true");
+
+    const title = document.createElement("p");
+    title.className = "title";
+    title.textContent = "Continue in RefineID";
+
+    const originText = document.createElement("p");
+    originText.className = "origin";
+    originText.textContent = origin;
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const openLink = document.createElement("a");
+    openLink.className = "primary";
+    openLink.href = launchUrl;
+    openLink.textContent = "Open RefineID";
+
+    const cancelButton = document.createElement("button");
+    cancelButton.className = "secondary";
+    cancelButton.type = "button";
+    cancelButton.textContent = "Cancel";
+    cancelButton.addEventListener("click", onCancel);
+
+    actions.appendChild(openLink);
+    actions.appendChild(cancelButton);
+    card.appendChild(title);
+    card.appendChild(originText);
+    card.appendChild(actions);
+    backdrop.appendChild(card);
+    shadow.appendChild(style);
+    shadow.appendChild(backdrop);
+
+    const mountPoint = document.body || document.documentElement;
+    if (mountPoint) {
+      mountPoint.appendChild(host);
+    }
+
+    return { host, openLink };
+  }
+
+  function runIOSHandoff(handoff, targetOrigin) {
+    if (
+      typeof handoff.launchUrl !== "string" ||
+      !handoff.launchUrl.startsWith(IOS_LAUNCH_PREFIX) ||
+      typeof handoff.nonce !== "string"
+    ) {
+      window.postMessage(
+        {
+          action: `${handoff.action}-failure`,
+          error: {
+            code: "ERR_WEBEID_NATIVE_FATAL",
+            message: "Invalid RefineID handoff URL",
+          },
+        },
+        targetOrigin
+      );
+      return;
+    }
+
+    if (activeHandoffCleanup) {
+      activeHandoffCleanup();
+      activeHandoffCleanup = null;
+    }
+
+    const deadlineMs = Date.now() + (typeof handoff.timeout === "number" ? handoff.timeout : 120000);
+    let finished = false;
+    let polling = false;
+    let timerId = null;
+
+    const finish = (response) => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      if (response) {
+        window.postMessage(response, targetOrigin);
+      }
+    };
+
+    const cancel = async (reason) => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      try {
+        const reply = await browser.runtime.sendMessage({
+          action: IOS_CANCEL_ACTION,
+          originalAction: handoff.action,
+          nonce: handoff.nonce,
+          reason,
+        });
+        window.postMessage(
+          reply || {
+            action: `${handoff.action}-failure`,
+            error: {
+              code:
+                reason === "timeout" ? "ERR_WEBEID_USER_TIMEOUT" : "ERR_WEBEID_USER_CANCELLED",
+              message:
+                reason === "timeout"
+                  ? "Timed out waiting for user confirmation in RefineID"
+                  : "User cancelled the Web eID request",
+            },
+          },
+          targetOrigin
+        );
+      } catch (_error) {
+        window.postMessage(
+          {
+            action: `${handoff.action}-failure`,
+            error: {
+              code: "ERR_WEBEID_USER_CANCELLED",
+              message: "User cancelled the Web eID request",
+            },
+          },
+          targetOrigin
+        );
+      }
+    };
+
+    const banner = createHandoffBanner(handoff.launchUrl, targetOrigin, () => {
+      cancel("cancelled");
+    });
+
+    const pollOnce = async () => {
+      if (finished || polling) return;
+      if (Date.now() >= deadlineMs) {
+        cancel("timeout");
+        return;
+      }
+      polling = true;
+      try {
+        const reply = await browser.runtime.sendMessage({
+          action: IOS_POLL_ACTION,
+          originalAction: handoff.action,
+          nonce: handoff.nonce,
+        });
+        if (finished) return;
+        if (reply && reply.pending === true) {
+          return;
+        }
+        finish(reply);
+      } catch (error) {
+        finish({
+          action: `${handoff.action}-failure`,
+          error: {
+            code: "ERR_WEBEID_UNKNOWN_ERROR",
+            message: (error && error.message) || "Extension bridge failed",
+          },
+        });
+      } finally {
+        polling = false;
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        pollOnce();
+      }
+    };
+    const onFocus = () => {
+      pollOnce();
+    };
+
+    const cleanup = () => {
+      if (timerId !== null) {
+        window.clearInterval(timerId);
+        timerId = null;
+      }
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pageshow", onFocus);
+      if (banner.host && banner.host.parentNode) {
+        banner.host.parentNode.removeChild(banner.host);
+      }
+      if (activeHandoffCleanup === cleanup) {
+        activeHandoffCleanup = null;
+      }
+    };
+
+    activeHandoffCleanup = cleanup;
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pageshow", onFocus);
+    timerId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        pollOnce();
+      } else if (Date.now() >= deadlineMs) {
+        cancel("timeout");
+      }
+    }, IOS_POLL_INTERVAL_MS);
+
+    try {
+      banner.openLink.click();
+    } catch (_error) {
+      // The explicit Open RefineID link remains visible for a direct tap.
+    }
   }
 
   // The handler returns unless isInitialWebEidMessage accepts the event,
@@ -45,6 +344,10 @@
 
     try {
       const response = await browser.runtime.sendMessage(event.data);
+      if (response && response.handoff === IOS_HANDOFF_KIND) {
+        runIOSHandoff(response, event.origin);
+        return;
+      }
       if (response) {
         window.postMessage(response, event.origin);
       }

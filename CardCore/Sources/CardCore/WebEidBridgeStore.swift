@@ -122,6 +122,17 @@ public struct WebEidBridgeStore: Sendable {
     return false
   }
 
+  /// Atomically claims and deletes the unexpired pending request identified by
+  /// `nonce`, or returns nil if missing, malformed, or expired.
+  public func takePendingRequest(nonce: UUID, now: Date = Date()) -> WebEidBridgeRequest? {
+    sweepStaleFiles(now: now)
+    guard let directory else { return nil }
+    let fileURL = directory.appendingPathComponent(nonce.uuidString + Self.requestSuffix)
+    guard let request = claimAndDecodeRequest(at: fileURL, in: directory) else { return nil }
+    guard request.expiresAt > now else { return nil }
+    return request
+  }
+
   /// Atomically claims and deletes the oldest unexpired pending request, or
   /// returns nil if none wait.
   public func takeOldestPendingRequest(now: Date = Date()) -> WebEidBridgeRequest? {

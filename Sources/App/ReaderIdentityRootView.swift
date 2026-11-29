@@ -14,6 +14,7 @@
     @StateObject private var model = ReaderIdentityModeModel()
     @StateObject private var remoteModel = RemoteCardModel()
     @ObservedObject private var authorizationInbox = RappAuthorizationInbox.shared
+    @ObservedObject private var webEidCoordinator = IOSWebEidCoordinator.shared
 
     @State private var enteredPin = ""
 
@@ -27,6 +28,10 @@
       .onAppear {
         model.refresh()
         remoteModel.refresh()
+        webEidCoordinator.start()
+      }
+      .onOpenURL { url in
+        _ = webEidCoordinator.handleOpenURL(url)
       }
       .onReceive(
         NotificationCenter.default.publisher(
@@ -42,7 +47,22 @@
             HolderCardServing.availabilityChanged()
           #endif
           authorizationInbox.removeStaleNotifications()
+          webEidCoordinator.drainPendingRequests()
+        } else if scenePhase == .background {
+          webEidCoordinator.dismissCompletedIfNeeded()
         }
+      }
+      .sheet(
+        isPresented: Binding(
+          get: { webEidCoordinator.isPresented },
+          set: { shown in
+            if !shown {
+              webEidCoordinator.handleSheetDismissed()
+            }
+          }
+        )
+      ) {
+        IOSWebEidSheetView(coordinator: webEidCoordinator)
       }
       .alert(
         authorizationInbox.request?.title ?? "",

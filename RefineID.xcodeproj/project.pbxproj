@@ -46,7 +46,7 @@
 		FE9FF60F2BD451120817294F /* CryptoTokenKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2D0000000000000000000003 /* CryptoTokenKit.framework */; };
 		EE0000000000000000000001 /* SafariServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EE0000000000000000000021 /* SafariServices.framework */; };
 		EE0000000000000000000002 /* CardCore in Frameworks */ = {isa = PBXBuildFile; productRef = EE0000000000000000000031 /* CardCore */; };
-		EE0000000000000000000003 /* RefineIDSafariExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EE0000000000000000000020 /* RefineIDSafariExtension.appex */; platformFilters = (macos, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		EE0000000000000000000003 /* RefineIDSafariExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EE0000000000000000000020 /* RefineIDSafariExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		EE0000000000000000000004 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2D0000000000000000000008 /* PrivacyInfo.xcprivacy */; };
 		EE0000000000000000000005 /* Sources/SafariExtensionResources/_locales in Resources */ = {isa = PBXBuildFile; fileRef = EE0000000000000000000024 /* Sources/SafariExtensionResources/_locales */; };
 		EE0000000000000000000006 /* Sources/SafariExtensionResources/images in Resources */ = {isa = PBXBuildFile; fileRef = EE0000000000000000000025 /* Sources/SafariExtensionResources/images */; };
@@ -155,6 +155,7 @@
 		EE0000000000000000000021 /* SafariServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SafariServices.framework; path = System/Library/Frameworks/SafariServices.framework; sourceTree = SDKROOT; };
 		EE0000000000000000000022 /* SafariExtension-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "SafariExtension-Info.plist"; sourceTree = "<group>"; };
 		EE0000000000000000000023 /* SafariExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SafariExtension.entitlements; sourceTree = "<group>"; };
+		EE0000000000000000000026 /* SafariExtension-iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "SafariExtension-iOS.entitlements"; sourceTree = "<group>"; };
 		EE0000000000000000000024 /* Sources/SafariExtensionResources/_locales */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Sources/SafariExtensionResources/_locales; sourceTree = SOURCE_ROOT; };
 		EE0000000000000000000025 /* Sources/SafariExtensionResources/images */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Sources/SafariExtensionResources/images; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -346,6 +347,7 @@
 				2D0000000000000000000008 /* PrivacyInfo.xcprivacy */,
 				EE0000000000000000000022 /* SafariExtension-Info.plist */,
 				EE0000000000000000000023 /* SafariExtension.entitlements */,
+				EE0000000000000000000026 /* SafariExtension-iOS.entitlements */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -821,9 +823,6 @@
 		EE0000000000000000000011 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = RefineIDSafariExtension;
-			platformFilters = (
-				macos,
-			);
 			target = EE0000000000000000000040 /* RefineIDSafariExtension */;
 			targetProxy = EE0000000000000000000010 /* PBXContainerItemProxy */;
 		};
@@ -2066,7 +2065,8 @@
 		EE0000000000000000000061 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Config/SafariExtension.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "Config/SafariExtension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/SafariExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
@@ -2078,15 +2078,19 @@
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = fi.refineid.ReFineID.safari-extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
-				SDKROOT = macosx;
+				SDKROOT = auto;
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Debug;
@@ -2094,7 +2098,8 @@
 		EE0000000000000000000062 /* Profile */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Config/SafariExtension.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "Config/SafariExtension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/SafariExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
@@ -2106,15 +2111,19 @@
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = fi.refineid.ReFineID.safari-extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
-				SDKROOT = macosx;
+				SDKROOT = auto;
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Profile;
@@ -2122,7 +2131,8 @@
 		EE0000000000000000000063 /* TestFlight */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Config/SafariExtension.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "Config/SafariExtension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/SafariExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
@@ -2134,15 +2144,19 @@
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = fi.refineid.ReFineID.safari-extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
-				SDKROOT = macosx;
+				SDKROOT = auto;
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = TestFlight;
@@ -2150,7 +2164,8 @@
 		EE0000000000000000000064 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Config/SafariExtension.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "Config/SafariExtension-iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = Config/SafariExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
@@ -2162,15 +2177,19 @@
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = fi.refineid.ReFineID.safari-extension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
-				SDKROOT = macosx;
+				SDKROOT = auto;
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Release;
