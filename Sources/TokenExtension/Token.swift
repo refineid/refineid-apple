@@ -105,6 +105,10 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
   /// preventing delayed slot-removal callbacks from clearing a reinserted card's PIN.
   internal let readerInsertion: Pin1Memory.ReaderInsertion?
 
+  /// Monotonic contactless lifecycle epoch for primed near-field tokens,
+  /// isolating NFC checkouts and commits from prior reader insertions.
+  internal let contactlessEpoch: Pin1Memory.LifecycleEpoch?
+
   /// The card session taken at the mint and kept open for the signature.
   ///
   /// Empty on the contact path, which opens a session per operation.
@@ -157,6 +161,7 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     self.readerInsertion = Pin1Memory.shared.recordReaderInsertion(
       serial: material.identity.chipSerial
     )
+    self.contactlessEpoch = nil
     super.init(
       smartCard: smartCard,
       aid: aid,
@@ -218,6 +223,7 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     self.instanceID = material.instanceID
     self.smartCard = smartCard
     self.readerInsertion = nil
+    self.contactlessEpoch = Pin1Memory.shared.recordContactlessAcquisition(serial: material.serial)
     super.init(
       smartCard: smartCard,
       aid: aid,

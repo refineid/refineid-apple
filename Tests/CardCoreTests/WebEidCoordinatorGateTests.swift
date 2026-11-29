@@ -42,6 +42,8 @@ internal struct WebEidCoordinatorGateTests {
       coordinator.claim(authID: UUID(), key: nil, handle: "op-2", now: start) == .actionPending
     )
     #expect(coordinator.cancel(key: keyA, now: start) == "op-1")
+    // Foreign finishWorker(authID:) must NOT clear the draining worker slot.
+    coordinator.finishWorker(authID: UUID())
     #expect(
       coordinator.claim(authID: UUID(), key: nil, handle: "op-3", now: start)
         == .handoffWhileDraining

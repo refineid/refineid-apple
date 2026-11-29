@@ -88,6 +88,16 @@ internal final class PendingSigningState: @unchecked Sendable {
     TokenLog.trace("field recovery: pending intent cleared leased=\(leaseID != nil)")
   }
 
+  /// Clears pending intents for any revoked, consumed, or expired leases of `serial`.
+  internal func clear(serial: ChipSerial, leaseIDs: Set<UUID>) {
+    guard !leaseIDs.isEmpty else { return }
+    lock.lock()
+    defer { lock.unlock() }
+    for leaseID in leaseIDs {
+      entries.removeValue(forKey: PendingKey(serial: serial, leaseID: leaseID))
+    }
+  }
+
   private func pruneExpiredLocked(now: ContinuousClock.Instant) {
     entries = entries.filter { _, timestamp in
       now - timestamp < Self.validDuration

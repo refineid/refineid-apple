@@ -20,7 +20,7 @@ internal enum WebEidTestCertificateFactory {
   internal struct ExtensionProfile {
     internal let isCA: Bool
     internal let keyUsageByte: UInt8?
-    internal let keyUsageUnusedBitsOverride: UInt8?
+    internal let rawKeyUsageBitStringOverride: Data?
     internal let extendedKeyUsageOids: [String]
     internal let rawExtraExtendedKeyUsageEntries: [Data]
     internal let includeEmptyExtendedKeyUsage: Bool
@@ -34,7 +34,7 @@ internal enum WebEidTestCertificateFactory {
       Self(
         isCA: false,
         keyUsageByte: keyUsageByte,
-        keyUsageUnusedBitsOverride: nil,
+        rawKeyUsageBitStringOverride: nil,
         extendedKeyUsageOids: extendedKeyUsageOids,
         rawExtraExtendedKeyUsageEntries: [],
         includeEmptyExtendedKeyUsage: false,
@@ -208,8 +208,8 @@ internal enum WebEidTestCertificateFactory {
       descriptors.sigAlg,
       subject,
       DerEncoder.sequence([
-        DerEncoder.tlv(DerValues.tagGeneralizedTime, Data("20250101000000Z".utf8)),
-        DerEncoder.tlv(DerValues.tagGeneralizedTime, Data("20350101000000Z".utf8)),
+        DerEncoder.tlv(DerValues.tagUtcTime, Data("250101000000Z".utf8)),
+        DerEncoder.tlv(DerValues.tagUtcTime, Data("350101000000Z".utf8)),
       ]),
       subject,
       spki,
@@ -229,44 +229,47 @@ internal enum WebEidTestCertificateFactory {
         DerEncoder.tlv(DerValues.tagOctetString, basicConstraintsValue),
       ])
     ]
-    if let keyUsageByte = profile.keyUsageByte {
-      let unusedBits =
-        profile.keyUsageUnusedBitsOverride
-        ?? (keyUsageByte == 0 ? 0 : UInt8(keyUsageByte.trailingZeroBitCount))
+    let keyUsageBits: Data? =
+      profile.rawKeyUsageBitStringOverride
+      ?? profile.keyUsageByte.map { byte in
+        let unusedBits = byte == 0 ? 0 : UInt8(byte.trailingZeroBitCount)
+        return Data([unusedBits, byte])
+      }
+    if let keyUsageBits {
       entries.append(
         DerEncoder.sequence([
           DerEncoder.objectIdentifier(Self.keyUsageOid),
           DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])),
           DerEncoder.tlv(
             DerValues.tagOctetString,
-            DerEncoder.tlv(DerValues.tagBitString, Data([unusedBits, keyUsageByte]))
+            DerEncoder.tlv(DerValues.tagBitString, keyUsageBits)
           ),
         ])
       )
     }
-    if profile.includeEmptyExtendedKeyUsage
-      || !profile.extendedKeyUsageOids.isEmpty
-      || !profile.rawExtraExtendedKeyUsageEntries.isEmpty
-    {
-      var ekuFields = [DerEncoder.objectIdentifier(SignOids.extendedKeyUsage)]
-      if profile.criticalExtendedKeyUsage {
-        ekuFields.append(DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])))
-      }
-      let encodedPurposes =
-        profile.extendedKeyUsageOids.map { oid in DerEncoder.objectIdentifier(oid) }
-        + profile.rawExtraExtendedKeyUsageEntries
-      ekuFields.append(
-        DerEncoder.tlv(
-          DerValues.tagOctetString,
-          DerEncoder.sequence(encodedPurposes)
-        )
-      )
-      let ekuExtension = DerEncoder.sequence(ekuFields)
-      entries.append(ekuExtension)
-      if profile.duplicateExtendedKeyUsage {
-        entries.append(ekuExtension)
-      }
-    }
+    entries.append(contentsOf: Self.makeEkuExtensions(profile: profile))
     return entries
+  }
+
+  private static func makeEkuExtensions(profile: ExtensionProfile) -> [Data] {
+    guard
+      profile.includeEmptyExtendedKeyUsage
+        || !profile.extendedKeyUsageOids.isEmpty
+        || !profile.rawExtraExtendedKeyUsageEntries.isEmpty
+    else {
+      return []
+    }
+    var ekuFields = [DerEncoder.objectIdentifier(SignOids.extendedKeyUsage)]
+    if profile.criticalExtendedKeyUsage {
+      ekuFields.append(DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])))
+    }
+    let encodedPurposes =
+      profile.extendedKeyUsageOids.map { oid in DerEncoder.objectIdentifier(oid) }
+      + profile.rawExtraExtendedKeyUsageEntries
+    ekuFields.append(
+      DerEncoder.tlv(DerValues.tagOctetString, DerEncoder.sequence(encodedPurposes))
+    )
+    let ekuExtension = DerEncoder.sequence(ekuFields)
+    return profile.duplicateExtendedKeyUsage ? [ekuExtension, ekuExtension] : [ekuExtension]
   }
 }

@@ -34,7 +34,7 @@ internal struct OrganizationFieldSignature {
   internal func perform(
     pin1: consuming Pin1,
     origin: AuthorizedPin1.Origin,
-    allowCachedPin1: Bool,
+    policy: FieldSignature.Policy,
     request: SignRequest
   ) throws -> Data {
     guard OrganizationCardSupport.isEnabled else {
@@ -42,7 +42,7 @@ internal struct OrganizationFieldSignature {
     }
     let serial = token.chipSerial
     let entered: Pin1?
-    if origin == .acceptedMemory, allowCachedPin1 {
+    if origin == .acceptedMemory, policy.allowCachedPin1 {
       _ = consume pin1
       entered = nil
     } else {
@@ -51,6 +51,7 @@ internal struct OrganizationFieldSignature {
     // The lease holds the channel's lock until the signature returns.
     let lease = try token.heldSession.plainChannel()
     defer { _ = lease.channel }
+    try policy.beforePinCommand()
     let opening: OrganizationCardOpening.Pin1Opening
     do {
       opening = try OrganizationCardOpening.pin1(
@@ -60,14 +61,15 @@ internal struct OrganizationFieldSignature {
         records: OrganizationCardOpening.Pin1Records(
           memory: Pin1Memory.shared,
           rejected: CredentialMemory.rejectedPins,
-          owner: token.pin1Owner))
+          owner: token.pin1Owner,
+          contactlessEpoch: token.contactlessEpoch))
     } catch OrganizationCardOpening.Pin1Unsettled.entryRequired {
       throw TokenError.authenticationRequired
     } catch OrganizationCardOpening.Pin1Unsettled.knownRejected {
       throw TokenError.pinAlreadyRejected
     } catch let failure as PaceEstablishment.Failure {
       // A handshake that broke part way may have spent a try the card
-      // returns only on completion: always drop an unverified candidate.
+      // returns only on completion: drop ONLY an unleased candidate.
       if origin == .candidate {
         Pin1Memory.shared.clearCandidate(serial: serial)
       }
@@ -79,8 +81,8 @@ internal struct OrganizationFieldSignature {
       }
       throw error
     }
-    let signature = try sign(request, in: opening.opened.operations)
-    if allowCachedPin1, let acceptance = opening.acceptance {
+    let signature = try sign(request, in: opening.opened.operations, policy: policy)
+    if policy.allowCachedPin1, let acceptance = opening.acceptance {
       Pin1Memory.shared.commit(acceptance, after: opening.opened.pinState)
     } else if origin == .candidate {
       Pin1Memory.shared.clearCandidate(serial: serial)
@@ -90,11 +92,16 @@ internal struct OrganizationFieldSignature {
 
   /// The chip serial checked, then the signature, checked against the
   /// prime's certificate.
-  private func sign(_ request: SignRequest, in operations: CardOperations) throws -> Data {
+  private func sign(
+    _ request: SignRequest,
+    in operations: CardOperations,
+    policy: FieldSignature.Policy
+  ) throws -> Data {
     guard try operations.readChipSerial() == token.chipSerial else {
       TokenLog.error("sign: card in the field is not the token's card")
       throw TokenError.signRefused
     }
+    try policy.beforeSignCommand()
     let raw = try operations.computeAuthenticationSignature(
       overDigest: request.digest,
       algorithm: request.algorithm,

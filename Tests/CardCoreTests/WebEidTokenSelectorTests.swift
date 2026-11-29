@@ -128,6 +128,7 @@ internal struct WebEidTokenSelectorTests {
     #expect(Self.classify(tkDomain, TKError.Code.canceledByUser.rawValue) == .userCancelled)
     #expect(Self.classify(tkDomain, TKError.Code.authenticationFailed.rawValue) == .nativeFatal)
     #expect(Self.classify(tkDomain, TKError.Code.corruptedData.rawValue) == .nativeFatal)
+    #expect(Self.classify(tkDomain, TKError.Code.communicationError.rawValue) == .nativeFatal)
     for code in [
       TKError.Code.tokenNotFound.rawValue,
       TKError.Code.objectNotFound.rawValue,

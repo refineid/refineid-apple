@@ -287,7 +287,31 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
         + "issuer=\(material.identity.issuerDER?.count ?? -1)B "
         + "registration=\(match.isRegistrationField)"
     )
+    let fieldNeed = resolveFieldNeed(for: match)
+    TokenLog.trace(
+      "mintFromPrime: signing field needed=\(fieldNeed.needsSigningField) "
+        + "(pendingSign=\(fieldNeed.isPendingSign))"
+    )
+    return try Token(
+      primedSmartCard: smartCard,
+      aid: aid,
+      tokenDriver: tokenDriver,
+      material: material,
+      shouldHoldSession: fieldNeed.needsSigningField,
+      isPendingSign: fieldNeed.isPendingSign
+    )
+  }
+
+  private func resolveFieldNeed(
+    for match: FieldPrime
+  ) -> (needsSigningField: Bool, isPendingSign: Bool) {
     let leaseSnapshot = activeLeaseSnapshot()
+    Pin1Memory.shared.removeLeasedCandidates(leaseIDs: leaseSnapshot.terminatedLeaseIDs)
+    PendingSigningState.shared.clear(
+      serial: match.chipSerial,
+      leaseIDs: leaseSnapshot.terminatedLeaseIDs
+    )
+    let contactlessEpoch = Pin1Memory.shared.recordContactlessAcquisition(serial: match.chipSerial)
     let isPendingSign = PendingSigningState.shared.hasPendingSign(
       for: match.chipSerial,
       activeLeaseIDs: leaseSnapshot.activeLeaseIDs,
@@ -295,21 +319,12 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     )
     let needsSigningField = resolveSigningNeed(
       serial: match.chipSerial,
+      contactlessEpoch: contactlessEpoch,
       isRegistrationField: match.isRegistrationField,
       isPendingSign: isPendingSign,
       suppressCachedPin: leaseSnapshot.suppressesCachedPin1
     )
-    TokenLog.trace(
-      "mintFromPrime: signing field needed=\(needsSigningField) (pendingSign=\(isPendingSign))"
-    )
-    return try Token(
-      primedSmartCard: smartCard,
-      aid: aid,
-      tokenDriver: tokenDriver,
-      material: material,
-      shouldHoldSession: needsSigningField,
-      isPendingSign: isPendingSign
-    )
+    return (needsSigningField, isPendingSign)
   }
 
   private func validatedPrimedMaterial(
@@ -334,6 +349,7 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
 
   private func resolveSigningNeed(
     serial: ChipSerial,
+    contactlessEpoch: Pin1Memory.LifecycleEpoch,
     isRegistrationField: Bool,
     isPendingSign: Bool,
     suppressCachedPin: Bool
@@ -341,7 +357,9 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     // A field is held for signing only once PIN1 is in memory for this
     // card (outside any active or unreadable Web eID fresh-PIN lease), or a
     // signature waits for the next field; a registration field stays the app's.
-    let pinAvailable = !suppressCachedPin && Pin1Memory.shared.holdsAccepted(serial: serial)
+    let pinAvailable =
+      !suppressCachedPin
+      && Pin1Memory.shared.holdsAccepted(serial: serial, forContactlessEpoch: contactlessEpoch)
     return isPendingSign || (!isRegistrationField && pinAvailable)
   }
 }

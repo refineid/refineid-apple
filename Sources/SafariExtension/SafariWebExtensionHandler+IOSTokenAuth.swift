@@ -136,12 +136,20 @@
       active: ActiveNativeAuth,
       request: IOSTokenAuthRequest
     ) {
+      let cancellationKeyHash = request.requestId.map { requestId in
+        WebEidFreshPinLease.cancellationKeyHash(
+          requestId: requestId,
+          origin: request.origin.value,
+          tabId: request.tabId
+        )
+      }
       let ceremonyRequest = WebEidNativeCeremonyRunner.Request(
         origin: request.origin,
         challengeNonce: request.challengeNonce,
         certificateDER: identity.certificateDER,
         profile: identity.profile,
-        appVersion: Self.currentAppVersion()
+        appVersion: Self.currentAppVersion(),
+        cancellationKeyHash: cancellationKeyHash
       )
       let dependencies = WebEidNativeCeremonyRunner.Dependencies(
         leaseStore: .shared,

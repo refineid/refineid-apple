@@ -78,9 +78,9 @@ extension CertificateFacts {
   }
 
   /// The high two KeyUsage positions authorize a normal leaf signature.
-  private static let digitalSignatureKeyUsageBit =
+  internal static let digitalSignatureKeyUsageBit =
     UInt8(1) << (UInt8.bitWidth - 1)
-  private static let contentCommitmentKeyUsageBit =
+  internal static let contentCommitmentKeyUsageBit =
     Self.digitalSignatureKeyUsageBit >> UInt8(1)
 
   /// The CA and CRL-signing KeyUsage positions are unsuitable for a TSA leaf.
@@ -193,29 +193,18 @@ extension CertificateFacts {
     }
   }
 
-  /// Adds URLs found in one AIA or CRL-distribution-points extension.
   private static func addAccessFacts(
     from entry: DerReader.Element,
     der: Data,
     to facts: inout ExtensionFacts
   ) {
-    if let value = Self.extensionValue(
-      entry,
-      identifier: SignOids.authorityInfoAccess,
-      in: der
-    ) {
+    if let value = Self.extensionValue(entry, identifier: SignOids.authorityInfoAccess, in: der) {
       let found = Self.urls(in: value, der: der)
       facts.issuers.append(contentsOf: found.issuers)
       facts.responders.append(contentsOf: found.ocsp)
     }
-    if let value = Self.extensionValue(
-      entry,
-      identifier: SignOids.crlDistributionPoints,
-      in: der
-    ) {
-      facts.revocationLists.append(
-        contentsOf: Self.distributionPointUrls(in: value, der: der)
-      )
+    if let value = Self.extensionValue(entry, identifier: SignOids.crlDistributionPoints, in: der) {
+      facts.revocationLists.append(contentsOf: Self.distributionPointUrls(in: value, der: der))
     }
   }
 
@@ -326,18 +315,17 @@ extension CertificateFacts {
     else { return (.invalid, .invalid) }
     let unusedMask = UInt8.max >> (UInt8.bitWidth - Int(unusedBits))
     guard lastUsageByte & unusedMask == 0 else { return (.invalid, .invalid) }
-    // RFC 5280 §4.2.1.3 requires at least one KeyUsage bit to be asserted when present.
-    guard content.dropFirst().contains(where: { $0 != 0 }) else { return (.invalid, .invalid) }
     let permitsSignature = usages & Self.timestampSigningUsageMask != 0
     let assertsCaRole = usages & Self.certificateAuthorityUsageMask != 0
     let timestamping: KeyUsageVerdict =
       permitsSignature && !assertsCaRole ? .compatible : .incompatible
-    let permitsDigitalSignature = usages & Self.digitalSignatureKeyUsageBit != 0
-    let assertsNonRepudiation = usages & Self.contentCommitmentKeyUsageBit != 0
-    let authentication: KeyUsageVerdict =
-      permitsDigitalSignature && !assertsNonRepudiation && !assertsCaRole
-      ? .compatible
-      : .incompatible
+    let authentication = Self.authenticationKeyUsageVerdict(
+      content: content,
+      unusedBits: unusedBits,
+      usages: usages,
+      lastUsageByte: lastUsageByte,
+      assertsCaRole: assertsCaRole
+    )
     return (timestamping, authentication)
   }
 

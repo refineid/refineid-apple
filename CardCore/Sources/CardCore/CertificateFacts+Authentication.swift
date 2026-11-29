@@ -2,9 +2,41 @@
 
 import Foundation
 
-/// Authentication Extended Key Usage (RFC 5280 §4.2.1.12) parsing for
-/// ``CertificateFacts``.
+/// Authentication KeyUsage (RFC 5280 §4.2.1.3) and Extended Key Usage
+/// (RFC 5280 §4.2.1.12) parsing for ``CertificateFacts``.
 extension CertificateFacts {
+  private static let decipherOnlyKeyUsageBit = UInt8(1) << (UInt8.bitWidth - 1)
+  private static let maxSingleByteKeyUsageContentLength = 2
+  private static let twoByteKeyUsageContentLength = 3
+
+  /// Evaluates authentication KeyUsage enforcing ITU-T X.690 §11.2.2 minimality
+  /// and RFC 5280 §4.2.1.3's 9-bit range without altering timestamping fixtures.
+  internal static func authenticationKeyUsageVerdict(
+    content: Data,
+    unusedBits: UInt8,
+    usages: UInt8,
+    lastUsageByte: UInt8,
+    assertsCaRole: Bool
+  ) -> KeyUsageVerdict {
+    guard
+      lastUsageByte != 0,
+      lastUsageByte & (UInt8(1) << unusedBits) != 0
+    else { return .invalid }
+    if content.count == Self.twoByteKeyUsageContentLength {
+      guard
+        lastUsageByte == Self.decipherOnlyKeyUsageBit,
+        unusedBits == UInt8(UInt8.bitWidth - 1)
+      else { return .invalid }
+    } else if content.count != Self.maxSingleByteKeyUsageContentLength {
+      return .invalid
+    }
+    let permitsDigitalSignature = usages & Self.digitalSignatureKeyUsageBit != 0
+    let assertsNonRepudiation = usages & Self.contentCommitmentKeyUsageBit != 0
+    return permitsDigitalSignature && !assertsNonRepudiation && !assertsCaRole
+      ? .compatible
+      : .incompatible
+  }
+
   /// Evaluates an `extKeyUsage` extension for end-entity client authentication.
   ///
   /// Returns `nil` when `entry` is not `id-ce-extKeyUsage`. When present, the

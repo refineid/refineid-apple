@@ -30,12 +30,13 @@ internal enum OrganizationSignature {
     pinPolicy: ReaderSignature.PinPolicy,
     request: SignRequest,
     token: Token
-  ) throws -> Data {
+  ) throws -> ReaderSignature.Outcome {
     guard OrganizationCardSupport.isEnabled else {
       throw TokenError.organizationUnsupported
     }
     let typed = try Self.typedPin1(pinPolicy.enteredPin)
-    if !pinPolicy.allowCachedPin1, typed == nil {
+    let hasTypedPin = typed != nil
+    if !pinPolicy.allowCachedPin1, !hasTypedPin {
       TokenLog.info("sign: fresh PIN 1 entry required for leased ceremony")
       throw TokenError.authenticationRequired
     }
@@ -67,6 +68,7 @@ internal enum OrganizationSignature {
       TokenLog.error("sign: card in the slot is not the token's card")
       throw TokenError.signRefused
     }
+    try pinPolicy.beforeSignCommand()
     TokenLog.info("sign: PIN 1 opened the channel; MSE:SET + PSO:CDS")
     let raw = try operations.computeAuthenticationSignature(
       overDigest: request.digest,
@@ -78,7 +80,7 @@ internal enum OrganizationSignature {
     if pinPolicy.allowCachedPin1, let acceptance = opening.acceptance {
       Pin1Memory.shared.commit(acceptance, after: opening.opened.pinState)
     }
-    return signature
+    return ReaderSignature.Outcome(signature: signature, verifiedEnteredPin: hasTypedPin)
   }
 
   /// A qualified signature with the PIN 2-gated key.

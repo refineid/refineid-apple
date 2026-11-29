@@ -9,10 +9,10 @@ import os
 /// Unleased mTLS entries (`entries`) and Web eID leased NFC candidates
 /// (`leasedCandidates`) occupy separate storage so a leased Web eID ceremony
 /// never overwrites an accepted mTLS PIN for the same card, and unleased
-/// callers never observe or consume leased candidates. Active physical reader
-/// insertions are tracked separately from the monotonic generation counter so
-/// removing a card invalidates reader-bound commits while allowing subsequent
-/// contactless NFC commits for the same card.
+/// callers never observe or consume leased candidates. A monotonic per-card
+/// lifecycle epoch advances across every reader insertion, reader removal, and
+/// contactless takeover so stale commits or delayed removal callbacks can never
+/// cross transport boundaries.
 public final class Pin1Memory: Sendable {
   // MARK: Nested Types
 
@@ -32,8 +32,14 @@ public final class Pin1Memory: Sendable {
     internal let generation: UInt64
   }
 
-  /// Originating card, token owner, and optional reader-insertion generation
-  /// bound to an ``Acceptance`` so commits after card removal are rejected.
+  /// Monotonic per-card contactless epoch isolating NFC reads and commits from
+  /// prior reader insertions and late removal callbacks.
+  public struct LifecycleEpoch: Equatable, Sendable {
+    internal let value: UInt64
+  }
+
+  /// Originating card, token owner, and transport lifecycle marker bound to an
+  /// ``Acceptance`` so commits after card removal or transport changes fail closed.
   public struct AcceptanceTarget: Equatable, Sendable {
     /// Card chip serial the PIN belongs to.
     public let serial: ChipSerial
@@ -44,21 +50,31 @@ public final class Pin1Memory: Sendable {
     /// Originating physical reader insertion generation, or `nil` for contactless.
     public let readerInsertion: ReaderInsertion?
 
+    /// Originating contactless lifecycle epoch, or `nil` to capture current epoch.
+    public let contactlessEpoch: LifecycleEpoch?
+
     /// Creates an acceptance binding target.
-    public init(serial: ChipSerial, owner: Owner, readerInsertion: ReaderInsertion? = nil) {
+    public init(
+      serial: ChipSerial,
+      owner: Owner,
+      readerInsertion: ReaderInsertion? = nil,
+      contactlessEpoch: LifecycleEpoch? = nil
+    ) {
       self.serial = serial
       self.owner = owner
       self.readerInsertion = readerInsertion
+      self.contactlessEpoch = contactlessEpoch
     }
   }
 
-  /// A copy of a PIN taken before VERIFY consumes it, held as accepted
-  /// only when committed under the originating reader-insertion lifecycle.
+  /// A copy of a PIN taken before VERIFY consumes it, held as accepted only
+  /// when committed within its originating per-card lifecycle epoch.
   public struct Acceptance: Sendable {
     fileprivate let serial: ChipSerial
     fileprivate let digits: ZeroizingDigitStore
     fileprivate let owner: Owner
-    fileprivate let readerGeneration: UInt64?
+    fileprivate let epoch: UInt64
+    fileprivate let isReaderBound: Bool
   }
 
   internal enum State: Equatable {
@@ -88,17 +104,25 @@ public final class Pin1Memory: Sendable {
     internal let expiresAt: Date
   }
 
-  internal struct Storage {
+  /// `@unchecked Sendable` is sound because `Storage` is accessed exclusively
+  /// inside `OSAllocatedUnfairLock`.
+  internal struct Storage: @unchecked Sendable {
     internal var entries: [ChipSerial: Entry] = [:]
     internal var leasedCandidates: [UUID: LeasedEntry] = [:]
-    internal var activeReaderGenerations: [ChipSerial: UInt64] = [:]
-    internal var nextReaderGeneration: [ChipSerial: UInt64] = [:]
+    internal var cardEpochs: [ChipSerial: UInt64] = [:]
+    internal var activeReaderEpochs: [ChipSerial: UInt64] = [:]
+    internal var expiryTimer: DispatchSourceTimer?
   }
 
   // MARK: Static Properties
 
   /// The token extension's PIN 1 memory.
   public static let shared = Pin1Memory()
+
+  internal static let expiryQueue = DispatchQueue(
+    label: "fi.refineid.pin1-memory.expiry",
+    qos: .utility
+  )
 
   // MARK: Properties
 
@@ -119,6 +143,16 @@ public final class Pin1Memory: Sendable {
     entries = entries.filter { key, entry in
       key == serial || !entry.isCandidate
     }
+  }
+
+  private static func isEpochCurrent(_ acceptance: Acceptance, in current: Storage) -> Bool {
+    guard (current.cardEpochs[acceptance.serial] ?? 0) == acceptance.epoch else {
+      return false
+    }
+    if acceptance.isReaderBound {
+      return current.activeReaderEpochs[acceptance.serial] == acceptance.epoch
+    }
+    return current.activeReaderEpochs[acceptance.serial] == nil
   }
 
   // MARK: Functions
@@ -166,6 +200,7 @@ public final class Pin1Memory: Sendable {
       current.leasedCandidates = current.leasedCandidates.filter { _, entry in
         entry.operationID != operationID
       }
+      self.rescheduleExpiryTimerLocked(&current, now: Date())
     }
   }
 
@@ -173,13 +208,10 @@ public final class Pin1Memory: Sendable {
   public func checkoutCandidate(serial: ChipSerial) -> Pin1? {
     let copy: ZeroizingDigitStore? = storage.withLock { current in
       Self.dropCandidates(in: &current.entries, except: serial)
-      guard let entry = current.entries[serial], entry.isCandidate else {
-        return nil
-      }
+      guard let entry = current.entries[serial], entry.isCandidate else { return nil }
       return ZeroizingDigitStore(bytes: entry.digits.bytes)
     }
-    guard let copy else { return nil }
-    return Pin1(owning: copy)
+    return copy.map(Pin1.init(owning:))
   }
 
   /// Drops this card's unleased value when it is a candidate.
@@ -206,8 +238,7 @@ public final class Pin1Memory: Sendable {
       guard let entry = current.entries[serial], entry.isAccepted else { return nil }
       return ZeroizingDigitStore(bytes: entry.digits.bytes)
     }
-    guard let copy else { return nil }
-    return Pin1(owning: copy)
+    return copy.map(Pin1.init(owning:))
   }
 
   /// Applies ``Pin1Retention`` to the probe that precedes a PIN-bearing command.
@@ -234,12 +265,7 @@ public final class Pin1Memory: Sendable {
     guard Pin1Retention.permitsHolding(after: probe, allowance: pristineAllowance) else {
       return nil
     }
-    return Acceptance(
-      serial: target.serial,
-      digits: pin.cachedCopy(),
-      owner: target.owner,
-      readerGeneration: target.readerInsertion?.generation
-    )
+    return acceptance(of: pin, boundTo: target)
   }
 
   /// Copies `pin` for acceptance bound explicitly to `target` before a
@@ -248,16 +274,29 @@ public final class Pin1Memory: Sendable {
     of pin: borrowing Pin1,
     boundTo target: AcceptanceTarget
   ) -> Acceptance {
-    Acceptance(
+    let epoch: UInt64
+    let isReaderBound: Bool
+    if let insertion = target.readerInsertion {
+      epoch = insertion.generation
+      isReaderBound = true
+    } else if let contactlessEpoch = target.contactlessEpoch {
+      epoch = contactlessEpoch.value
+      isReaderBound = false
+    } else {
+      epoch = storage.withLock { current in current.cardEpochs[target.serial] ?? 0 }
+      isReaderBound = false
+    }
+    return Acceptance(
       serial: target.serial,
       digits: pin.cachedCopy(),
       owner: target.owner,
-      readerGeneration: target.readerInsertion?.generation
+      epoch: epoch,
+      isReaderBound: isReaderBound
     )
   }
 
-  /// Validates the originating reader lifecycle under lock before either
-  /// committing the accepted PIN or dropping a candidate on retention denial.
+  /// Validates the originating per-card epoch under lock before committing the
+  /// accepted PIN or dropping an unleased candidate on retention denial.
   public func commit(
     _ acceptance: Acceptance,
     after probe: RetryProbeOutcome,
@@ -265,10 +304,7 @@ public final class Pin1Memory: Sendable {
   ) {
     let permitted = Pin1Retention.permitsHolding(after: probe, allowance: pristineAllowance)
     storage.withLock { current in
-      guard current.activeReaderGenerations[acceptance.serial] == acceptance.readerGeneration
-      else {
-        return
-      }
+      guard Self.isEpochCurrent(acceptance, in: current) else { return }
       if permitted {
         current.entries[acceptance.serial] = Entry(
           digits: acceptance.digits, state: .accepted(owner: acceptance.owner))
@@ -278,43 +314,22 @@ public final class Pin1Memory: Sendable {
     }
   }
 
-  /// Holds the value as accepted once the card verified it, rejecting stale
-  /// acceptances whose originating reader-insertion lifecycle no longer matches.
+  /// Holds the value as accepted once verified, rejecting stale acceptances
+  /// whose originating per-card lifecycle epoch no longer matches.
   public func commit(_ acceptance: Acceptance) {
     storage.withLock { current in
-      guard current.activeReaderGenerations[acceptance.serial] == acceptance.readerGeneration
-      else {
-        return
-      }
+      guard Self.isEpochCurrent(acceptance, in: current) else { return }
       current.entries[acceptance.serial] = Entry(
         digits: acceptance.digits, state: .accepted(owner: acceptance.owner))
     }
   }
 
-  /// Drops this card's unleased value and any leased candidates for it.
-  public func clear(serial: ChipSerial) {
-    storage.withLock { current in
-      current.entries[serial] = nil
-      current.leasedCandidates = current.leasedCandidates.filter { _, entry in
-        entry.serial != serial
-      }
+  deinit {
+    let timer = storage.withLock { current -> DispatchSourceTimer? in
+      let existing = current.expiryTimer
+      current.expiryTimer = nil
+      return existing
     }
-  }
-
-  /// Drops this card's accepted value when `owner` committed it.
-  public func clear(serial: ChipSerial, ownedBy owner: Owner) {
-    storage.withLock { current in
-      if current.entries[serial]?.state == .accepted(owner: owner) {
-        current.entries[serial] = nil
-      }
-    }
-  }
-
-  /// Drops every unleased and leased value.
-  public func clearAll() {
-    storage.withLock { current in
-      current.entries.removeAll()
-      current.leasedCandidates.removeAll()
-    }
+    timer?.cancel()
   }
 }

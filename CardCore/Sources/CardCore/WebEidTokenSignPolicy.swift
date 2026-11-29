@@ -3,8 +3,8 @@
 import Foundation
 
 /// Pure token-extension authorization policy mapping a lease-directory snapshot
-/// into explicit fresh-PIN, revocation, fail-closed indeterminate, or ordinary
-/// mTLS dispositions.
+/// and prompt ceremony binding into explicit fresh-PIN, terminated, fail-closed
+/// indeterminate, or ordinary mTLS dispositions.
 public enum WebEidTokenSignPolicy {
   /// Policy decision for one incoming signing request.
   public enum Disposition: Equatable, Sendable {
@@ -12,13 +12,15 @@ public enum WebEidTokenSignPolicy {
     /// active lease exists; suppress cached PIN and unleased candidate reuse.
     case indeterminate
 
-    /// Digest matched one unique, live, non-revoked Web eID ceremony lease.
+    /// Digest matched one unique, live, active Web eID ceremony lease.
     case matched(WebEidFreshPinLease)
 
-    /// Digest matched a lease that Safari explicitly cancelled or timed out.
-    case revoked
+    /// Digest matched a lease that was revoked, already consumed, or expired;
+    /// abort immediately with zero PIN-bearing or signing commands.
+    case terminated
 
-    /// No active, revoked, or unreadable lease exists; ordinary mTLS rules apply.
+    /// No active, matching terminated, or unreadable lease exists; ordinary
+    /// mTLS rules apply.
     case unleased
 
     /// Whether cached accepted PIN 1 reuse and acceptance commit are permitted.
@@ -42,8 +44,8 @@ public enum WebEidTokenSignPolicy {
   public static func evaluate(
     snapshot: WebEidFreshPinLeaseStore.ActiveLeaseSnapshot
   ) -> Disposition {
-    if snapshot.matchedRevokedLease {
-      return .revoked
+    if snapshot.matchedTerminatedLease {
+      return .terminated
     }
     if snapshot.hasIncompleteInspection {
       return .indeterminate
@@ -57,17 +59,45 @@ public enum WebEidTokenSignPolicy {
     return .unleased
   }
 
+  /// Whether a PIN prompt bound at sheet completion (`binding`) is eligible to
+  /// authorize `disposition`.
+  ///
+  /// A matched Web eID lease accepts ONLY a prompt bound to that exact
+  /// `leaseID`; an unleased mTLS request accepts ONLY an `.unleased` prompt;
+  /// a `.terminated` request rejects every prompt.
+  public static func acceptsPrompt(
+    _ binding: WebEidTokenPromptBinding,
+    for disposition: Disposition
+  ) -> Bool {
+    switch disposition {
+    case .matched(let lease):
+      if case .lease(let leaseID, _) = binding {
+        return leaseID == lease.leaseID
+      }
+      return false
+
+    case .unleased:
+      return binding == .unleased
+
+    case .indeterminate:
+      return binding == .ambiguous
+
+    case .terminated:
+      return false
+    }
+  }
+
   /// Builds a positive fresh-PIN confirmation receipt only when `disposition`
-  /// is `.matched` AND the signature used a freshly entered/leased PIN (never
-  /// cached PIN reuse).
+  /// is `.matched` AND the card actually verified a fresh PIN bound to that
+  /// exact lease (never cached PIN reuse or an unbound prompt).
   public static func makeReceiptIfEligible(
     disposition: Disposition,
-    usedFreshPin: Bool,
+    verifiedFreshBoundPin: Bool,
     signingDigest: Data,
     signature: Data,
     certificateSHA256: Data
   ) -> WebEidFreshPinReceipt? {
-    guard usedFreshPin, case .matched(let lease) = disposition else {
+    guard verifiedFreshBoundPin, case .matched(let lease) = disposition else {
       return nil
     }
     return WebEidFreshPinReceipt(

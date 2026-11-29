@@ -41,7 +41,7 @@ public final class WebEidNativeAuthCoordinator<Handle: Sendable>: Sendable {
 
   private struct State: Sendable {
     var active: ActiveEntry?
-    var workerInFlight = false
+    var inFlightWorkerID: UUID?
     var earlyCancelled: [Key: ContinuousClock.Instant] = [:]
   }
 
@@ -73,11 +73,11 @@ public final class WebEidNativeAuthCoordinator<Handle: Sendable>: Sendable {
       if state.active != nil {
         return .actionPending
       }
-      if state.workerInFlight {
+      if state.inFlightWorkerID != nil {
         return .handoffWhileDraining
       }
       state.active = ActiveEntry(authID: authID, key: key, handle: handle)
-      state.workerInFlight = true
+      state.inFlightWorkerID = authID
       return .installed
     }
   }
@@ -115,13 +115,15 @@ public final class WebEidNativeAuthCoordinator<Handle: Sendable>: Sendable {
     }
   }
 
-  /// Marks the worker drained and clears the active slot if it still matches.
+  /// Marks the worker drained and clears the active slot ONLY when `authID` matches.
   public func finishWorker(authID: UUID) {
     storage.withLock { state in
       if state.active?.authID == authID {
         state.active = nil
       }
-      state.workerInFlight = false
+      if state.inFlightWorkerID == authID {
+        state.inFlightWorkerID = nil
+      }
     }
   }
 

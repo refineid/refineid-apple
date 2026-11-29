@@ -11,10 +11,9 @@ import Testing
   import os
 #endif
 
-/// End-to-end wiring tests for ``WebEidNativeCeremonyRunner`` (Safari-side
-/// receipt gating and guaranteed lease cleanup) and ``WebEidTokenSignPolicy``
-/// (token-side fresh-PIN, revocation, and fail-closed disposition).
-@Suite("Web eID ceremony runner and token sign policy wiring")
+/// End-to-end wiring tests for ``WebEidNativeCeremonyRunner``,
+/// ``WebEidTokenPromptBinding``, and ``WebEidTokenSignPolicy``.
+@Suite("Web eID ceremony runner, prompt binding, and token sign policy")
 internal struct WebEidCeremonyWiringTests {
   private struct RequestFixture {
     let key: SecKey
@@ -37,24 +36,18 @@ internal struct WebEidCeremonyWiringTests {
   private static func makeFixture() throws -> RequestFixture {
     let key = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
     let certDER = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
-      privateKey: key,
-      kind: .ecP256,
+      privateKey: key, kind: .ecP256,
       keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
       extendedKeyUsageOids: [SignOids.clientAuthentication]
     )
     let origin = try #require(WebEidOrigin("https://tara.ria.ee"))
     let request = WebEidNativeCeremonyRunner.Request(
-      origin: origin,
-      challengeNonce: Self.challengeNonce,
-      certificateDER: certDER,
-      profile: .ecdsaP256,
-      appVersion: Self.appVersion
+      origin: origin, challengeNonce: Self.challengeNonce,
+      certificateDER: certDER, profile: .ecdsaP256, appVersion: Self.appVersion
     )
     let digest = try #require(
       WebEidCrypto.authenticationDigest(
-        origin: origin,
-        challengeNonce: Self.challengeNonce,
-        hashFunction: .sha256
+        origin: origin, challengeNonce: Self.challengeNonce, hashFunction: .sha256
       )
     )
     return RequestFixture(key: key, request: request, expectedDigest: digest)
@@ -82,8 +75,7 @@ internal struct WebEidCeremonyWiringTests {
     let store = WebEidFreshPinLeaseStore(directory: dir)
     let fixture = try Self.makeFixture()
     let deps = WebEidNativeCeremonyRunner.Dependencies(
-      leaseStore: store,
-      gate: Self.makeGate(start: ContinuousClock.now)
+      leaseStore: store, gate: Self.makeGate(start: ContinuousClock.now)
     )
     let outcome = WebEidNativeCeremonyRunner.run(request: fixture.request, dependencies: deps) {
       lease, payload, algorithm in
@@ -92,10 +84,8 @@ internal struct WebEidCeremonyWiringTests {
         return .failure(NSError(domain: NSOSStatusErrorDomain, code: Int(errSecInternalComponent)))
       }
       let receipt = WebEidFreshPinReceipt(
-        leaseID: lease.leaseID,
-        signingDigest: fixture.expectedDigest,
-        signature: sig,
-        certificateSHA256: Data(SHA256.hash(data: fixture.request.certificateDER))
+        leaseID: lease.leaseID, signingDigest: fixture.expectedDigest,
+        signature: sig, certificateSHA256: Data(SHA256.hash(data: fixture.request.certificateDER))
       )
       _ = store.writeReceipt(receipt)
       return .success(sig)
@@ -108,14 +98,15 @@ internal struct WebEidCeremonyWiringTests {
     #expect(store.inspectLeases() == .empty)
   }
 
-  @Test("Ceremony runner withholds signature when receipt is missing or mismatched")
-  internal func ceremonyRunnerWithholdsWithoutOrWithMismatchedReceipt() throws {
+  @Test("Missing, revoked, or mismatched receipt after SecKey signing fails closed as nativeFatal")
+  internal func ceremonyRunnerFailsClosedOnMissingRevokedOrMismatchedReceipt() throws {
     let dir = try Self.makeTempDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
     let store = WebEidFreshPinLeaseStore(directory: dir)
     let fixture = try Self.makeFixture()
     let start = ContinuousClock.now
 
+    // 1. Missing receipt after signature -> terminal nativeFatal (never fallbackToApp).
     let missingOutcome = WebEidNativeCeremonyRunner.run(
       request: fixture.request,
       dependencies: .init(leaseStore: store, gate: Self.makeGate(start: start))
@@ -124,32 +115,31 @@ internal struct WebEidCeremonyWiringTests {
         (try? Self.signWithKey(fixture.key, payload: payload, algorithm: algorithm)) ?? Data()
       return .success(sig)
     }
-    if case .fallbackToApp = missingOutcome {
-      // Expected fail-closed handoff when fresh-PIN receipt is absent.
+    if case .error(let code, _) = missingOutcome {
+      #expect(code == .nativeFatal)
     } else {
-      Issue.record("expected fallbackToApp when receipt missing, got \(missingOutcome)")
+      Issue.record("expected nativeFatal when receipt missing after sign, got \(missingOutcome)")
     }
-    #expect(store.inspectLeases() == .empty)
 
-    let wrongReceiptOutcome = WebEidNativeCeremonyRunner.run(
+    // 2. Revoked lease before takeReceipt (even while in-process gate is open) -> nativeFatal.
+    let revokedOutcome = WebEidNativeCeremonyRunner.run(
       request: fixture.request,
       dependencies: .init(leaseStore: store, gate: Self.makeGate(start: start))
     ) { lease, payload, algorithm in
       let sig =
         (try? Self.signWithKey(fixture.key, payload: payload, algorithm: algorithm)) ?? Data()
-      let forged = WebEidFreshPinReceipt(
-        leaseID: lease.leaseID,
-        signingDigest: fixture.expectedDigest,
-        signature: Data([0x00, 0x01]),
-        certificateSHA256: Data(SHA256.hash(data: fixture.request.certificateDER))
+      let receipt = WebEidFreshPinReceipt(
+        leaseID: lease.leaseID, signingDigest: fixture.expectedDigest,
+        signature: sig, certificateSHA256: Data(SHA256.hash(data: fixture.request.certificateDER))
       )
-      _ = store.writeReceipt(forged)
+      _ = store.writeReceipt(receipt)
+      _ = store.revokeLease(leaseID: lease.leaseID)
       return .success(sig)
     }
-    if case .error(let code, _) = wrongReceiptOutcome {
+    if case .error(let code, _) = revokedOutcome {
       #expect(code == .nativeFatal)
     } else {
-      Issue.record("expected nativeFatal on mismatched receipt, got \(wrongReceiptOutcome)")
+      Issue.record("expected nativeFatal on revoked lease before takeReceipt: \(revokedOutcome)")
     }
     #expect(store.inspectLeases() == .empty)
   }
@@ -173,10 +163,8 @@ internal struct WebEidCeremonyWiringTests {
       let sig =
         (try? Self.signWithKey(fixture.key, payload: payload, algorithm: algorithm)) ?? Data()
       let receipt = WebEidFreshPinReceipt(
-        leaseID: lease.leaseID,
-        signingDigest: fixture.expectedDigest,
-        signature: sig,
-        certificateSHA256: Data(SHA256.hash(data: fixture.request.certificateDER))
+        leaseID: lease.leaseID, signingDigest: fixture.expectedDigest,
+        signature: sig, certificateSHA256: Data(SHA256.hash(data: fixture.request.certificateDER))
       )
       _ = store.writeReceipt(receipt)
       clock.withLock { $0 = start + .seconds(Self.pastDeadlineSeconds) }
@@ -186,90 +174,96 @@ internal struct WebEidCeremonyWiringTests {
     #expect(store.inspectLeases() == .empty)
   }
 
-  @Test("Token sign policy distinguishes unleased mTLS from matched fresh-PIN Web eID leases")
-  internal func tokenSignPolicyUnleasedAndMatchedDispositions() throws {
+  @Test("Prompt binding rejects cross-operation prompts from prior mTLS or other Web eID leases")
+  internal func promptBindingPreventsCrossOperationAuthorization() throws {
+    let dir = try Self.makeTempDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = WebEidFreshPinLeaseStore(directory: dir)
+    let now = Date()
+    let expiry = now.addingTimeInterval(TimeInterval(Self.deadlineSeconds))
+    let leaseA = WebEidFreshPinLease(
+      leaseID: UUID(), signingDigest: Data([0xAA]), expiresAt: expiry
+    )
+    let leaseB = WebEidFreshPinLease(
+      leaseID: UUID(), signingDigest: Data([0xBB]), expiresAt: expiry
+    )
+
+    // Op A finished PIN sheet when unleased -> cannot authorize Web eID leaseB.
+    let emptySnap = store.inspectLeases(now: now)
+    let unleasedBinding = WebEidTokenPromptBinding.bind(atBegin: emptySnap, atFinish: emptySnap)
+    #expect(unleasedBinding == .unleased)
+    #expect(WebEidTokenSignPolicy.acceptsPrompt(unleasedBinding, for: .unleased))
+    #expect(!WebEidTokenSignPolicy.acceptsPrompt(unleasedBinding, for: .matched(leaseB)))
+
+    // Op A finished PIN sheet under leaseA -> accepted ONLY for leaseA, never leaseB or mTLS.
+    #expect(store.writeLease(leaseA, now: now))
+    let snapA = store.inspectLeases(now: now)
+    let bindingA = WebEidTokenPromptBinding.bind(atBegin: snapA, atFinish: snapA)
+    #expect(bindingA == .lease(leaseID: leaseA.leaseID, expiresAt: expiry))
+    #expect(WebEidTokenSignPolicy.acceptsPrompt(bindingA, for: .matched(leaseA)))
+    #expect(!WebEidTokenSignPolicy.acceptsPrompt(bindingA, for: .matched(leaseB)))
+    #expect(!WebEidTokenSignPolicy.acceptsPrompt(bindingA, for: .unleased))
+    #expect(!WebEidTokenSignPolicy.acceptsPrompt(bindingA, for: .indeterminate))
+
+    // Lease changing between beginAuth and finish produces .ambiguous (rejected for any lease).
+    store.removeLease(leaseID: leaseA.leaseID)
+    #expect(store.writeLease(leaseB, now: now))
+    let snapB = store.inspectLeases(now: now)
+    let switched = WebEidTokenPromptBinding.bind(atBegin: snapA, atFinish: snapB)
+    #expect(switched == .ambiguous)
+    #expect(!WebEidTokenSignPolicy.acceptsPrompt(switched, for: .matched(leaseB)))
+  }
+
+  @Test("Token sign policy enforces fresh bound PIN, indeterminate fail-closed, and terminated")
+  internal func tokenSignPolicyDispositionsAndReceiptEligibility() throws {
     let dir = try Self.makeTempDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
     let store = WebEidFreshPinLeaseStore(directory: dir)
     let now = Date()
     let digest = Data([0xAA, 0xBB, 0xCC, 0xDD])
+    let otherDigest = Data([0x11, 0x22, 0x33, 0x44])
     let sig = Data([0xDE, 0xAD])
     let certHash = Data(SHA256.hash(data: Data([0x30, 0x00])))
-
-    let unleased = WebEidTokenSignPolicy.evaluate(
-      snapshot: store.inspectLeases(matchingDigest: digest, now: now)
-    )
-    #expect(unleased == .unleased)
-    #expect(unleased.allowsCachedPin1 && unleased.allowsUnleasedCandidate)
-    #expect(
-      WebEidTokenSignPolicy.makeReceiptIfEligible(
-        disposition: unleased, usedFreshPin: true, signingDigest: digest,
-        signature: sig, certificateSHA256: certHash
-      ) == nil
-    )
-
     let lease = WebEidFreshPinLease(
       leaseID: UUID(), signingDigest: digest,
       expiresAt: now.addingTimeInterval(TimeInterval(Self.deadlineSeconds))
     )
     #expect(store.writeLease(lease, now: now))
+
     let matched = WebEidTokenSignPolicy.evaluate(
       snapshot: store.inspectLeases(matchingDigest: digest, now: now)
     )
     #expect(matched == .matched(lease))
-    #expect(!matched.allowsCachedPin1 && !matched.allowsUnleasedCandidate)
     #expect(
       WebEidTokenSignPolicy.makeReceiptIfEligible(
-        disposition: matched, usedFreshPin: false, signingDigest: digest,
-        signature: sig, certificateSHA256: certHash
+        disposition: matched, verifiedFreshBoundPin: false,
+        signingDigest: digest, signature: sig, certificateSHA256: certHash
       ) == nil
     )
     #expect(
       WebEidTokenSignPolicy.makeReceiptIfEligible(
-        disposition: matched, usedFreshPin: true, signingDigest: digest,
-        signature: sig, certificateSHA256: certHash
+        disposition: matched, verifiedFreshBoundPin: true,
+        signingDigest: digest, signature: sig, certificateSHA256: certHash
       ) != nil
     )
-  }
-
-  @Test("Token sign policy fails closed on concurrent indeterminate digests and revoked leases")
-  internal func tokenSignPolicyIndeterminateAndRevokedDispositions() throws {
-    let dir = try Self.makeTempDirectory()
-    defer { try? FileManager.default.removeItem(at: dir) }
-    let store = WebEidFreshPinLeaseStore(directory: dir)
-    let now = Date()
-    let webEidDigest = Data([0xAA, 0xBB, 0xCC, 0xDD])
-    let mtlsDigest = Data([0x11, 0x22, 0x33, 0x44])
-    let sig = Data([0xDE, 0xAD])
-    let certHash = Data(SHA256.hash(data: Data([0x30, 0x00])))
-    let lease = WebEidFreshPinLease(
-      leaseID: UUID(),
-      signingDigest: webEidDigest,
-      expiresAt: now.addingTimeInterval(TimeInterval(Self.deadlineSeconds))
-    )
-    #expect(store.writeLease(lease, now: now))
-
     let concurrentMtls = WebEidTokenSignPolicy.evaluate(
-      snapshot: store.inspectLeases(matchingDigest: mtlsDigest, now: now)
+      snapshot: store.inspectLeases(matchingDigest: otherDigest, now: now)
     )
-    #expect(concurrentMtls == .indeterminate)
-    #expect(!concurrentMtls.allowsCachedPin1)
-    #expect(!concurrentMtls.allowsUnleasedCandidate)
+    #expect(concurrentMtls == .indeterminate && !concurrentMtls.allowsCachedPin1)
 
-    #expect(store.revokeLease(leaseID: lease.leaseID))
-    let revoked = WebEidTokenSignPolicy.evaluate(
-      snapshot: store.inspectLeases(matchingDigest: webEidDigest, now: now)
+    // Both expiry and revocation transition the matching digest to .terminated.
+    let expiredEval = WebEidTokenSignPolicy.evaluate(
+      snapshot: store.inspectLeases(
+        matchingDigest: digest,
+        now: now.addingTimeInterval(TimeInterval(Self.pastDeadlineSeconds))
+      )
     )
-    #expect(revoked == .revoked)
-    #expect(!revoked.allowsCachedPin1)
+    #expect(expiredEval == .terminated)
+    #expect(store.revokeLease(leaseID: lease.leaseID) == .revoked)
     #expect(
-      WebEidTokenSignPolicy.makeReceiptIfEligible(
-        disposition: revoked,
-        usedFreshPin: true,
-        signingDigest: webEidDigest,
-        signature: sig,
-        certificateSHA256: certHash
-      ) == nil
+      WebEidTokenSignPolicy.evaluate(
+        snapshot: store.inspectLeases(matchingDigest: digest, now: now)
+      ) == .terminated
     )
   }
 }

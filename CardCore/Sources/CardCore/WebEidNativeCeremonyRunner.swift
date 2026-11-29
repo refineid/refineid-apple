@@ -25,19 +25,25 @@ public enum WebEidNativeCeremonyRunner {
     /// Application marketing version reported in the Web eID response.
     public let appVersion: String
 
+    /// Optional SHA-256 hash of `(requestId, origin, tabId)` enabling cross-process
+    /// lease revocation if Safari delivers `cancel` to a second extension process.
+    public let cancellationKeyHash: Data?
+
     /// Creates a native ceremony request.
     public init(
       origin: WebEidOrigin,
       challengeNonce: String,
       certificateDER: Data,
       profile: CardKeyProfile,
-      appVersion: String
+      appVersion: String,
+      cancellationKeyHash: Data? = nil
     ) {
       self.origin = origin
       self.challengeNonce = challengeNonce
       self.certificateDER = certificateDER
       self.profile = profile
       self.appVersion = appVersion
+      self.cancellationKeyHash = cancellationKeyHash
     }
   }
 
@@ -114,7 +120,8 @@ public enum WebEidNativeCeremonyRunner {
     let lease = WebEidFreshPinLease(
       leaseID: UUID(),
       signingDigest: prepared.expectedDigest,
-      expiresAt: dependencies.now().addingTimeInterval(remaining)
+      expiresAt: dependencies.now().addingTimeInterval(remaining),
+      cancellationKeyHash: request.cancellationKeyHash
     )
     guard dependencies.leaseStore.writeLease(lease, now: dependencies.now()) else {
       return Self.adjudicateFallback(gate: dependencies.gate)
@@ -172,8 +179,22 @@ public enum WebEidNativeCeremonyRunner {
     request: Request,
     dependencies: Dependencies
   ) -> Outcome {
-    guard let receipt = dependencies.leaseStore.takeReceipt(leaseID: lease.leaseID) else {
-      return Self.adjudicateFallback(gate: dependencies.gate)
+    // Once `SecKeyCreateSignature` returned a signature, missing, revoked,
+    // expired, or mismatched fresh-PIN confirmation is terminal (never retry
+    // via app handoff after a card signature already occurred). Pre-sign
+    // handoffs go to `RefineID.app`, which prompts directly for PIN 1 without
+    // using `Pin1Memory`.
+    guard
+      let receipt = dependencies.leaseStore.takeReceipt(
+        leaseID: lease.leaseID,
+        now: dependencies.now()
+      )
+    else {
+      return Self.adjudicateError(
+        gate: dependencies.gate,
+        code: .nativeFatal,
+        message: "Missing fresh PIN confirmation for Web eID authentication"
+      )
     }
     guard
       receipt.matches(

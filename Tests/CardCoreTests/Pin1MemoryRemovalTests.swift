@@ -147,4 +147,54 @@ internal struct Pin1MemoryRemovalTests {
     memory.commit(activeAcceptance)
     #expect(memory.holdsAccepted(serial: card))
   }
+
+  @Test("Contactless epoch blocks reader PIN reuse before KVO and rejects pre-reader NFC commits")
+  internal func contactlessEpochIsolatesLateReaderRemovalAndPreReaderNfcCommits() throws {
+    let memory = Pin1Memory()
+    let card = try Self.serial("SYNTHETIC-A")
+
+    // Prepare an NFC acceptance at epoch 0 before any reader insertion.
+    let initialNfcEpoch = memory.recordContactlessAcquisition(serial: card)
+    let maybeStale = memory.acceptance(
+      of: Self.pin(Self.digits),
+      boundTo: Pin1Memory.AcceptanceTarget(
+        serial: card, owner: Pin1Memory.Owner(), contactlessEpoch: initialNfcEpoch
+      ),
+      after: .verified
+    )
+    let stalePreReaderNfc = try #require(maybeStale)
+
+    // Reader insertion commits a reader-owned PIN; before removal KVO fires,
+    // contactless checkout under initialNfcEpoch refuses the reader PIN, and
+    // recordContactlessAcquisition immediately clears it and advances the epoch.
+    let readerInsertion = memory.recordReaderInsertion(serial: card)
+    let readerAcceptance = try Self.makeAcceptance(
+      digits: Self.digits, serial: card, readerInsertion: readerInsertion, in: memory
+    )
+    memory.commit(readerAcceptance)
+    let leakedBeforeCallback = present(
+      memory.checkoutAccepted(serial: card, forContactlessEpoch: initialNfcEpoch)
+    )
+    #expect(!leakedBeforeCallback)
+
+    let postReaderNfcEpoch = memory.recordContactlessAcquisition(serial: card)
+    #expect(!memory.holdsAccepted(serial: card))
+
+    // Stale pre-reader NFC acceptance (epoch 0) is rejected after transport transition.
+    memory.commit(stalePreReaderNfc)
+    #expect(!memory.holdsAccepted(serial: card))
+
+    // Fresh NFC commit at postReaderNfcEpoch succeeds and survives late reader KVO removal.
+    let maybeFresh = memory.acceptance(
+      of: Self.pin(Self.otherDigits),
+      boundTo: Pin1Memory.AcceptanceTarget(
+        serial: card, owner: Pin1Memory.Owner(), contactlessEpoch: postReaderNfcEpoch
+      ),
+      after: .verified
+    )
+    let freshNfcAcceptance = try #require(maybeFresh)
+    memory.commit(freshNfcAcceptance)
+    memory.clear(serial: card, forReaderInsertion: readerInsertion)
+    #expect(memory.holdsAccepted(serial: card, forContactlessEpoch: postReaderNfcEpoch))
+  }
 }

@@ -5,10 +5,55 @@ import CryptoTokenKit
 import Foundation
 
 extension TokenSession {
-  internal func storeCollectedPrompt(digits: String, operationID: UUID) {
+  internal static func elapsed(since instant: ContinuousClock.Instant) -> String {
+    TraceTiming.milliseconds(instant.duration(to: ContinuousClock.now))
+  }
+
+  internal func captureReaderPrompt(
+    digits: String,
+    operationID: UUID,
+    beginSnapshot: WebEidFreshPinLeaseStore.ActiveLeaseSnapshot
+  ) {
+    let finishSnapshot = currentLeaseSnapshot()
+    let binding = WebEidTokenPromptBinding.bind(atBegin: beginSnapshot, atFinish: finishSnapshot)
+    storeCollectedPrompt(digits: digits, operationID: operationID, binding: binding)
+  }
+
+  internal func captureFieldPrompt(
+    digits: String,
+    serial: ChipSerial,
+    operationID: UUID,
+    beginSnapshot: WebEidFreshPinLeaseStore.ActiveLeaseSnapshot
+  ) {
+    let finishSnapshot = currentLeaseSnapshot()
+    Pin1Memory.shared.removeLeasedCandidates(leaseIDs: finishSnapshot.terminatedLeaseIDs)
+    PendingSigningState.shared.clear(serial: serial, leaseIDs: finishSnapshot.terminatedLeaseIDs)
+    let binding = WebEidTokenPromptBinding.bind(atBegin: beginSnapshot, atFinish: finishSnapshot)
+    // Stage lease-bound NFC prompts directly into Pin1Memory keyed by leaseID so
+    // CTK recreating the TokenSession before `sign` preserves the bound PIN.
+    if case .lease(let leaseID, let expiresAt) = binding {
+      let target = Pin1Memory.LeasedTarget(
+        serial: serial,
+        operationID: operationID,
+        leaseID: leaseID,
+        expiresAt: expiresAt
+      )
+      if Pin1Memory.shared.stageLeasedCandidate(digits: digits, for: target) {
+        PendingSigningState.shared.recordPendingSign(serial: serial, leaseID: leaseID)
+      }
+      return
+    }
+    storeCollectedPrompt(digits: digits, operationID: operationID, binding: binding)
+  }
+
+  internal func storeCollectedPrompt(
+    digits: String,
+    operationID: UUID,
+    binding: WebEidTokenPromptBinding
+  ) {
     guard !digits.isEmpty else { return }
     promptLock.lock()
-    collectedPrompt = CollectedPrompt(digits: digits, operationID: operationID)
+    collectedPrompt = CollectedPrompt(digits: digits, operationID: operationID, binding: binding)
     didRejectFieldReuse = false
     promptLock.unlock()
   }
@@ -75,8 +120,11 @@ extension TokenSession {
     #endif
   }
 
-  internal func hasReusableFieldPin(for serial: ChipSerial) -> Bool {
+  internal func hasReusableFieldPin(for token: Token) -> Bool {
+    let serial = token.chipSerial
     let leaseSnapshot = currentLeaseSnapshot()
+    Pin1Memory.shared.removeLeasedCandidates(leaseIDs: leaseSnapshot.terminatedLeaseIDs)
+    PendingSigningState.shared.clear(serial: serial, leaseIDs: leaseSnapshot.terminatedLeaseIDs)
     if leaseSnapshot.hasIncompleteInspection {
       return false
     }
@@ -91,7 +139,11 @@ extension TokenSession {
       }
       return Pin1Memory.shared.holdsLeasedCandidate(serial: serial, leaseID: pendingLease)
     }
-    return Pin1Memory.shared.holdsAccepted(serial: serial)
+    let hasAccepted =
+      token.contactlessEpoch.map { epoch in
+        Pin1Memory.shared.holdsAccepted(serial: serial, forContactlessEpoch: epoch)
+      } ?? Pin1Memory.shared.holdsAccepted(serial: serial)
+    return hasAccepted
       || (PendingSigningState.shared.isPendingSign(serial: serial, leaseID: nil)
         && Pin1Memory.shared.holdsUnleasedCandidate(serial: serial))
   }
@@ -107,8 +159,25 @@ extension TokenSession {
     case .unleased:
       PendingSigningState.shared.clear(serial: serial, leaseID: nil)
 
-    case .indeterminate, .revoked:
+    case .indeterminate, .terminated:
       break
+    }
+  }
+
+  internal func makeLeaseGuard(
+    disposition: WebEidTokenSignPolicy.Disposition,
+    digest: Data,
+    serial: ChipSerial
+  ) -> () throws -> Void {
+    guard case .matched(let lease) = disposition else {
+      return ReaderSignature.PinPolicy.unguarded
+    }
+    return { [self] in
+      guard isLeaseStillActive(lease, matchingDigest: digest) else {
+        Pin1Memory.shared.removeLeasedCandidates(leaseIDs: [lease.leaseID])
+        PendingSigningState.shared.clear(serial: serial, leaseID: lease.leaseID)
+        throw TokenError.userCancelled
+      }
     }
   }
 
@@ -120,26 +189,34 @@ extension TokenSession {
     request: SignRequest
   ) throws -> Data {
     let leaseSnapshot = currentLeaseSnapshot(matchingDigest: request.digest)
+    Pin1Memory.shared.removeLeasedCandidates(leaseIDs: leaseSnapshot.terminatedLeaseIDs)
+    PendingSigningState.shared.clear(
+      serial: token.chipSerial,
+      leaseIDs: leaseSnapshot.terminatedLeaseIDs
+    )
     let disposition = WebEidTokenSignPolicy.evaluate(snapshot: leaseSnapshot)
-    if disposition == .revoked {
+    if disposition == .terminated {
       throw TKError(.canceledByUser)
     }
-    if case .matched = disposition, prompt == nil {
+    let boundPrompt = prompt.flatMap { candidate in
+      WebEidTokenSignPolicy.acceptsPrompt(candidate.binding, for: disposition) ? candidate : nil
+    }
+    if case .matched = disposition, boundPrompt == nil {
       throw TKError(.authenticationNeeded)
     }
+    let guardCheck = makeLeaseGuard(
+      disposition: disposition,
+      digest: request.digest,
+      serial: token.chipSerial
+    )
     let pinPolicy = ReaderSignature.PinPolicy(
-      enteredPin: prompt?.digits,
+      enteredPin: boundPrompt?.digits,
       allowCachedPin1: disposition.allowsCachedPin1,
-      beforePinCommand: { [self] in
-        if case .matched(let lease) = disposition {
-          guard isLeaseStillActive(lease, matchingDigest: request.digest) else {
-            throw TokenError.userCancelled
-          }
-        }
-      }
+      beforePinCommand: guardCheck,
+      beforeSignCommand: guardCheck
     )
     let smartCard = try requestedSmartCard()
-    let signature = try executeReaderSign(
+    let outcome = try executeReaderSign(
       smartCard: smartCard,
       unsealingWith: unsealing,
       pinPolicy: pinPolicy,
@@ -148,9 +225,9 @@ extension TokenSession {
     )
     if let receipt = WebEidTokenSignPolicy.makeReceiptIfEligible(
       disposition: disposition,
-      usedFreshPin: prompt != nil,
+      verifiedFreshBoundPin: outcome.verifiedEnteredPin && boundPrompt != nil,
       signingDigest: request.digest,
-      signature: signature,
+      signature: outcome.signature,
       certificateSHA256: token.leafCertificateSHA256
     ) {
       guard writeFreshPinReceipt(receipt) else {
@@ -159,7 +236,7 @@ extension TokenSession {
       }
     }
     clearPendingSign(for: token.chipSerial, disposition: disposition)
-    return signature
+    return outcome.signature
   }
 
   private func executeReaderSign(
@@ -168,9 +245,9 @@ extension TokenSession {
     pinPolicy: ReaderSignature.PinPolicy,
     request: SignRequest,
     token: Token
-  ) throws -> Data {
+  ) throws -> ReaderSignature.Outcome {
     do {
-      let signature = try SmartCardChannel(smartCard, waits: .reader).withSession { channel in
+      let outcome = try SmartCardChannel(smartCard, waits: .reader).withSession { channel in
         try ReaderSignature.perform(
           in: channel,
           unsealingWith: unsealing,
@@ -179,8 +256,8 @@ extension TokenSession {
           token: token
         )
       }
-      TokenLog.trace("sign: reader path produced \(signature.count) DER bytes")
-      return signature
+      TokenLog.trace("sign: reader path produced \(outcome.signature.count) DER bytes")
+      return outcome
     } catch let error as TokenError {
       TokenLog.error("sign: failed \(error)")
       throw error.asTKError

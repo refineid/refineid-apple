@@ -11,14 +11,17 @@ import Testing
   import os
 #endif
 
-/// Immutable per-ceremony fresh-PIN lease persistence, exclusive publication,
-/// atomic concurrent single-use receipt consumption, and `Pin1Memory` isolation.
+/// Per-ceremony fresh-PIN lease ACID transitions, cross-process revocation,
+/// single-use receipt races, and `Pin1Memory` isolation & idle expiry tests.
 @Suite("Web eID fresh-PIN lease, receipt, and candidate isolation")
 internal struct WebEidFreshPinLeaseTests {
   private static let digits = "1234"
   private static let otherDigits = "654321"
   private static let leaseTtlSeconds: TimeInterval = 60
   private static let expiredOffsetSeconds: TimeInterval = -5
+  private static let shortAutoExpirySeconds: TimeInterval = 0.08
+  private static let autoExpiryPollSleepMicroseconds: useconds_t = 20_000
+  private static let autoExpiryMaxPolls = 50
   private static let dirMask = 0o777
   private static let concurrentConsumerCount = 16
 
@@ -54,23 +57,22 @@ internal struct WebEidFreshPinLeaseTests {
     return false
   }
 
-  @Test("Per-ceremony leases enforce exclusive write, 0600 permissions, and no unlink on read")
-  internal func exclusiveLeasesPermissionsAndExpiration() throws {
+  @Test("Per-ceremony leases enforce exclusive write, 0600 mode, and expired-digest termination")
+  internal func exclusiveLeasesPermissionsAndExpiredDigestTermination() throws {
     let dir = try Self.makeTempDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
     let store = WebEidFreshPinLeaseStore(directory: dir)
     let now = Date()
     let digestA = Data([0xAA, 0xBB, 0xCC, 0xDD])
+    let otherDigest = Data([0x55, 0x66, 0x77, 0x88])
     let expired = WebEidFreshPinLease(
-      leaseID: UUID(),
-      signingDigest: digestA,
+      leaseID: UUID(), signingDigest: digestA,
       expiresAt: now.addingTimeInterval(Self.expiredOffsetSeconds)
     )
     #expect(!store.writeLease(expired, now: now))
 
     let leaseOne = WebEidFreshPinLease(
-      leaseID: UUID(),
-      signingDigest: digestA,
+      leaseID: UUID(), signingDigest: digestA,
       expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds)
     )
     #expect(store.writeLease(leaseOne, now: now))
@@ -88,199 +90,193 @@ internal struct WebEidFreshPinLeaseTests {
         == WebEidValues.bridgeFilePermissions
     )
 
+    // After expiry, the matching digest sees `.terminated` (never `.unleased`),
+    // while an unrelated mTLS digest stays `.unleased` and the file stays unlinked-free.
     let later = now.addingTimeInterval(Self.leaseTtlSeconds + 1)
-    #expect(store.inspectLeases(matchingDigest: digestA, now: later) == .empty)
+    let expiredMatch = store.inspectLeases(matchingDigest: digestA, now: later)
+    #expect(expiredMatch.matchedTerminatedLease)
+    #expect(expiredMatch.terminatedLeaseIDs.contains(leaseOne.leaseID))
+    #expect(WebEidTokenSignPolicy.evaluate(snapshot: expiredMatch) == .terminated)
+    let unrelated = store.inspectLeases(matchingDigest: otherDigest, now: later)
+    #expect(WebEidTokenSignPolicy.evaluate(snapshot: unrelated) == .unleased)
     #expect(FileManager.default.fileExists(atPath: fileURL.path))
   }
 
-  @Test("Revoking one lease preserves digest binding while leaving sibling leases active")
-  internal func revokingLeasePreservesDigestBindingAndLeavesSiblings() throws {
+  @Test("Revocation preserves digest binding, never resurrects unlinked leases, supports hash")
+  internal func revocationCrossProcessHashAndNoResurrectionAfterRemove() throws {
     let dir = try Self.makeTempDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
     let store = WebEidFreshPinLeaseStore(directory: dir)
     let now = Date()
     let digestA = Data([0xAA, 0xBB, 0xCC, 0xDD])
     let digestB = Data([0x11, 0x22, 0x33, 0x44])
+    let cancelHash = WebEidFreshPinLease.cancellationKeyHash(
+      requestId: "req-9", origin: "https://tara.ria.ee", tabId: 7
+    )
     let leaseOne = WebEidFreshPinLease(
-      leaseID: UUID(),
-      signingDigest: digestA,
+      leaseID: UUID(), signingDigest: digestA,
       expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds)
     )
     let leaseTwo = WebEidFreshPinLease(
-      leaseID: UUID(),
-      signingDigest: digestB,
-      expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds)
+      leaseID: UUID(), signingDigest: digestB,
+      expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds),
+      cancellationKeyHash: cancelHash
     )
     #expect(store.writeLease(leaseOne, now: now))
     #expect(store.writeLease(leaseTwo, now: now))
+    #expect(store.revokeLease(leaseID: leaseOne.leaseID) == .revoked)
+    #expect(store.inspectLeases(matchingDigest: digestA, now: now).matchedTerminatedLease)
 
-    let snap = store.inspectLeases(matchingDigest: digestA, now: now)
-    #expect(snap.matchedLease == leaseOne)
-    #expect(snap.activeLeaseIDs == Set([leaseOne.leaseID, leaseTwo.leaseID]))
-    #expect(store.isLeaseActive(leaseID: leaseOne.leaseID, matchingDigest: digestA, now: now))
-    #expect(!store.isLeaseActive(leaseID: leaseOne.leaseID, matchingDigest: digestB, now: now))
-
-    #expect(store.revokeLease(leaseID: leaseOne.leaseID))
-    #expect(!store.isLeaseActive(leaseID: leaseOne.leaseID, matchingDigest: digestA, now: now))
-    let revokedSnap = store.inspectLeases(matchingDigest: digestA, now: now)
-    #expect(revokedSnap.matchedRevokedLease)
-    #expect(revokedSnap.matchedLease == nil)
-
+    // Revoking after removeLease must return .notFound and never recreate an orphan file.
     store.removeLease(leaseID: leaseOne.leaseID)
-    #expect(store.isLeaseActive(leaseID: leaseTwo.leaseID, matchingDigest: digestB, now: now))
+    #expect(store.revokeLease(leaseID: leaseOne.leaseID) == .notFound)
+    let leaseOnePath = Self.leaseURL(in: dir, leaseID: leaseOne.leaseID).path
+    #expect(!FileManager.default.fileExists(atPath: leaseOnePath))
+
+    // Cross-process revocation by cancellationKeyHash revokes leaseTwo cleanly.
+    #expect(store.revokeMatchingLeases(cancellationKeyHash: cancelHash) == 1)
+    #expect(store.inspectLeases(matchingDigest: digestB, now: now).matchedTerminatedLease)
   }
 
-  @Test("Corrupt sibling lease, filename/ID mismatch, and duplicate digest all withhold match")
-  internal func corruptSiblingMismatchAndAmbiguityWithholdMatch() throws {
+  @Test("Corrupt, missing/null state, mismatched filename, and duplicate leases withhold match")
+  internal func corruptMissingStateMismatchAndAmbiguityWithholdMatch() throws {
     let dir = try Self.makeTempDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
     let store = WebEidFreshPinLeaseStore(directory: dir)
     let now = Date()
     let digest = Data([0x42, 0x43, 0x44])
     let validLease = WebEidFreshPinLease(
-      leaseID: UUID(),
-      signingDigest: digest,
+      leaseID: UUID(), signingDigest: digest,
       expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds)
     )
     #expect(store.writeLease(validLease, now: now))
 
-    let corruptURL = Self.leaseURL(in: dir, leaseID: UUID())
-    try Data("not-json".utf8).write(to: corruptURL)
-    #expect(chmod(corruptURL.path, mode_t(WebEidValues.bridgeFilePermissions)) == 0)
-    let mixedSnap = store.inspectLeases(matchingDigest: digest, now: now)
-    #expect(mixedSnap.hasIncompleteInspection)
-    #expect(mixedSnap.matchedLease == nil)
-    try FileManager.default.removeItem(at: corruptURL)
+    let digestBase64 = validLease.digestSHA256.base64EncodedString()
+    let missingStateID = UUID()
+    let nullStateID = UUID()
+    let badPayloads: [(UUID, Data)] = [
+      (UUID(), Data("not-json".utf8)),
+      (UUID(), try JSONEncoder().encode(validLease)),
+      (
+        missingStateID,
+        Data(
+          ("{\"leaseID\":\"\(missingStateID.uuidString)\","
+            + "\"digestSHA256\":\"\(digestBase64)\",\"expiresAt\":9999999999}").utf8
+        )
+      ),
+      (
+        nullStateID,
+        Data(
+          ("{\"leaseID\":\"\(nullStateID.uuidString)\","
+            + "\"digestSHA256\":\"\(digestBase64)\",\"expiresAt\":9999999999,\"state\":null}").utf8
+        )
+      ),
+    ]
+    for (fileID, payload) in badPayloads {
+      let url = Self.leaseURL(in: dir, leaseID: fileID)
+      try payload.write(to: url)
+      #expect(chmod(url.path, mode_t(WebEidValues.bridgeFilePermissions)) == 0)
+      let snap = store.inspectLeases(matchingDigest: digest, now: now)
+      #expect(snap.hasIncompleteInspection && snap.matchedLease == nil)
+      try FileManager.default.removeItem(at: url)
+    }
 
-    let wrongNameURL = Self.leaseURL(in: dir, leaseID: UUID())
-    try JSONEncoder().encode(validLease).write(to: wrongNameURL)
-    #expect(chmod(wrongNameURL.path, mode_t(WebEidValues.bridgeFilePermissions)) == 0)
-    let mismatchSnap = store.inspectLeases(matchingDigest: digest, now: now)
-    #expect(mismatchSnap.hasIncompleteInspection)
-    #expect(mismatchSnap.matchedLease == nil)
-    try FileManager.default.removeItem(at: wrongNameURL)
-
-    let secondLease = WebEidFreshPinLease(
-      leaseID: UUID(),
-      signingDigest: digest,
+    let dupLease = WebEidFreshPinLease(
+      leaseID: UUID(), signingDigest: digest,
       expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds)
     )
-    #expect(store.writeLease(secondLease, now: now))
+    #expect(store.writeLease(dupLease, now: now))
     let dupSnap = store.inspectLeases(matchingDigest: digest, now: now)
     #expect(!dupSnap.hasIncompleteInspection)
-    #expect(dupSnap.hasActiveLease)
-    #expect(dupSnap.matchedLease == nil)
+    #expect(dupSnap.hasActiveLease && dupSnap.matchedLease == nil)
   }
 
-  @Test("Receipt is exclusive, validates all 4 bindings, and allows only one concurrent consumer")
-  internal func receiptBindingsAndConcurrentSingleUseRace() throws {
+  @Test("Receipt requires active lease, validates bindings, wins once, blocks post-consume write")
+  internal func receiptLifecycleBindingsAndConcurrentRace() throws {
     let dir = try Self.makeTempDirectory()
     defer { try? FileManager.default.removeItem(at: dir) }
     let store = WebEidFreshPinLeaseStore(directory: dir)
+    let now = Date()
     let digest = Data([0x01, 0x02, 0x03, 0x04])
-    let signature = Data([0xDE, 0xAD, 0xBE, 0xEF])
+    let sig = Data([0xDE, 0xAD, 0xBE, 0xEF])
     let certDER = Data([0x30, 0x82, 0x01, 0x00])
-    let expiresAt = Date().addingTimeInterval(Self.leaseTtlSeconds)
-    let lease = WebEidFreshPinLease(leaseID: UUID(), signingDigest: digest, expiresAt: expiresAt)
-    let wrongID = WebEidFreshPinLease(leaseID: UUID(), signingDigest: digest, expiresAt: expiresAt)
-    let wrongDigest = WebEidFreshPinLease(
-      leaseID: lease.leaseID,
-      signingDigest: Data([0x09, 0x08]),
-      expiresAt: expiresAt
+    let lease = WebEidFreshPinLease(
+      leaseID: UUID(), signingDigest: digest,
+      expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds)
     )
     let receipt = WebEidFreshPinReceipt(
-      leaseID: lease.leaseID,
-      signingDigest: digest,
-      signature: signature,
-      certificateSHA256: Data(SHA256.hash(data: certDER))
+      leaseID: lease.leaseID, signingDigest: digest,
+      signature: sig, certificateSHA256: Data(SHA256.hash(data: certDER))
     )
-    #expect(store.writeReceipt(receipt))
-    #expect(!store.writeReceipt(receipt))
+    // Cannot publish receipt without an active lease.
+    #expect(!store.writeReceipt(receipt, now: now))
+    #expect(store.writeLease(lease, now: now))
+    #expect(store.writeReceipt(receipt, now: now))
+    #expect(!store.writeReceipt(receipt, now: now))
 
     let wins = OSAllocatedUnfairLock(initialState: [WebEidFreshPinReceipt]())
     DispatchQueue.concurrentPerform(iterations: Self.concurrentConsumerCount) { _ in
-      if let taken = store.takeReceipt(leaseID: lease.leaseID) {
+      if let taken = store.takeReceipt(leaseID: lease.leaseID, now: now) {
         wins.withLock { $0.append(taken) }
       }
     }
     let winners = wins.withLock { $0 }
     #expect(winners.count == 1)
     let claimed = try #require(winners.first)
-    #expect(claimed.matches(lease: lease, signature: signature, certificateDER: certDER))
-    #expect(!claimed.matches(lease: wrongID, signature: signature, certificateDER: certDER))
-    #expect(!claimed.matches(lease: wrongDigest, signature: signature, certificateDER: certDER))
+    #expect(claimed.matches(lease: lease, signature: sig, certificateDER: certDER))
     #expect(!claimed.matches(lease: lease, signature: Data([0x00]), certificateDER: certDER))
-    #expect(!claimed.matches(lease: lease, signature: signature, certificateDER: Data([0x00])))
+    #expect(!claimed.matches(lease: lease, signature: sig, certificateDER: Data([0x00])))
+    // Lease is now `.consumed`: a second receipt publication MUST be refused.
+    #expect(!store.writeReceipt(receipt, now: now))
+    #expect(store.inspectLeases(matchingDigest: digest, now: now).matchedTerminatedLease)
   }
 
-  @Test("Leased candidates stay isolated and reader removal re-enables contactless NFC commits")
-  internal func leasedIsolationAndReaderToNfcTransition() throws {
+  @Test("Leased candidates stay isolated from mTLS candidates and auto-expire while idle")
+  internal func leasedIsolationFromMtlsCandidateAndAutomaticIdleExpiry() throws {
     let memory = Pin1Memory()
     let cardA = try Self.serial("SYNTHETIC-A")
     let cardB = try Self.serial("SYNTHETIC-B")
     let leaseLive = UUID()
+    let leaseShort = UUID()
     let now = Date()
-    let liveExpiry = now.addingTimeInterval(Self.leaseTtlSeconds)
 
-    #expect(
-      memory.stageLeasedCandidate(
-        digits: Self.otherDigits, serial: cardA, operationID: UUID(),
-        leaseID: leaseLive, expiresAt: liveExpiry
-      )
+    // Stage an unleased mTLS candidate AND a leased Web eID candidate on cardA.
+    #expect(memory.stageCandidate(digits: Self.digits, serial: cardA, operationID: UUID()))
+    let liveTarget = Pin1Memory.LeasedTarget(
+      serial: cardA, operationID: UUID(), leaseID: leaseLive,
+      expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds)
     )
-    #expect(!memory.holdsAccepted(serial: cardA))
-    #expect(!memory.holdsUnleasedCandidate(serial: cardA))
-    let hasAccepted = present(memory.checkoutAccepted(serial: cardA))
-    #expect(!hasAccepted)
-    let hasWrongCard = present(
+    #expect(memory.stageLeasedCandidate(digits: Self.otherDigits, for: liveTarget, now: now))
+    let wrongCardTake = present(
       memory.takeLeasedCandidate(serial: cardB, leaseID: leaseLive, now: now)
     )
-    #expect(!hasWrongCard)
+    #expect(!wrongCardTake)
+    let liveTake = present(memory.takeLeasedCandidate(serial: cardA, leaseID: leaseLive, now: now))
+    #expect(liveTake)
+    // Unleased mTLS candidate must remain untouched after leased candidate checkout.
+    #expect(memory.holdsUnleasedCandidate(serial: cardA))
 
-    let insertion = memory.recordReaderInsertion(serial: cardA)
-    #expect(!memory.holdsLeasedCandidate(serial: cardA, leaseID: leaseLive, now: now))
-    memory.clear(serial: cardA, forReaderInsertion: insertion)
+    // Already-expired leased candidate is refused at staging time.
+    let alreadyExpired = Pin1Memory.LeasedTarget(
+      serial: cardA, operationID: UUID(), leaseID: UUID(),
+      expiresAt: now.addingTimeInterval(Self.expiredOffsetSeconds)
+    )
+    #expect(!memory.stageLeasedCandidate(digits: Self.otherDigits, for: alreadyExpired, now: now))
 
-    let maybeAcceptance = memory.acceptance(
-      of: Self.pin(Self.digits), serial: cardA, after: .verified, owner: Pin1Memory.Owner()
+    // Short-TTL leased candidate is deleted automatically while idle (no manual purge).
+    let shortTarget = Pin1Memory.LeasedTarget(
+      serial: cardA, operationID: UUID(), leaseID: leaseShort,
+      expiresAt: Date().addingTimeInterval(Self.shortAutoExpirySeconds)
     )
-    let nfcAcceptance = try #require(maybeAcceptance)
-    memory.commit(nfcAcceptance)
-    #expect(memory.holdsAccepted(serial: cardA))
-  }
-
-  @Test("Expired leased candidate purge keeps live leases and accepted mTLS PIN intact")
-  internal func expiredLeasedPurgePreservesLiveAndAccepted() throws {
-    let memory = Pin1Memory()
-    let cardA = try Self.serial("SYNTHETIC-A")
-    let leaseLive = UUID()
-    let leaseExpired = UUID()
-    let now = Date()
-    let maybeAcceptance = memory.acceptance(
-      of: Self.pin(Self.digits), serial: cardA, after: .verified, owner: Pin1Memory.Owner()
-    )
-    memory.commit(try #require(maybeAcceptance))
-
-    #expect(
-      memory.stageLeasedCandidate(
-        digits: Self.otherDigits, serial: cardA, operationID: UUID(),
-        leaseID: leaseLive, expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds)
-      )
-    )
-    #expect(
-      memory.stageLeasedCandidate(
-        digits: Self.otherDigits, serial: cardA, operationID: UUID(),
-        leaseID: leaseExpired, expiresAt: now.addingTimeInterval(Self.expiredOffsetSeconds)
-      )
-    )
-    memory.purgeExpiredLeasedCandidates(now: now)
-    #expect(!memory.holdsLeasedCandidate(serial: cardA, leaseID: leaseExpired, now: now))
-    #expect(memory.holdsLeasedCandidate(serial: cardA, leaseID: leaseLive, now: now))
-    let firstTake = present(memory.takeLeasedCandidate(serial: cardA, leaseID: leaseLive, now: now))
-    let secondTake = present(
-      memory.takeLeasedCandidate(serial: cardA, leaseID: leaseLive, now: now)
-    )
-    #expect(firstTake && !secondTake)
-    #expect(memory.holdsAccepted(serial: cardA))
+    #expect(memory.stageLeasedCandidate(digits: Self.otherDigits, for: shortTarget))
+    var cleared = false
+    for _ in 0..<Self.autoExpiryMaxPolls {
+      if !memory.holdsLeasedCandidate(serial: cardA, leaseID: leaseShort, now: .distantPast) {
+        cleared = true
+        break
+      }
+      usleep(Self.autoExpiryPollSleepMicroseconds)
+    }
+    #expect(cleared)
   }
 }

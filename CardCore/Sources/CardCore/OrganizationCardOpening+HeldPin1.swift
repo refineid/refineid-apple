@@ -29,17 +29,22 @@ extension OrganizationCardOpening {
     /// Originating reader insertion generation, or `nil` for contactless tokens.
     public let readerInsertion: Pin1Memory.ReaderInsertion?
 
-    /// Records over `memory`, `rejected`, `owner`, and optional `readerInsertion`.
+    /// Originating contactless lifecycle epoch, or `nil` for reader tokens.
+    public let contactlessEpoch: Pin1Memory.LifecycleEpoch?
+
+    /// Records over `memory`, `rejected`, `owner`, and optional transport lifecycle markers.
     public init(
       memory: Pin1Memory,
       rejected: RejectedPinMemory,
       owner: Pin1Memory.Owner,
-      readerInsertion: Pin1Memory.ReaderInsertion? = nil
+      readerInsertion: Pin1Memory.ReaderInsertion? = nil,
+      contactlessEpoch: Pin1Memory.LifecycleEpoch? = nil
     ) {
       self.memory = memory
       self.rejected = rejected
       self.owner = owner
       self.readerInsertion = readerInsertion
+      self.contactlessEpoch = contactlessEpoch
     }
   }
 
@@ -75,7 +80,7 @@ extension OrganizationCardOpening {
       spending = .entered
 
     case .none:
-      guard let held = records.memory.checkoutAccepted(serial: serial) else {
+      guard let held = Self.checkoutHeldPin1(serial: serial, records: records) else {
         throw Pin1Unsettled.entryRequired
       }
       pin = held
@@ -92,7 +97,8 @@ extension OrganizationCardOpening {
         boundTo: Pin1Memory.AcceptanceTarget(
           serial: serial,
           owner: records.owner,
-          readerInsertion: records.readerInsertion
+          readerInsertion: records.readerInsertion,
+          contactlessEpoch: records.contactlessEpoch
         )
       ) : nil
     let opened: Opened
@@ -110,6 +116,16 @@ extension OrganizationCardOpening {
     records.memory.retain(after: opened.pinState, serial: serial)
     try opened.operations.selectCardApplication()
     return Pin1Opening(opened: opened, acceptance: acceptance)
+  }
+
+  private static func checkoutHeldPin1(serial: ChipSerial, records: Pin1Records) -> Pin1? {
+    if let insertion = records.readerInsertion {
+      return records.memory.checkoutAccepted(serial: serial, forReaderInsertion: insertion)
+    }
+    if let epoch = records.contactlessEpoch {
+      return records.memory.checkoutAccepted(serial: serial, forContactlessEpoch: epoch)
+    }
+    return records.memory.checkoutAccepted(serial: serial)
   }
 
   /// Drops what `failure` shows the card no longer accepts, and returns

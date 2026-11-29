@@ -11,11 +11,14 @@ import Testing
 internal struct WebEidCertificateProfileTests {
   private static let nonZeroUnusedBitUsage: UInt8 = 0x81
   private static let sevenUnusedBits: UInt8 = 7
+  private static let sixUnusedBits: UInt8 = 6
+  private static let undefinedBitNineMask: UInt8 = 0x40
+  private static let decipherOnlyByte: UInt8 = 0x80
 
   private static func makeProfile(
     isCA: Bool = false,
     keyUsageByte: UInt8? = WebEidTestCertificateFactory.digitalSignatureUsage,
-    keyUsageUnusedBitsOverride: UInt8? = nil,
+    rawKeyUsageBitStringOverride: Data? = nil,
     extendedKeyUsageOids: [String] = [],
     rawExtraExtendedKeyUsageEntries: [Data] = [],
     includeEmptyExtendedKeyUsage: Bool = false,
@@ -25,7 +28,7 @@ internal struct WebEidCertificateProfileTests {
     WebEidTestCertificateFactory.ExtensionProfile(
       isCA: isCA,
       keyUsageByte: keyUsageByte,
-      keyUsageUnusedBitsOverride: keyUsageUnusedBitsOverride,
+      rawKeyUsageBitStringOverride: rawKeyUsageBitStringOverride,
       extendedKeyUsageOids: extendedKeyUsageOids,
       rawExtraExtendedKeyUsageEntries: rawExtraExtendedKeyUsageEntries,
       includeEmptyExtendedKeyUsage: includeEmptyExtendedKeyUsage,
@@ -150,43 +153,52 @@ internal struct WebEidCertificateProfileTests {
     }
   }
 
-  @Test("CertificateFacts rejects all-zero and non-zero unused KeyUsage bits, allows zero-padding")
-  internal func handlesKeyUsageBitStringUnusedBitsAndAllZero() throws {
+  @Test("CertificateFacts enforces DER NamedBitList minimality and 9-bit KeyUsage range")
+  internal func enforcesCanonicalDerKeyUsageMinimalityAndBitRange() throws {
     let key = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
 
-    // RFC 5280 section 4.2.1.3 requires at least one KeyUsage bit to be asserted.
-    let allZero = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+    // Canonical two-octet digitalSignature + decipherOnly (bit 8) is valid per RFC 5280.
+    let decipherOnly = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
       privateKey: key,
       kind: .ecP256,
       profile: Self.makeProfile(
-        keyUsageByte: WebEidTestCertificateFactory.allZeroKeyUsage,
-        keyUsageUnusedBitsOverride: 0
+        rawKeyUsageBitStringOverride: Data([
+          Self.sevenUnusedBits,
+          WebEidTestCertificateFactory.digitalSignatureUsage,
+          Self.decipherOnlyByte,
+        ])
       )
     )
-    let allZeroFacts = try #require(CertificateFacts(der: allZero))
-    #expect(!allZeroFacts.isAuthenticationLeaf)
-    #expect(allZeroFacts.hasMalformedAuthenticationProfile)
+    let decipherOnlyFacts = try #require(CertificateFacts(der: decipherOnly))
+    #expect(decipherOnlyFacts.isAuthenticationLeaf)
+    #expect(!decipherOnlyFacts.hasMalformedAuthenticationProfile)
 
-    let badUnusedBits = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
-      privateKey: key,
-      kind: .ecP256,
-      profile: Self.makeProfile(
-        keyUsageByte: Self.nonZeroUnusedBitUsage,
-        keyUsageUnusedBitsOverride: Self.sevenUnusedBits
+    let malformedBitStrings = [
+      // All-zero KeyUsage violates RFC 5280 §4.2.1.3.
+      Data([0, WebEidTestCertificateFactory.allZeroKeyUsage]),
+      // Non-zero trailing unused bits violate DER BIT STRING encoding.
+      Data([Self.sevenUnusedBits, Self.nonZeroUnusedBitUsage]),
+      // Redundant trailing zero bits violate DER NamedBitList minimality.
+      Data([0, WebEidTestCertificateFactory.digitalSignatureUsage]),
+      // Extra trailing zero octet violates DER NamedBitList minimality.
+      Data([0, WebEidTestCertificateFactory.digitalSignatureUsage, 0]),
+      // Undefined bit 9 exceeds RFC 5280's 9-bit KeyUsage definition.
+      Data([
+        Self.sixUnusedBits,
+        WebEidTestCertificateFactory.digitalSignatureUsage,
+        Self.undefinedBitNineMask,
+      ]),
+    ]
+    for rawBits in malformedBitStrings {
+      let cert = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+        privateKey: key,
+        kind: .ecP256,
+        profile: Self.makeProfile(rawKeyUsageBitStringOverride: rawBits)
       )
-    )
-    let badUnusedFacts = try #require(CertificateFacts(der: badUnusedBits))
-    #expect(!badUnusedFacts.isAuthenticationLeaf)
-    #expect(badUnusedFacts.hasMalformedAuthenticationProfile)
-
-    let nonCanonicalZeroPad = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
-      privateKey: key,
-      kind: .ecP256,
-      profile: Self.makeProfile(keyUsageUnusedBitsOverride: 0)
-    )
-    let nonCanonicalFacts = try #require(CertificateFacts(der: nonCanonicalZeroPad))
-    #expect(nonCanonicalFacts.isAuthenticationLeaf)
-    #expect(!nonCanonicalFacts.hasMalformedAuthenticationProfile)
+      let facts = try #require(CertificateFacts(der: cert))
+      #expect(!facts.isAuthenticationLeaf)
+      #expect(facts.hasMalformedAuthenticationProfile)
+    }
   }
 
   @Test("secKeyAuthenticationAlgorithm returns nil when card algorithm and hash function disagree")

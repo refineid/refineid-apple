@@ -96,6 +96,10 @@ public enum WebEidValues {
   /// Filename suffix for fresh-PIN lease and receipt files.
   public static let freshPinFileSuffix = ".json"
 
+  /// Never-unlinked advisory lock filename serializing cross-process lease and
+  /// receipt transitions inside the private App Group bridge directory.
+  public static let freshPinLockFileName = ".fresh-pin.lock"
+
   /// Required SHA-256 digest byte length for fresh-PIN lease and receipt bindings.
   public static let freshPinDigestByteCount = 32
 

@@ -6,10 +6,17 @@ import Foundation
   import Darwin
 #endif
 
-/// Low-level POSIX file I/O (`0700` dir, `0600` `O_NOFOLLOW`, exclusive `link`
-/// publication, atomic `rename`-based single-use claiming, and `EINTR`/short-read
-/// loops) for ``WebEidFreshPinLeaseStore``.
+/// Low-level POSIX file I/O (`0700` dir, `0600` `O_NOFOLLOW`, `flock`
+/// cross-process serialization, exclusive `link` publication, atomic
+/// `rename`-based claiming, and `EINTR`/short-read loops) for
+/// ``WebEidFreshPinLeaseStore``.
 extension WebEidFreshPinLeaseStore {
+  internal enum ReadResult {
+    case missing
+    case unreadable
+    case data(Data)
+  }
+
   internal static func leaseFileURL(in directory: URL, leaseID: UUID) -> URL {
     directory.appendingPathComponent(
       WebEidValues.freshPinLeaseFilePrefix + leaseID.uuidString + WebEidValues.freshPinFileSuffix,
@@ -57,9 +64,43 @@ extension WebEidFreshPinLeaseStore {
     }
   }
 
-  internal static func readPrivateData(at url: URL) -> Data? {
-    let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW)
+  /// Acquires an advisory `flock` on the never-unlinked store lock file in
+  /// `directory`, serializing lease revocation, receipt publication, single-use
+  /// receipt consumption, and cleanup across extension processes.
+  internal static func withStoreLock<Result>(
+    in directory: URL,
+    exclusive: Bool,
+    body: () -> Result
+  ) -> Result? {
+    let lockURL = directory.appendingPathComponent(
+      WebEidValues.freshPinLockFileName,
+      isDirectory: false
+    )
+    let descriptor = open(
+      lockURL.path,
+      O_RDWR | O_CREAT | O_NOFOLLOW,
+      mode_t(WebEidValues.bridgeFilePermissions)
+    )
     guard descriptor >= 0 else { return nil }
+    defer { close(descriptor) }
+    var fileStat = stat()
+    guard fstat(descriptor, &fileStat) == 0, (fileStat.st_mode & S_IFMT) == S_IFREG else {
+      return nil
+    }
+    let operation = exclusive ? LOCK_EX : LOCK_SH
+    while flock(descriptor, operation) != 0 {
+      if errno == EINTR { continue }
+      return nil
+    }
+    defer { _ = flock(descriptor, LOCK_UN) }
+    return body()
+  }
+
+  internal static func readPrivateFile(at url: URL) -> ReadResult {
+    let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW)
+    if descriptor < 0 {
+      return errno == ENOENT ? .missing : .unreadable
+    }
     defer { close(descriptor) }
     var fileStat = stat()
     guard
@@ -68,7 +109,7 @@ extension WebEidFreshPinLeaseStore {
       fileStat.st_size > 0,
       fileStat.st_size <= Self.maxLeaseFileBytes
     else {
-      return nil
+      return .unreadable
     }
     var collected = Data()
     collected.reserveCapacity(Int(fileStat.st_size))
@@ -80,13 +121,20 @@ extension WebEidFreshPinLeaseStore {
       }
       if count < 0 {
         if errno == EINTR { continue }
-        return nil
+        return .unreadable
       }
       if count == 0 { break }
-      guard collected.count + count <= Self.maxLeaseFileBytes else { return nil }
+      guard collected.count + count <= Self.maxLeaseFileBytes else { return .unreadable }
       collected.append(contentsOf: chunk.prefix(count))
     }
-    return collected.isEmpty ? nil : collected
+    return collected.isEmpty ? .unreadable : .data(collected)
+  }
+
+  internal static func readPrivateData(at url: URL) -> Data? {
+    if case .data(let bytes) = Self.readPrivateFile(at: url) {
+      return bytes
+    }
+    return nil
   }
 
   /// Writes `data` to a private `0600` temp file and publishes it atomically
@@ -101,7 +149,7 @@ extension WebEidFreshPinLeaseStore {
   }
 
   /// Writes `data` to a private `0600` temp file and atomically replaces
-  /// `destination` (used exclusively for transitioning a live lease to revoked).
+  /// `destination` under the store lock.
   internal static func writePrivateReplacing(_ data: Data, to destination: URL) -> Bool {
     guard let tempURL = Self.writePrivateTempFile(data, in: destination.deletingLastPathComponent())
     else {
@@ -115,7 +163,7 @@ extension WebEidFreshPinLeaseStore {
   }
 
   /// Atomically claims `source` by renaming it to a unique private path so at
-  /// most one concurrent consumer can decode it, then unlinks the claimed copy.
+  /// most one consumer can decode it, then unlinks the claimed copy.
   internal static func takePrivateData(at source: URL) -> Data? {
     let claimed = source.deletingLastPathComponent()
       .appendingPathComponent(".\(UUID().uuidString).claimed", isDirectory: false)
@@ -155,6 +203,52 @@ extension WebEidFreshPinLeaseStore {
     try? JSONDecoder().decode(WebEidFreshPinReceipt.self, from: data)
   }
 
+  internal static func evaluateLeaseFiles(
+    _ leaseFileNames: [String],
+    in directory: URL,
+    matchingDigest signingDigest: Data?,
+    now: Date
+  ) -> ActiveLeaseSnapshot {
+    var activeLeaseExpiries: [UUID: Date] = [:]
+    var terminatedLeaseIDs: Set<UUID> = []
+    var hasIncompleteInspection = false
+    var matchingLeases: [WebEidFreshPinLease] = []
+    var matchedTerminatedLease = false
+    for name in leaseFileNames {
+      let url = directory.appendingPathComponent(name, isDirectory: false)
+      guard
+        let expectedID = Self.leaseID(fromLeaseFileName: name),
+        let lease = Self.decodeLease(at: url),
+        lease.leaseID == expectedID
+      else {
+        hasIncompleteInspection = true
+        continue
+      }
+      if lease.state != .active || lease.expiresAt <= now {
+        terminatedLeaseIDs.insert(lease.leaseID)
+        if let signingDigest, lease.matches(signingDigest: signingDigest) {
+          matchedTerminatedLease = true
+        }
+        continue
+      }
+      activeLeaseExpiries[lease.leaseID] = lease.expiresAt
+      if let signingDigest, lease.matches(signingDigest: signingDigest) {
+        matchingLeases.append(lease)
+      }
+    }
+    let matchedLease =
+      (!hasIncompleteInspection && !matchedTerminatedLease && matchingLeases.count == 1)
+      ? matchingLeases.first
+      : nil
+    return ActiveLeaseSnapshot(
+      activeLeaseExpiries: activeLeaseExpiries,
+      terminatedLeaseIDs: terminatedLeaseIDs,
+      hasIncompleteInspection: hasIncompleteInspection,
+      matchedLease: matchedLease,
+      matchedTerminatedLease: matchedTerminatedLease
+    )
+  }
+
   private static func writePrivateTempFile(_ data: Data, in directory: URL) -> URL? {
     let tempURL = directory.appendingPathComponent(".\(UUID().uuidString).tmp", isDirectory: false)
     let descriptor = open(
@@ -189,5 +283,70 @@ extension WebEidFreshPinLeaseStore {
     guard name.hasSuffix(WebEidValues.freshPinFileSuffix) else { return false }
     return name.hasPrefix(WebEidValues.freshPinLeaseFilePrefix)
       || name.hasPrefix(WebEidValues.freshPinReceiptFilePrefix)
+  }
+
+  /// Revokes every active lease matching `cancellationKeyHash` (cross-process
+  /// cancellation fallback when a second extension process receives `cancel`).
+  @discardableResult
+  public func revokeMatchingLeases(cancellationKeyHash: Data) -> Int {
+    guard
+      cancellationKeyHash.count == WebEidValues.freshPinDigestByteCount,
+      let directory = resolvedDirectory()
+    else {
+      return 0
+    }
+    var isDir: ObjCBool = false
+    guard
+      FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir),
+      isDir.boolValue
+    else {
+      return 0
+    }
+    return Self.withStoreLock(in: directory, exclusive: true) {
+      guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else {
+        return 0
+      }
+      var revokedCount = 0
+      for name in names where Self.isLeaseFileName(name) {
+        let url = directory.appendingPathComponent(name, isDirectory: false)
+        guard
+          let expectedID = Self.leaseID(fromLeaseFileName: name),
+          let lease = Self.decodeLease(at: url),
+          lease.leaseID == expectedID,
+          lease.state == .active,
+          lease.cancellationKeyHash == cancellationKeyHash,
+          let encoded = try? JSONEncoder().encode(lease.revoked()),
+          Self.writePrivateReplacing(encoded, to: url)
+        else {
+          continue
+        }
+        revokedCount += 1
+      }
+      return revokedCount
+    } ?? 0
+  }
+
+  /// Whether the lease file for `leaseID` is present, active, unexpired, and digest-matched.
+  public func isLeaseActive(
+    leaseID: UUID,
+    matchingDigest signingDigest: Data,
+    now: Date = Date()
+  ) -> Bool {
+    guard let directory = resolvedDirectory() else { return false }
+    var isDir: ObjCBool = false
+    guard
+      FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDir),
+      isDir.boolValue
+    else {
+      return false
+    }
+    return Self.withStoreLock(in: directory, exclusive: false) {
+      let target = Self.leaseFileURL(in: directory, leaseID: leaseID)
+      guard let lease = Self.decodeLease(at: target) else { return false }
+      return lease.leaseID == leaseID
+        && lease.state == .active
+        && lease.expiresAt > now
+        && lease.matches(signingDigest: signingDigest)
+    } ?? false
   }
 }

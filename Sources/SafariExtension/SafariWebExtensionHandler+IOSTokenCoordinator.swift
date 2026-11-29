@@ -96,7 +96,7 @@
         let alreadyFinished = gate.isFinished
         stateLock.unlock()
         if alreadyFinished {
-          _ = WebEidFreshPinLeaseStore.shared.revokeLease(leaseID: leaseID)
+          revokeActiveLease()
         }
       }
 
@@ -108,15 +108,20 @@
         stateLock.unlock()
       }
 
-      /// Atomically marks any live lease revoked so in-flight token retries
-      /// cancel instead of falling through to cache-eligible mTLS signing.
+      /// Atomically marks any live lease revoked, retaining `activeLeaseID` if
+      /// the store reports a transient storage failure so a subsequent attempt
+      /// or worker exit still has the handle.
       internal func revokeActiveLease() {
         stateLock.lock()
         let leaseID = activeLeaseID
-        activeLeaseID = nil
         stateLock.unlock()
-        if let leaseID {
-          _ = WebEidFreshPinLeaseStore.shared.revokeLease(leaseID: leaseID)
+        guard let leaseID else { return }
+        var result = WebEidFreshPinLeaseStore.shared.revokeLease(leaseID: leaseID)
+        if result == .storageFailure {
+          result = WebEidFreshPinLeaseStore.shared.revokeLease(leaseID: leaseID)
+        }
+        if result == .revoked || result == .notFound {
+          clearActiveLeaseID(leaseID)
         }
       }
 
@@ -158,7 +163,17 @@
     ) -> Bool {
       let key = NativeAuthKey(requestId: requestId, origin: origin, tabId: tabId)
       guard let matched = Self.coordinator.cancel(key: key) else {
-        return false
+        // Cross-process cancellation fallback: if Safari routed `cancel` to a
+        // second extension process, revoke any matching active lease on disk.
+        let keyHash = WebEidFreshPinLease.cancellationKeyHash(
+          requestId: requestId,
+          origin: origin,
+          tabId: tabId
+        )
+        let revokedCount = WebEidFreshPinLeaseStore.shared.revokeMatchingLeases(
+          cancellationKeyHash: keyHash
+        )
+        return revokedCount > 0
       }
       // Claim the completion gate before revoking the lease so a racing
       // `setActiveLeaseID` sees `gate.isFinished == true` and also revokes it.

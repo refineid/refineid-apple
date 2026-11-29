@@ -22,11 +22,23 @@ import Security
 /// the PIN before touching the card and reads nothing it was not
 /// already given.
 internal enum ReaderSignature {
-  /// Per-operation PIN entry, cache-reuse policy, and pre-PIN revalidation hook.
+  /// Per-operation PIN entry, cache-reuse policy, and pre-command lease guards.
   internal struct PinPolicy {
     internal let enteredPin: String?
     internal let allowCachedPin1: Bool
     internal let beforePinCommand: () throws -> Void
+    internal let beforeSignCommand: () throws -> Void
+
+    internal static func unguarded() {
+      // No active lease guard for ordinary mTLS signing.
+    }
+  }
+
+  /// Completed signature paired with proof of whether an entered fresh PIN was
+  /// actually verified on card (never cached reuse or an already-verified session).
+  internal struct Outcome {
+    internal let signature: Data
+    internal let verifiedEnteredPin: Bool
   }
 
   /// Unseals the channel if the card asks for it, then signs in it.
@@ -40,7 +52,7 @@ internal enum ReaderSignature {
     pinPolicy: PinPolicy,
     request: SignRequest,
     token: Token
-  ) throws -> Data {
+  ) throws -> Outcome {
     if case .organizationPin = unsealing {
       return try OrganizationSignature.authenticate(
         on: channel,
@@ -109,7 +121,8 @@ internal enum ReaderSignature {
   internal static func pin(
     entered: String?,
     allowCachedPin1: Bool,
-    serial: ChipSerial
+    serial: ChipSerial,
+    readerInsertion: Pin1Memory.ReaderInsertion?
   ) throws -> Pin1 {
     if let entered {
       guard let built = Pin1(digits: entered) else {
@@ -117,11 +130,23 @@ internal enum ReaderSignature {
       }
       return built
     }
-    if allowCachedPin1, let cached = Pin1Memory.shared.checkoutAccepted(serial: serial) {
+    if allowCachedPin1,
+      let cached = Self.checkoutReaderAccepted(serial: serial, insertion: readerInsertion)
+    {
       TokenLog.info("sign: reusing accepted PIN1 - no prompt")
       return cached
     }
     throw TokenError.authenticationRequired
+  }
+
+  private static func checkoutReaderAccepted(
+    serial: ChipSerial,
+    insertion: Pin1Memory.ReaderInsertion?
+  ) -> Pin1? {
+    if let insertion {
+      return Pin1Memory.shared.checkoutAccepted(serial: serial, forReaderInsertion: insertion)
+    }
+    return Pin1Memory.shared.checkoutAccepted(serial: serial)
   }
 
   /// The full contact sign flow, inside the caller's exclusive session.
@@ -134,36 +159,38 @@ internal enum ReaderSignature {
     pinPolicy: PinPolicy,
     request: SignRequest,
     token: Token
-  ) throws -> Data {
+  ) throws -> Outcome {
     let serial = token.chipSerial
     let pin1Outcome = try Self.probePin1OfTokenCard(operations, token: token)
     let raw: Data
+    let verifiedEnteredPin: Bool
     if pinPolicy.allowCachedPin1,
       pinPolicy.enteredPin == nil,
       pin1Outcome == .verified,
-      let cachedPin = Pin1Memory.shared.checkoutAccepted(serial: serial)
+      let cachedPin = Self.checkoutReaderAccepted(serial: serial, insertion: token.readerInsertion)
     {
       raw = try Self.signAssumingVerifiedSession(
         operations: operations,
         cachedPin: cachedPin,
-        serial: serial,
         request: request,
         token: token
       )
+      verifiedEnteredPin = false
     } else {
       let pin1 = try Self.pin(
         entered: pinPolicy.enteredPin,
         allowCachedPin1: pinPolicy.allowCachedPin1,
-        serial: serial
+        serial: serial,
+        readerInsertion: token.readerInsertion
       )
-      try pinPolicy.beforePinCommand()
       raw = try Self.verifyAndComputeSignature(
         operations: operations,
         pin1: pin1,
-        serial: serial,
+        pinPolicy: pinPolicy,
         request: request,
         token: token
       )
+      verifiedEnteredPin = pinPolicy.enteredPin != nil
     }
     let signature = try Self.checkedWireSignature(from: raw, request: request, token: token)
     if pinPolicy.allowCachedPin1 {
@@ -174,13 +201,12 @@ internal enum ReaderSignature {
         pristineAllowance: operations.pristineRetryAllowance
       )
     }
-    return signature
+    return Outcome(signature: signature, verifiedEnteredPin: verifiedEnteredPin)
   }
 
   private static func signAssumingVerifiedSession(
     operations: CardOperations,
     cachedPin: consuming Pin1,
-    serial: ChipSerial,
     request: SignRequest,
     token: Token
   ) throws -> Data {
@@ -195,49 +221,38 @@ internal enum ReaderSignature {
       where statusWord == .securityNotSatisfied
     {
       TokenLog.info("sign: card reported security not satisfied; falling back to VERIFY PIN1")
+      let unleasedPolicy = PinPolicy(
+        enteredPin: nil,
+        allowCachedPin1: true,
+        beforePinCommand: PinPolicy.unguarded,
+        beforeSignCommand: PinPolicy.unguarded
+      )
       return try Self.verifyAndComputeSignature(
         operations: operations,
         pin1: cachedPin,
-        serial: serial,
+        pinPolicy: unleasedPolicy,
         request: request,
         token: token
       )
     }
   }
 
-  /// The wire form of the card's raw signature, checked against the leaf
-  /// public key before anything is remembered or returned.
-  internal static func checkedWireSignature(
-    from raw: Data,
-    request: SignRequest,
-    token: Token
-  ) throws -> Data {
-    guard let signature = request.wireSignature(from: raw) else {
-      TokenLog.error("sign: raw signature \(raw.count) bytes has wrong shape")
-      throw TokenError.signatureMalformed
-    }
-    guard request.isSatisfied(by: signature, from: token.leafPublicKey) else {
-      TokenLog.error("sign: local verify FAILED - card returned a bad signature")
-      throw TokenError.signatureMalformed
-    }
-    TokenLog.info("sign: local verify OK, \(signature.count) wire bytes")
-    return signature
-  }
-
-  /// Verifies PIN1 on card and computes the authentication signature.
+  /// Verifies PIN1 on card and computes the authentication signature, checking
+  /// lease liveness immediately before BOTH the PIN command and PSO:CDS.
   private static func verifyAndComputeSignature(
     operations: CardOperations,
     pin1: consuming Pin1,
-    serial: ChipSerial,
+    pinPolicy: PinPolicy,
     request: SignRequest,
     token: Token
   ) throws -> Data {
-    let fingerprint = pin1.fingerprint(boundTo: serial)
+    let fingerprint = pin1.fingerprint(boundTo: token.chipSerial)
     guard !CredentialMemory.rejectedPins.isKnownRejected(fingerprint) else {
       TokenLog.error("sign: PIN already rejected this session - refusing to resend")
       throw TokenError.pinAlreadyRejected
     }
 
+    try pinPolicy.beforePinCommand()
     TokenLog.info("sign: verifying PIN1")
     do {
       try operations.verifyPin1(pin1.consumeForSingleTransmission())
@@ -252,70 +267,12 @@ internal enum ReaderSignature {
       throw TokenError.signRefused
     }
 
+    try pinPolicy.beforeSignCommand()
     TokenLog.info("sign: PIN1 verified; MSE:SET + PSO:HASH + PSO:CDS")
     return try operations.computeAuthenticationSignature(
       overDigest: request.digest,
       algorithm: request.algorithm,
       expectedSignatureLength: request.expectedSignatureLength
     )
-  }
-
-  /// Selects the FINEID application, confirms the card is the one the token
-  /// was created for, and reads only the retry state of the credential this
-  /// operation spends.
-  ///
-  /// The order is: the application select, the chip serial check, the PIN1
-  /// probe, the holding decision, the retry-floor verdict
-  /// (``Pin1Memory/probeReader(_:serial:)``). Any failed read, another card's
-  /// serial, or a counter that forbids holding drops the accepted PIN of the
-  /// token's card before returning or throwing. PIN2 is used for qualified
-  /// signatures and PUK for recovery; reading either during authentication
-  /// adds APDUs and unrelated failure modes without protecting PIN1.
-  private static func probePin1OfTokenCard(
-    _ operations: CardOperations,
-    token: Token
-  ) throws -> RetryProbeOutcome {
-    TokenLog.info("sign: PIN1 retry-floor probe")
-    do {
-      return try Pin1Memory.shared.probeReader(operations, serial: token.chipSerial)
-    } catch Pin1Memory.ProbeRefusal.wrongCard {
-      TokenLog.error("sign: card in the slot is not the token's card")
-      throw TokenError.signRefused
-    } catch Pin1Memory.ProbeRefusal.retryFloor(let verdict, let outcome) {
-      TokenLog.error(
-        "sign: PIN1 retry floor refuses (\(verdict)); pin1=\(outcome)"
-      )
-      throw TokenError.signRefused
-    } catch Pin1Memory.ProbeRefusal.heldPinUnconfirmed {
-      throw TokenError.authenticationRequired
-    }
-  }
-
-  /// Remembers a freshly entered PIN only after the card accepted it, and
-  /// only when the probe before it permits holding
-  /// (``Pin1Memory/acceptance(of:serial:after:pristineAllowance:owner:)``).
-  internal static func rememberOnSuccess(
-    enteredPin: String?,
-    token: Token,
-    probe: RetryProbeOutcome,
-    pristineAllowance: UInt8
-  ) {
-    guard
-      let entered = enteredPin,
-      let accepted = Pin1(digits: entered),
-      let acceptance = Pin1Memory.shared.acceptance(
-        of: accepted,
-        boundTo: Pin1Memory.AcceptanceTarget(
-          serial: token.chipSerial,
-          owner: token.pin1Owner,
-          readerInsertion: token.readerInsertion
-        ),
-        after: probe,
-        pristineAllowance: pristineAllowance
-      )
-    else {
-      return
-    }
-    Pin1Memory.shared.commit(acceptance)
   }
 }

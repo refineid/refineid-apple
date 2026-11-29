@@ -22,10 +22,12 @@ import Security
 /// native PACE, secure messaging, and card operations.
 internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelegate {
   /// Synchronized session-local record of a PIN1 typed into this session's
-  /// system sheet, consumed atomically at entry to `sign`.
+  /// system sheet, bound across `beginAuth` and `finish` and consumed
+  /// atomically at entry to `sign`.
   internal struct CollectedPrompt {
     internal let digits: String
     internal let operationID: UUID
+    internal let binding: WebEidTokenPromptBinding
   }
 
   private static let idPrefixLength = 8
@@ -49,10 +51,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     delegate = self
     let tokenDesc = (token as? Token)?.tokenID ?? "unknown"
     TokenLog.info("TokenSession.init: session=\(sessionID) token=\(tokenDesc)")
-  }
-
-  private static func elapsed(since instant: ContinuousClock.Instant) -> String {
-    TraceTiming.milliseconds(instant.duration(to: ContinuousClock.now))
   }
 
   private static func profile(
@@ -112,12 +110,17 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     TokenLog.notice(
       "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) session=\(sessionID) - presenting PIN sheet"
     )
+    let beginSnapshot = currentLeaseSnapshot()
     let operationID = UUID()
     return Pin1AuthOperation(
       correlationID: correlationID,
       operationID: operationID,
       capture: { [weak self] pin in
-        self?.storeCollectedPrompt(digits: pin, operationID: operationID)
+        self?.captureReaderPrompt(
+          digits: pin,
+          operationID: operationID,
+          beginSnapshot: beginSnapshot
+        )
       },
       onCancel: { [weak self] cancelledOpID in
         self?.cancelCollectedPrompt(operationID: cancelledOpID)
@@ -130,7 +133,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     operation: TKTokenOperation,
     correlationID: String
   ) -> TKTokenAuthOperation {
-    let serial = cardToken.chipSerial
     Pin1Memory.shared.purgeExpiredLeasedCandidates()
     if consumeFieldReuseRejection() {
       return presentFieldPinSheet(
@@ -139,7 +141,7 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
         correlationID: correlationID
       )
     }
-    if hasReusableFieldPin(for: serial) {
+    if hasReusableFieldPin(for: cardToken) {
       TokenLog.info(
         "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) "
           + "session=\(sessionID) - satisfied from memory"
@@ -163,12 +165,19 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
         + "session=\(sessionID) - presenting PIN sheet"
     )
     cardToken.heldSession.cancelActivityTimeout()
+    let beginSnapshot = currentLeaseSnapshot()
     let operationID = UUID()
+    let serial = cardToken.chipSerial
     return Pin1AuthOperation(
       correlationID: correlationID,
       operationID: operationID,
       capture: { [weak self] pin in
-        self?.storeCollectedPrompt(digits: pin, operationID: operationID)
+        self?.captureFieldPrompt(
+          digits: pin,
+          serial: serial,
+          operationID: operationID,
+          beginSnapshot: beginSnapshot
+        )
         TokenLog.notice("pinAuth: captured field pin correlation=\(correlationID)")
       },
       onCancel: { [weak self] cancelledOpID in
