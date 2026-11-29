@@ -43,11 +43,7 @@ extension CardCredentialsView {
       if hasReaderIdentity {
         return retryHealth.isEstonianCard
       }
-      if hasIdentity {
-        let numbering = PrimeStore.storedIdentities().first?.cardNumbering
-        return numbering == .estonian2018 || numbering == .estonian2025
-      }
-      return false
+      return hasIdentity && hasPrimedEstonianCard
     }
 
     internal var isSafariExtensionGuideEligible: Bool {

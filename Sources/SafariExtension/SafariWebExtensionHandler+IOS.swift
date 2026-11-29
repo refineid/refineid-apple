@@ -14,17 +14,17 @@
     private static let cancelCommandName = "cancel"
 
     private static func handoffMetadata(for command: WebEidCommand) -> (
-      origin: String, action: String
+      origin: String, action: WebEidDebugTraceEvent.Action
     )? {
       switch command {
       case .authenticate(let origin, _, _):
-        (origin.value, "web-eid:authenticate")
+        (origin.value, .authenticate)
 
       case .getSigningCertificate(let origin, _):
-        (origin.value, "web-eid:get-signing-certificate")
+        (origin.value, .getSigningCertificate)
 
       case .sign(let request):
-        (request.origin.value, "web-eid:sign")
+        (request.origin.value, .sign)
 
       case .status:
         nil
@@ -106,14 +106,14 @@
       let binding = WebEidHandoffBinding(
         nonce: nonce,
         origin: metadata.origin,
-        action: metadata.action,
+        action: metadata.action.rawValue,
         tabId: tabId,
         expiresAt: expiresAt
       )
       guard store.writeHandoffBinding(binding), store.writeRequest(request) else {
         store.removeHandoffBinding(nonce: nonce)
         store.removeRequest(nonce: nonce)
-        Self.traceDebug("\(metadata.action) -> bridge-write-failed")
+        Self.traceDebug(.bridgeWriteFailed(action: metadata.action))
         Self.logger.error("web-eid: App Group container unavailable")
         Self.completeError(
           context,
@@ -122,7 +122,7 @@
         )
         return
       }
-      Self.traceDebug("\(metadata.action) -> ios-handoff")
+      Self.traceDebug(.iosHandoff(action: metadata.action))
       let expiresAtMs = Int(
         (expiresAt.timeIntervalSince1970 * WebEidValues.millisecondsPerSecond).rounded()
       )
@@ -158,8 +158,9 @@
       }
       if let response = store.takeResponse(nonce: nonce) {
         store.removeHandoffBinding(nonce: nonce)
-        let outcome = response.error.map { "error:\($0.code.rawValue)" } ?? "ok"
-        Self.traceDebug("poll(\(binding.action)) -> \(outcome)")
+        if let action = WebEidDebugTraceEvent.Action(actionString: binding.action) {
+          Self.traceDebug(.pollDelivered(action: action, errorCode: response.error?.code))
+        }
         var payload = response.toExtensionDictionary()
         payload["handoffAction"] = binding.action
         Self.complete(context, dictionary: payload)

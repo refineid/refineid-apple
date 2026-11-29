@@ -223,33 +223,35 @@ internal struct SafariWebEidExtensionStatusTests {
     #expect(!health.isEstonianCard)
   }
 
-  @Test
-  internal func safariGuideStringsExistInFinnishAndSwedish() throws {
-    let catalog = URL(fileURLWithPath: #filePath)
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-      .appending(path: "Sources/App/Localizable.xcstrings")
-    let json = try JSONSerialization.jsonObject(with: try Data(contentsOf: catalog))
-    let strings = try #require((json as? [String: Any])?["strings"] as? [String: Any])
-    let expected: [String: [String: String]] = [
-      "Enable the RefineID Web eID extension in Safari to log in with an Estonian ID card.": [
-        "et": "Luba Safaris laiendus RefineID Web eID, et Eesti ID-kaardiga sisse logida."
-      ],
-      "Open Safari Settings…": ["et": "Ava Safari seaded…"],
-    ]
-    for (key, expectedByLanguage) in expected {
-      let entry = try #require(strings[key] as? [String: Any], "missing \(key)")
-      let localizations = try #require(entry["localizations"] as? [String: Any])
-      for language in ["fi", "sv", "et"] {
-        let localization = try #require(localizations[language] as? [String: Any])
-        let unit = try #require(localization["stringUnit"] as? [String: Any])
-        let value = try #require(unit["value"] as? String)
-        #expect(!value.isEmpty, "\(language) empty for \(key)")
-        if let required = expectedByLanguage[language] {
-          #expect(value == required, "\(language) for \(key)")
+  #if os(macOS) || targetEnvironment(simulator)
+    @Test
+    internal func safariGuideStringsExistInFinnishAndSwedish() throws {
+      let catalog = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appending(path: "Sources/App/Localizable.xcstrings")
+      let json = try JSONSerialization.jsonObject(with: try Data(contentsOf: catalog))
+      let strings = try #require((json as? [String: Any])?["strings"] as? [String: Any])
+      let expected: [String: [String: String]] = [
+        "Enable the RefineID Web eID extension in Safari to log in with an Estonian ID card.": [
+          "et": "Luba Safaris laiendus RefineID Web eID, et Eesti ID-kaardiga sisse logida."
+        ],
+        "Open Safari Settings…": ["et": "Ava Safari seaded…"],
+      ]
+      for (key, expectedByLanguage) in expected {
+        let entry = try #require(strings[key] as? [String: Any], "missing \(key)")
+        let localizations = try #require(entry["localizations"] as? [String: Any])
+        for language in ["fi", "sv", "et"] {
+          let localization = try #require(localizations[language] as? [String: Any])
+          let unit = try #require(localization["stringUnit"] as? [String: Any])
+          let value = try #require(unit["value"] as? String)
+          #expect(!value.isEmpty, "\(language) empty for \(key)")
+          if let required = expectedByLanguage[language] {
+            #expect(value == required, "\(language) for \(key)")
+          }
         }
       }
     }
-  }
+  #endif
 }

@@ -78,6 +78,7 @@ internal struct CardCredentialsView: View {
   @State internal var entryKindChangePending = false
   @State internal var registrationReset = false
   @State internal var isRegistered = false
+  @State internal var hasPrimedEstonianCard = false
   @State internal var activation: ActivationClassification?
   @State internal var activationNeeds: CardActivationNeeds?
   @State internal var activationPinLengths: CardPinLengths?

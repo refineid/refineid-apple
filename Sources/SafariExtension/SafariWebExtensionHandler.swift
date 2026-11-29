@@ -41,7 +41,7 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
     nonisolated(unsafe) private static var activeWaits: [UUID: WebEidBridgeWaitCoordinator] = [:]
   #endif
 
-  internal static func traceDebug(_ event: String) {
+  internal static func traceDebug(_ event: WebEidDebugTraceEvent) {
     #if DEBUG
       WebEidBridgeStore.shared.appendDebugTrace(event)
     #endif
@@ -98,7 +98,7 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
   internal func beginRequest(with context: NSExtensionContext) {
     let item = context.inputItems.first as? NSExtensionItem
     guard let message = item?.userInfo?[SFExtensionMessageKey] as? [String: Any] else {
-      Self.traceDebug("missing-payload -> invalid-argument")
+      Self.traceDebug(.missingPayload)
       Self.completeError(
         context,
         code: .nativeInvalidArgument,
@@ -115,11 +115,11 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
     do {
       command = try WebEidCommand.parse(dictionary: message)
     } catch let error as WebEidError {
-      Self.traceDebug("parse -> error:\(error.code.rawValue)")
+      Self.traceDebug(.parseFailed(code: error.code))
       Self.complete(context, dictionary: error.responseDictionary())
       return
     } catch {
-      Self.traceDebug("parse -> invalid-request")
+      Self.traceDebug(.parseFailed(code: nil))
       Self.completeError(
         context,
         code: .nativeInvalidArgument,
@@ -128,7 +128,7 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
       return
     }
     if case .status = command {
-      Self.traceDebug("status -> ok")
+      Self.traceDebug(.statusOK)
       let payload = WebEidResponsePayload.status(version: WebEidValues.compatibleProtocolVersion)
       Self.complete(context, dictionary: payload.toDictionary())
       return

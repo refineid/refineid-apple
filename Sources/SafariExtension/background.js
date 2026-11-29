@@ -163,10 +163,13 @@
         reply && typeof reply.handoffAction === "string" ? reply.handoffAction : fallbackAction;
       return formatNativeReply(action, reply);
     } catch (error) {
-      return makeFailure(
-        fallbackAction,
-        "ERR_WEBEID_NATIVE_FATAL",
-        (error && error.message) || "Native Web eID poll failed"
+      return Object.assign(
+        makeFailure(
+          fallbackAction,
+          "ERR_WEBEID_NATIVE_FATAL",
+          (error && error.message) || "Native Web eID poll failed"
+        ),
+        { transportError: true }
       );
     }
   }
@@ -367,23 +370,25 @@
   browser.runtime.onMessage.addListener((message, sender) => {
     if (!message || typeof message.action !== "string") return undefined;
 
-    let promise;
-    if (message.action === "web-eid:status") {
-      promise = handleStatus(message);
-    } else if (message.action === IOS_POLL_ACTION) {
-      promise = handleIOSPoll(message, sender);
-    } else if (message.action === IOS_CANCEL_ACTION) {
-      promise = handleIOSCancel(message, sender);
-    } else {
-      promise = handleInteractive(message, sender);
-    }
-
-    return promise.catch((error) =>
-      makeFailure(
-        message.expectedAction || message.action,
-        "ERR_WEBEID_UNKNOWN_ERROR",
-        (error && error.message) || "Unexpected extension error"
-      )
-    );
+    return Promise.resolve()
+      .then(() => {
+        if (message.action === "web-eid:status") {
+          return handleStatus(message);
+        }
+        if (message.action === IOS_POLL_ACTION) {
+          return handleIOSPoll(message, sender);
+        }
+        if (message.action === IOS_CANCEL_ACTION) {
+          return handleIOSCancel(message, sender);
+        }
+        return handleInteractive(message, sender);
+      })
+      .catch((error) =>
+        makeFailure(
+          message.expectedAction || message.action,
+          "ERR_WEBEID_UNKNOWN_ERROR",
+          (error && error.message) || "Unexpected extension error"
+        )
+      );
   });
 })();

@@ -28,6 +28,9 @@ extension CardCredentialsView {
   internal func refreshRegistration() {
     #if REFINEID_LOCAL_CARD && os(iOS)
       isRegistered = CardRegistrationSections.hasRegisteredIdentity
+      hasPrimedEstonianCard = PrimeStore.storedIdentities().contains { identity in
+        identity.cardNumbering == .estonian2018 || identity.cardNumbering == .estonian2025
+      }
     #endif
   }
 
