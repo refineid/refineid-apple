@@ -1,0 +1,177 @@
+// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+
+import Foundation
+import Security
+import Testing
+
+@testable import CardCore
+
+/// Ephemeral key and self-signed X.509 v3 certificate generator for Web eID
+/// `SecKey` verification tests across ECDSA P-256, ECDSA P-384, and RSA-2048.
+internal enum WebEidTestCertificateFactory {
+  internal enum KeyKind {
+    case ecP256
+    case ecP384
+    case rsa2048
+  }
+
+  private struct AlgorithmDescriptors {
+    let spkiAlg: Data
+    let sigAlg: Data
+    let secSigAlg: SecKeyAlgorithm
+  }
+
+  private static let p256Bits = 256
+  private static let p384Bits = 384
+  private static let rsa2048Bits = 2_048
+  private static let x509V3Version = 2
+  private static let ecPublicKeyOid = "1.2.840.10045.2.1"
+  private static let secp256r1Oid = "1.2.840.10045.3.1.7"
+  private static let secp384r1Oid = "1.3.132.0.34"
+  private static let rsaEncryptionOid = "1.2.840.113549.1.1.1"
+  private static let ecdsaSha256Oid = "1.2.840.10045.4.3.2"
+  private static let ecdsaSha384Oid = "1.2.840.10045.4.3.3"
+  private static let rsaSha256Oid = "1.2.840.113549.1.1.11"
+  private static let commonNameOid = "2.5.4.3"
+  private static let basicConstraintsOid = "2.5.29.19"
+  private static let keyUsageOid = "2.5.29.15"
+
+  internal static let digitalSignatureUsage: UInt8 = 0x80
+  internal static let nonRepudiationUsage: UInt8 = 0x40
+
+  internal static func makeEphemeralKey(_ kind: KeyKind) throws -> SecKey {
+    let keyType: CFString
+    let bits: Int
+    switch kind {
+    case .ecP256:
+      keyType = kSecAttrKeyTypeECSECPrimeRandom
+      bits = Self.p256Bits
+    case .ecP384:
+      keyType = kSecAttrKeyTypeECSECPrimeRandom
+      bits = Self.p384Bits
+    case .rsa2048:
+      keyType = kSecAttrKeyTypeRSA
+      bits = Self.rsa2048Bits
+    }
+    let attributes: [String: Any] = [
+      kSecAttrKeyType as String: keyType,
+      kSecAttrKeySizeInBits as String: bits,
+    ]
+    var cfError: Unmanaged<CFError>?
+    guard let key = SecKeyCreateRandomKey(attributes as CFDictionary, &cfError) else {
+      throw try #require(cfError?.takeRetainedValue())
+    }
+    return key
+  }
+
+  internal static func makeSelfSignedCertificate(
+    privateKey: SecKey,
+    kind: KeyKind,
+    keyUsageByte: UInt8
+  ) throws -> Data {
+    let publicKey = try #require(SecKeyCopyPublicKey(privateKey))
+    var cfError: Unmanaged<CFError>?
+    let publicKeyBytes = try #require(
+      SecKeyCopyExternalRepresentation(publicKey, &cfError) as Data?
+    )
+    let descriptors = Self.descriptors(for: kind)
+    let tbs = Self.makeTbsCertificate(
+      publicKeyBytes: publicKeyBytes,
+      descriptors: descriptors,
+      keyUsageByte: keyUsageByte
+    )
+    let certSig = try #require(
+      SecKeyCreateSignature(privateKey, descriptors.secSigAlg, tbs as CFData, &cfError) as Data?
+    )
+    return DerEncoder.sequence([
+      tbs,
+      descriptors.sigAlg,
+      DerEncoder.tlv(DerValues.tagBitString, Data([0x00]) + certSig),
+    ])
+  }
+
+  private static func descriptors(for kind: KeyKind) -> AlgorithmDescriptors {
+    switch kind {
+    case .ecP256:
+      return AlgorithmDescriptors(
+        spkiAlg: DerEncoder.sequence([
+          DerEncoder.objectIdentifier(Self.ecPublicKeyOid),
+          DerEncoder.objectIdentifier(Self.secp256r1Oid),
+        ]),
+        sigAlg: DerEncoder.sequence([DerEncoder.objectIdentifier(Self.ecdsaSha256Oid)]),
+        secSigAlg: .ecdsaSignatureMessageX962SHA256
+      )
+
+    case .ecP384:
+      return AlgorithmDescriptors(
+        spkiAlg: DerEncoder.sequence([
+          DerEncoder.objectIdentifier(Self.ecPublicKeyOid),
+          DerEncoder.objectIdentifier(Self.secp384r1Oid),
+        ]),
+        sigAlg: DerEncoder.sequence([DerEncoder.objectIdentifier(Self.ecdsaSha384Oid)]),
+        secSigAlg: .ecdsaSignatureMessageX962SHA384
+      )
+
+    case .rsa2048:
+      return AlgorithmDescriptors(
+        spkiAlg: DerEncoder.sequence([
+          DerEncoder.objectIdentifier(Self.rsaEncryptionOid),
+          DerEncoder.tlv(DerValues.tagNull, Data()),
+        ]),
+        sigAlg: DerEncoder.sequence([
+          DerEncoder.objectIdentifier(Self.rsaSha256Oid),
+          DerEncoder.tlv(DerValues.tagNull, Data()),
+        ]),
+        secSigAlg: .rsaSignatureMessagePKCS1v15SHA256
+      )
+    }
+  }
+
+  private static func makeTbsCertificate(
+    publicKeyBytes: Data,
+    descriptors: AlgorithmDescriptors,
+    keyUsageByte: UInt8
+  ) -> Data {
+    let subject = DerEncoder.sequence([
+      DerEncoder.setOf([
+        DerEncoder.sequence([
+          DerEncoder.objectIdentifier(Self.commonNameOid),
+          DerEncoder.tlv(DerValues.tagUtf8String, Data("DOE JANE".utf8)),
+        ])
+      ])
+    ])
+    let spki = DerEncoder.sequence([
+      descriptors.spkiAlg,
+      DerEncoder.tlv(DerValues.tagBitString, Data([0x00]) + publicKeyBytes),
+    ])
+    let basicConstraints = DerEncoder.sequence([
+      DerEncoder.objectIdentifier(Self.basicConstraintsOid),
+      DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])),
+      DerEncoder.tlv(DerValues.tagOctetString, DerEncoder.sequence([])),
+    ])
+    let keyUsage = DerEncoder.sequence([
+      DerEncoder.objectIdentifier(Self.keyUsageOid),
+      DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])),
+      DerEncoder.tlv(
+        DerValues.tagOctetString,
+        DerEncoder.tlv(DerValues.tagBitString, Data([0x00, keyUsageByte]))
+      ),
+    ])
+    return DerEncoder.sequence([
+      DerEncoder.tlv(DerValues.tagContext0Constructed, DerEncoder.integer(Self.x509V3Version)),
+      DerEncoder.integer(1),
+      descriptors.sigAlg,
+      subject,
+      DerEncoder.sequence([
+        DerEncoder.tlv(DerValues.tagGeneralizedTime, Data("20250101000000Z".utf8)),
+        DerEncoder.tlv(DerValues.tagGeneralizedTime, Data("20350101000000Z".utf8)),
+      ]),
+      subject,
+      spki,
+      DerEncoder.tlv(
+        DerValues.tagContext3Constructed,
+        DerEncoder.sequence([basicConstraints, keyUsage])
+      ),
+    ])
+  }
+}

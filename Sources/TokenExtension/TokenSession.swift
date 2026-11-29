@@ -136,6 +136,7 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     correlationID: String
   ) -> TKTokenAuthOperation {
     let serial = cardToken.chipSerial
+    FreshPinRequirement.shared.consumeAndEnforce(on: Pin1Memory.shared)
     if Pin1Memory.shared.holdsValue(serial: serial) {
       TokenLog.info(
         "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) "

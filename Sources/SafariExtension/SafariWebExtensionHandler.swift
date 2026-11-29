@@ -110,6 +110,11 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
       if handleIOSControlCommand(message, context: context) {
         return
       }
+    #else
+      if (message["command"] as? String) == "cancel-native" {
+        Self.complete(context, dictionary: ["cancelled": false])
+        return
+      }
     #endif
     let command: WebEidCommand
     do {

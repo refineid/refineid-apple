@@ -322,6 +322,7 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     // A field is held for signing only once PIN1 is in memory for this
     // card, or a signature waits for the next field; a registration field
     // stays the app's.
+    FreshPinRequirement.shared.consumeAndEnforce(on: Pin1Memory.shared)
     let pinAvailable =
       Pin1Memory.shared.holdsValue(serial: serial)
     return isPendingSign || (!isRegistrationField && pinAvailable)

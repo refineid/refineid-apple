@@ -14,35 +14,47 @@ internal struct Pin1MemoryRemovalTests {
     try #require(ChipSerial(value: value))
   }
 
-  private static func pin(_ digits: String) throws -> Pin1 {
-    try #require(Pin1(digits: digits))
+  private static func pin(_ digits: String) -> Pin1 {
+    guard let pin = Pin1(digits: digits) else {
+      fatalError("test PIN must be valid")
+    }
+    return pin
+  }
+
+  /// True when the optional carried a PIN (consuming it either way).
+  private func present(_ candidate: consuming Pin1?) -> Bool {
+    if let value = candidate {
+      _ = value
+      return true
+    }
+    return false
   }
 
   @Test
-  internal func clearAcceptedDropsValueRegardlessOfOriginalOwner() throws {
+  internal func clearDropsAcceptedValueRegardlessOfOriginalOwner() throws {
     let memory = Pin1Memory()
     let card = try Self.serial("SYNTHETIC-A")
     let acceptance = try #require(
       memory.acceptance(
-        of: try Self.pin(Self.digits),
+        of: Self.pin(Self.digits),
         serial: card,
         after: .verified,
         owner: Pin1Memory.Owner()
       )
     )
     memory.commit(acceptance)
-    memory.clearAccepted(serial: card)
-    #expect(memory.checkoutAccepted(serial: card) == nil)
+    memory.clear(serial: card)
+    #expect(!present(memory.checkoutAccepted(serial: card)))
     #expect(!memory.holdsValue(serial: card))
   }
 
   @Test
-  internal func clearAcceptedPreservesStagedCandidate() throws {
+  internal func clearDropsStagedCandidateAcrossPhysicalRemovalAndReinsertion() throws {
     let memory = Pin1Memory()
     let card = try Self.serial("SYNTHETIC-A")
     #expect(memory.stageCandidate(digits: Self.digits, serial: card, operationID: UUID()))
-    memory.clearAccepted(serial: card)
-    #expect(memory.holdsValue(serial: card))
-    #expect(memory.checkoutCandidate(serial: card) != nil)
+    memory.clear(serial: card)
+    #expect(!memory.holdsValue(serial: card))
+    #expect(!present(memory.checkoutCandidate(serial: card)))
   }
 }

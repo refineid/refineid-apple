@@ -8,7 +8,11 @@ import Security
 extension WebEidCrypto {
   /// Inputs required to verify a `SecKeyCreateSignature` authentication output
   /// and assemble a Web eID v2.x response payload.
-  public struct SecKeyAuthenticationResult: @unchecked Sendable {
+  ///
+  /// The public key, key profile, and authentication-leaf KeyUsage are derived
+  /// directly from `certificateDER` during verification so an unrelated or
+  /// non-authentication certificate can never be emitted beside a signature.
+  public struct SecKeyAuthenticationResult: Sendable {
     /// Verified HTTPS website origin.
     public let origin: WebEidOrigin
 
@@ -17,12 +21,6 @@ extension WebEidCrypto {
 
     /// Authentication leaf certificate DER bytes.
     public let certificateDER: Data
-
-    /// Card key profile resolved from the leaf certificate.
-    public let profile: CardKeyProfile
-
-    /// Public key extracted from the leaf certificate for local verification.
-    public let publicKey: SecKey
 
     /// Signature bytes returned by `SecKeyCreateSignature`.
     public let secKeySignature: Data
@@ -35,16 +33,12 @@ extension WebEidCrypto {
       origin: WebEidOrigin,
       challengeNonce: String,
       certificateDER: Data,
-      profile: CardKeyProfile,
-      publicKey: SecKey,
       secKeySignature: Data,
       appVersion: String
     ) {
       self.origin = origin
       self.challengeNonce = challengeNonce
       self.certificateDER = certificateDER
-      self.profile = profile
-      self.publicKey = publicKey
       self.secKeySignature = secKeySignature
       self.appVersion = appVersion
     }
@@ -54,21 +48,37 @@ extension WebEidCrypto {
   private static let ecdsaP256CoordinateOctets = 32
   private static let ecdsaP384CoordinateOctets = 48
 
-  /// Returns the `SecKeyAlgorithm` that hashes `H(origin) || H(nonce)` once
-  /// with the profile's Web eID hash function before signing on the card.
+  /// Returns the `SecKeyAlgorithm` derived from `parameters.cardAlgorithm`
+  /// so outer hashing and signature padding stay locked to ``authParameters(for:)``.
+  public static func secKeyAuthenticationAlgorithm(
+    for parameters: AuthParameters
+  ) -> SecKeyAlgorithm {
+    switch (parameters.cardAlgorithm.scheme, parameters.cardAlgorithm.hash) {
+    case (.ecdsa, .sha256):
+      .ecdsaSignatureMessageX962SHA256
+
+    case (.ecdsa, .sha384):
+      .ecdsaSignatureMessageX962SHA384
+
+    case (.ecdsa, .sha512):
+      .ecdsaSignatureMessageX962SHA512
+
+    case (.rsaPkcs1, .sha256):
+      .rsaSignatureMessagePKCS1v15SHA256
+
+    case (.rsaPkcs1, .sha384):
+      .rsaSignatureMessagePKCS1v15SHA384
+
+    case (.rsaPkcs1, .sha512):
+      .rsaSignatureMessagePKCS1v15SHA512
+    }
+  }
+
+  /// Returns the `SecKeyAlgorithm` matching ``authParameters(for:)`` for `profile`.
   public static func secKeyAuthenticationAlgorithm(
     for profile: CardKeyProfile
   ) -> SecKeyAlgorithm {
-    switch profile {
-    case .ecdsaP384:
-      .ecdsaSignatureMessageX962SHA384
-
-    case .ecdsaP256:
-      .ecdsaSignatureMessageX962SHA256
-
-    case .rsa2048, .rsa3072:
-      .rsaSignatureMessagePKCS1v15SHA256
-    }
+    secKeyAuthenticationAlgorithm(for: authParameters(for: profile))
   }
 
   /// Converts a `SecKeyCreateSignature` output (X9.62 DER for ECDSA, raw
@@ -96,13 +106,22 @@ extension WebEidCrypto {
     }
   }
 
-  /// Verifies a `SecKeyCreateSignature` authentication signature against
-  /// `result.publicKey` and returns the Web eID v2.x response payload
-  /// (fail-closed).
+  /// Parses `result.certificateDER`, verifies that it is an authentication leaf
+  /// certificate, verifies `result.secKeySignature` against the certificate's
+  /// own public key, and returns the Web eID v2.x response payload (fail-closed).
   public static func makeVerifiedAuthenticationResponse(
     from result: SecKeyAuthenticationResult
   ) -> WebEidResponsePayload? {
-    let params = authParameters(for: result.profile)
+    guard
+      let facts = CertificateFacts(der: result.certificateDER),
+      facts.isAuthenticationLeaf,
+      let certificate = SecCertificateCreateWithData(nil, result.certificateDER as CFData),
+      let publicKey = SecCertificateCopyKey(certificate),
+      let profile = CardKeyProfile.resolve(fromPublicKey: publicKey)
+    else {
+      return nil
+    }
+    let params = authParameters(for: profile)
     guard
       let digest = authenticationDigest(
         origin: result.origin,
@@ -111,14 +130,14 @@ extension WebEidCrypto {
       ),
       let raw = rawSignature(
         fromSecKeySignature: result.secKeySignature,
-        profile: result.profile
+        profile: profile
       ),
       verifyRawSignature(
         raw,
         overDigest: digest,
         hashFunction: params.hashFunction,
-        profile: result.profile,
-        publicKey: result.publicKey
+        profile: profile,
+        publicKey: publicKey
       )
     else {
       return nil

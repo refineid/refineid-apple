@@ -76,7 +76,7 @@ extension Token {
       guard state == .missing || state == .empty else { return }
       held.release(reason: state == .missing ? .slotMissing : .cardRemoved)
       if !keepsPin1 {
-        Pin1Memory.shared.clearAccepted(serial: serial)
+        Pin1Memory.shared.clear(serial: serial)
       }
     }
   }

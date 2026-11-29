@@ -68,8 +68,10 @@ internal enum OrganizationSignature {
     )
     let signature = try ReaderSignature.checkedWireSignature(
       from: raw, request: request, token: token)
-    if let acceptance = opening.acceptance {
+    if let acceptance = opening.acceptance, FreshPinRequirement.shared.permitsAcceptedPinCommit() {
       Pin1Memory.shared.commit(acceptance, after: opening.opened.pinState)
+    } else {
+      Pin1Memory.shared.clearCandidate(serial: serial)
     }
     return signature
   }

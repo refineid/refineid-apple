@@ -75,8 +75,10 @@ internal struct OrganizationFieldSignature {
       throw error
     }
     let signature = try sign(request, in: opening.opened.operations)
-    if let acceptance = opening.acceptance {
+    if let acceptance = opening.acceptance, FreshPinRequirement.shared.permitsAcceptedPinCommit() {
       Pin1Memory.shared.commit(acceptance, after: opening.opened.pinState)
+    } else {
+      Pin1Memory.shared.clearCandidate(serial: serial)
     }
     return signature
   }

@@ -348,8 +348,14 @@
         sendNative(cancelPayload).catch(() => {});
       }
     } else {
-      // Mark invalidated so a late iOS handoff reply does not install a stranded session.
+      // Mark invalidated so a late iOS handoff reply does not install a stranded session,
+      // and cancel any active iOS native token authentication bound to this tab.
       activeOp.tabInvalidated = true;
+      const cancelPayload = { command: "cancel-native", origin: activeOp.origin };
+      if (activeOp.tabId !== null) {
+        cancelPayload.tabId = activeOp.tabId;
+      }
+      sendNative(cancelPayload).catch(() => {});
     }
   }
 

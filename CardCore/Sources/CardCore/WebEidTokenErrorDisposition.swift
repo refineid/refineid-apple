@@ -12,13 +12,19 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
   case userCancelled
 
   /// Classifies a Security or CryptoTokenKit error pair `(domain, code)`.
+  ///
+  /// Only explicit cancellation codes map to `.userCancelled`. Authentication
+  /// failures (`errSecAuthFailed`, `TKError.authenticationFailed`) remain
+  /// `.nativeFatal` so wrong or blocked PIN refusals are never disguised as
+  /// user cancellation. Missing tokens and disallowed/unimplemented CTK UI
+  /// fall back cleanly to the containing RefineID app.
   public static func classify(domain: String, code: Int) -> Self {
     if domain == NSOSStatusErrorDomain {
       switch OSStatus(code) {
-      case errSecUserCanceled, errSecAuthFailed:
+      case errSecUserCanceled:
         return .userCancelled
 
-      case errSecItemNotFound:
+      case errSecItemNotFound, errSecInteractionNotAllowed, errSecUnimplemented:
         return .fallbackToApp
 
       default:
@@ -27,10 +33,12 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
     }
     if domain == TKError.errorDomain {
       switch code {
-      case TKError.Code.canceledByUser.rawValue, TKError.Code.authenticationFailed.rawValue:
+      case TKError.Code.canceledByUser.rawValue:
         return .userCancelled
 
-      case TKError.Code.tokenNotFound.rawValue, TKError.Code.objectNotFound.rawValue:
+      case TKError.Code.tokenNotFound.rawValue,
+        TKError.Code.objectNotFound.rawValue,
+        TKError.Code.notImplemented.rawValue:
         return .fallbackToApp
 
       default:

@@ -99,7 +99,7 @@ extension CardOperations {
       let trailingOffset = ReadOffset(value: UInt16(DocumentNumber.characterCount)),
       let oneByte = ExpectedResponseLength(count: 1)
     else {
-      throw CardOperationError.readFailed(.emptyFile)
+      preconditionFailure("Static EstEID document-number read parameters must be valid")
     }
     let exact = try transmit(.readBinary(offset: start, expectedLength: exactLength))
     guard exact.statusWord == .success || exact.statusWord == .endOfFile else {
@@ -109,8 +109,11 @@ extension CardOperations {
       throw CardOperationError.readFailed(.emptyFile)
     }
     let trailing = try transmit(.readBinary(offset: trailingOffset, expectedLength: oneByte))
-    if trailing.statusWord == .success, !trailing.payload.isEmpty {
+    guard trailing.payload.isEmpty else {
       throw CardOperationError.tokenInfoMalformed
+    }
+    guard trailing.statusWord == .endOfFile || trailing.statusWord == .wrongParametersP1P2 else {
+      throw CardOperationError.readFailed(.unexpectedStatus(trailing.statusWord))
     }
     return exact.payload
   }

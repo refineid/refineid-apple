@@ -72,6 +72,9 @@ public enum StatusWord: Equatable, Sendable {
   /// `6700`: wrong length.
   case wrongLength
 
+  /// `6B00`: wrong parameters P1-P2 (for example a READ BINARY offset past EOF).
+  case wrongParametersP1P2
+
   /// One-to-one classifications; the `63Cx` counter family is handled
   /// separately because it carries a value.
   private static let simpleClassifications: [UInt16: Self] = [
@@ -79,6 +82,7 @@ public enum StatusWord: Equatable, Sendable {
     Iso7816Values.swEndOfFile: .endOfFile,
     Iso7816Values.swAuthenticationFailed: .authenticationFailed,
     Iso7816Values.swWrongLength: .wrongLength,
+    Iso7816Values.swWrongParametersP1P2: .wrongParametersP1P2,
     Iso7816Values.swSecurityNotSatisfied: .securityNotSatisfied,
     Iso7816Values.swConditionsNotSatisfied: .conditionsNotSatisfied,
     Iso7816Values.swAuthenticationBlocked: .authenticationBlocked,
@@ -139,6 +143,9 @@ public enum StatusWord: Equatable, Sendable {
 
     case .wrongLength:
       Iso7816Values.swWrongLength
+
+    case .wrongParametersP1P2:
+      Iso7816Values.swWrongParametersP1P2
     }
   }
 

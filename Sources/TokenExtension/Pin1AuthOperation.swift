@@ -67,6 +67,7 @@ internal final class Pin1AuthOperation: TKTokenSmartCardPINAuthOperation {
   }
 
   override internal func finish() throws {
+    defer { pin = nil }
     guard let enteredPin = pin, !enteredPin.isEmpty else {
       throw TKError(.authenticationFailed)
     }

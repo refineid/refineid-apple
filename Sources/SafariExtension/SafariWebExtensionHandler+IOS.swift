@@ -12,6 +12,7 @@
   extension SafariWebExtensionHandler {
     private static let pollCommandName = "poll"
     private static let cancelCommandName = "cancel"
+    private static let cancelNativeCommandName = "cancel-native"
 
     private static func handoffMetadata(for command: WebEidCommand) -> (
       origin: String, action: WebEidDebugTraceEvent.Action
@@ -112,6 +113,13 @@
       context: NSExtensionContext
     ) -> Bool {
       guard let rawCommand = message["command"] as? String else { return false }
+      if rawCommand == Self.cancelNativeCommandName {
+        if let rawOrigin = message["origin"] as? String {
+          Self.cancelActiveNativeAuth(origin: rawOrigin, tabId: message["tabId"] as? Int)
+        }
+        Self.complete(context, dictionary: ["cancelled": true])
+        return true
+      }
       guard rawCommand == Self.pollCommandName || rawCommand == Self.cancelCommandName else {
         return false
       }

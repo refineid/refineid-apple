@@ -13,6 +13,7 @@ extension CertificateFacts {
     internal var timestampingUsage = TimestampingUsage.absent
     internal var basicConstraints = BasicConstraints.absent
     internal var timestampingKeyUsage = TimestampingKeyUsage.absent
+    internal var authenticationKeyUsage = TimestampingKeyUsage.absent
   }
 
   /// What one extension says about the timestamping EKU.
@@ -171,11 +172,13 @@ extension CertificateFacts {
         facts.basicConstraints = .invalid
       }
     }
-    if let keyUsage = Self.timestampingKeyUsage(of: entry, in: der) {
+    if let keyUsage = Self.keyUsageProfiles(of: entry, in: der) {
       if facts.timestampingKeyUsage == .absent {
-        facts.timestampingKeyUsage = keyUsage
+        facts.timestampingKeyUsage = keyUsage.timestamping
+        facts.authenticationKeyUsage = keyUsage.authentication
       } else {
         facts.timestampingKeyUsage = .invalid
+        facts.authenticationKeyUsage = .invalid
       }
     }
   }
@@ -287,35 +290,43 @@ extension CertificateFacts {
     return reader.isAtEnd ? .certificateAuthority : .invalid
   }
 
-  /// KeyUsage in one extension, or nil when it is another OID.
-  private static func timestampingKeyUsage(
+  /// KeyUsage verdicts in one extension, or nil when it is another OID.
+  private static func keyUsageProfiles(
     of entry: DerReader.Element,
     in der: Data
-  ) -> TimestampingKeyUsage? {
+  ) -> (timestamping: TimestampingKeyUsage, authentication: TimestampingKeyUsage)? {
     guard
       let value = Self.extensionPayload(
         entry, identifier: SignOids.keyUsage, in: der
       )
     else { return nil }
-    guard case .value(let encoded) = value else { return .invalid }
+    guard case .value(let encoded) = value else { return (.invalid, .invalid) }
     var wrapped = DerReader(encoded)
     guard
       let bits = wrapped.next(),
       bits.tag == DerValues.tagBitString,
       wrapped.isAtEnd
-    else { return .invalid }
+    else { return (.invalid, .invalid) }
     let content = wrapped.contentData(of: bits)
     guard
       let unusedBits = content.first,
       unusedBits < UInt8.bitWidth,
       let usages = content.dropFirst().first,
       let lastUsageByte = content.last
-    else { return .invalid }
+    else { return (.invalid, .invalid) }
     let unusedMask = UInt8.max >> (UInt8.bitWidth - Int(unusedBits))
-    guard lastUsageByte & unusedMask == 0 else { return .invalid }
+    guard lastUsageByte & unusedMask == 0 else { return (.invalid, .invalid) }
     let permitsSignature = usages & Self.timestampSigningUsageMask != 0
     let assertsCaRole = usages & Self.certificateAuthorityUsageMask != 0
-    return permitsSignature && !assertsCaRole ? .compatible : .incompatible
+    let timestamping: TimestampingKeyUsage =
+      permitsSignature && !assertsCaRole ? .compatible : .incompatible
+    let permitsDigitalSignature = usages & Self.digitalSignatureKeyUsageBit != 0
+    let assertsNonRepudiation = usages & Self.contentCommitmentKeyUsageBit != 0
+    let authentication: TimestampingKeyUsage =
+      permitsDigitalSignature && !assertsNonRepudiation && !assertsCaRole
+      ? .compatible
+      : .incompatible
+    return (timestamping, authentication)
   }
 
   /// Parses one named certificate extension while preserving malformed

@@ -49,6 +49,10 @@ public struct CertificateFacts {
   /// The KeyUsage verdict used for timestamp-signature authorization.
   internal let timestampingKeyUsage: TimestampingKeyUsage
 
+  /// The KeyUsage verdict used for end-entity authentication authorization
+  /// (`digitalSignature` without `contentCommitment`/non-repudiation or CA roles).
+  internal let authenticationKeyUsage: TimestampingKeyUsage
+
   /// Whether issuer and subject names are identical.
   ///
   /// This is only a structural self-issued fact. A chain walker must still
@@ -63,6 +67,14 @@ public struct CertificateFacts {
   /// beside the card's own leaves when naming the holder.
   public var isCertificateAuthority: Bool {
     basicConstraints == .certificateAuthority
+  }
+
+  /// Whether this certificate is an end-entity authentication leaf whose
+  /// RFC 5280 KeyUsage authorizes `digitalSignature` without
+  /// `contentCommitment` (non-repudiation) or CA/CRL signing.
+  public var isAuthenticationLeaf: Bool {
+    self.authenticationKeyUsage == .compatible
+      && self.basicConstraints.isPermittedTimestampSigner
   }
 
   /// Whether this certificate has the non-trust profile required of an
@@ -118,6 +130,7 @@ public struct CertificateFacts {
     self.hasTimestampingExtendedKeyUsage = extensions.timestampingUsage == .valid
     self.basicConstraints = extensions.basicConstraints
     self.timestampingKeyUsage = extensions.timestampingKeyUsage
+    self.authenticationKeyUsage = extensions.authenticationKeyUsage
   }
 
   /// The subjectPublicKey bits, dropping the unused-bits count.

@@ -162,9 +162,11 @@ extension CardCredentialsView {
           synchronizeIdentityState()
         }
         .task(id: readerHolderReadKey) {
-          readerHolders = await readerModel?.holderNames() ?? []
+          let holders = await readerModel?.holderNames() ?? []
+          guard !Task.isCancelled else { return }
+          readerHolders = holders
           #if REFINEID_LOCAL_CARD
-            if !readerHolders.isEmpty {
+            if !holders.isEmpty {
               primingModel.clearFailure()
             }
           #endif

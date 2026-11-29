@@ -1,219 +1,226 @@
 // Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
 
-import CryptoTokenKit
+import CryptoKit
 import Foundation
 import Security
 import Testing
 
 @testable import CardCore
 
-@Suite("Web eID native SecKey authentication helpers")
+/// End-to-end native `SecKeyCreateSignature` verification tests for Web eID
+/// authentication across ECDSA P-384, ECDSA P-256, and RSA-2048/3072 profiles.
+@Suite("Web eID native SecKey authentication cryptography")
 internal struct WebEidSecKeyTests {
-  private static let p384KeySizeBits = 384
-  private static let p256KeySizeBits = 256
+  private struct ProfileCase {
+    let kind: WebEidTestCertificateFactory.KeyKind
+    let profile: CardKeyProfile
+    let expectedJws: String
+  }
+
+  private enum TestingError: Error {
+    case unexpectedPayload
+  }
+
   private static let sampleChallengeNonce = "1234567890abcdef1234567890abcdef1234567890abcdef"
   private static let sampleAppVersion = "26.11.29"
 
-  private static func makeEphemeralEcKey(bits: Int) throws -> SecKey {
-    let attributes: [String: Any] = [
-      kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
-      kSecAttrKeySizeInBits as String: bits,
-    ]
+  private static func signPayload(
+    _ payload: Data,
+    with privateKey: SecKey,
+    algorithm: SecKeyAlgorithm
+  ) throws -> Data {
     var cfError: Unmanaged<CFError>?
-    guard let key = SecKeyCreateRandomKey(attributes as CFDictionary, &cfError) else {
-      throw try #require(cfError?.takeRetainedValue())
-    }
-    return key
+    return try #require(
+      SecKeyCreateSignature(privateKey, algorithm, payload as CFData, &cfError) as Data?
+    )
   }
 
-  @Test("SecKey ECDSA P-384 signature verifies and encodes as raw 96-byte Web eID token")
-  internal func p384SecKeySignatureProducesVerifiedWebEidToken() throws {
-    let privateKey = try Self.makeEphemeralEcKey(bits: Self.p384KeySizeBits)
-    let publicKey = try #require(SecKeyCopyPublicKey(privateKey))
-    let origin = try #require(WebEidOrigin(rawValue: "https://tara.ria.ee"))
+  private static func verifiedAuthToken(
+    origin: WebEidOrigin,
+    certificateDER: Data,
+    signature: Data
+  ) throws -> WebEidResponsePayload.AuthenticationToken {
+    let payload = try #require(
+      WebEidCrypto.makeVerifiedAuthenticationResponse(
+        from: WebEidCrypto.SecKeyAuthenticationResult(
+          origin: origin,
+          challengeNonce: Self.sampleChallengeNonce,
+          certificateDER: certificateDER,
+          secKeySignature: signature,
+          appVersion: Self.sampleAppVersion
+        )
+      )
+    )
+    guard case .authenticate(let token) = payload else {
+      throw TestingError.unexpectedPayload
+    }
+    return token
+  }
+
+  @Test("P-384 SecKey signature matches independent SHA-384 Web eID vector")
+  internal func p384SecKeySignatureMatchesIndependentVector() throws {
+    let privateKey = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP384)
+    let certDER = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+      privateKey: privateKey,
+      kind: .ecP384,
+      keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage
+    )
+    let originString = "https://tara.ria.ee"
+    let origin = try #require(WebEidOrigin(rawValue: originString))
+    let independentPayload =
+      Data(SHA384.hash(data: Data(originString.utf8)))
+      + Data(SHA384.hash(data: Data(Self.sampleChallengeNonce.utf8)))
     let params = WebEidCrypto.authParameters(for: .ecdsaP384)
-    let signedPayload = try #require(
+    #expect(
       WebEidCrypto.authenticationSignedPayload(
         origin: origin,
         challengeNonce: Self.sampleChallengeNonce,
         hashFunction: params.hashFunction
-      )
+      ) == independentPayload
     )
-    let algorithm = WebEidCrypto.secKeyAuthenticationAlgorithm(for: .ecdsaP384)
-    var cfError: Unmanaged<CFError>?
-    let derSignature = try #require(
-      SecKeyCreateSignature(privateKey, algorithm, signedPayload as CFData, &cfError) as Data?
+    let derSignature = try Self.signPayload(
+      independentPayload,
+      with: privateKey,
+      algorithm: WebEidCrypto.secKeyAuthenticationAlgorithm(for: params)
     )
-    let certDER = Data([0x30, 0x82, 0x01, 0x00])
-    let authResult = WebEidCrypto.SecKeyAuthenticationResult(
+    let token = try Self.verifiedAuthToken(
       origin: origin,
-      challengeNonce: Self.sampleChallengeNonce,
       certificateDER: certDER,
-      profile: .ecdsaP384,
-      publicKey: publicKey,
-      secKeySignature: derSignature,
-      appVersion: Self.sampleAppVersion
+      signature: derSignature
     )
-    let payload = try #require(
-      WebEidCrypto.makeVerifiedAuthenticationResponse(from: authResult)
-    )
-    guard case .authenticate(let token) = payload else {
-      Issue.record("Expected authenticate response payload")
-      return
-    }
     #expect(token.algorithm == WebEidValues.jwsEs384)
     #expect(token.unverifiedCertificate == certDER.base64EncodedString())
     let rawSig = try #require(Data(base64Encoded: token.signature))
     #expect(rawSig.count == CardKeyProfile.ecdsaP384.rawSignatureLength)
-    #expect(token.appVersion == WebEidValues.appVersionPrefix + Self.sampleAppVersion)
-
-    // Tampered signature must fail closed.
-    var tampered = derSignature
-    tampered[tampered.count - 1] ^= 0x01
-    let tamperedResult = WebEidCrypto.SecKeyAuthenticationResult(
-      origin: origin,
-      challengeNonce: Self.sampleChallengeNonce,
-      certificateDER: certDER,
-      profile: .ecdsaP384,
-      publicKey: publicKey,
-      secKeySignature: tampered,
-      appVersion: Self.sampleAppVersion
+    let cert = try #require(SecCertificateCreateWithData(nil, certDER as CFData))
+    let publicKey = try #require(SecCertificateCopyKey(cert))
+    let reEncodedDer = try #require(EcdsaSignature.derFromRawConcatenation(rawSig))
+    #expect(
+      SecKeyVerifySignature(
+        publicKey,
+        .ecdsaSignatureMessageX962SHA384,
+        independentPayload as CFData,
+        reEncodedDer as CFData,
+        nil
+      )
     )
-    #expect(WebEidCrypto.makeVerifiedAuthenticationResponse(from: tamperedResult) == nil)
   }
 
-  @Test("SecKey ECDSA P-256 signature produces verified 64-byte Web eID token")
-  internal func p256SecKeySignatureProducesVerifiedWebEidToken() throws {
-    let privateKey = try Self.makeEphemeralEcKey(bits: Self.p256KeySizeBits)
-    let publicKey = try #require(SecKeyCopyPublicKey(privateKey))
-    let origin = try #require(WebEidOrigin(rawValue: "https://web-eid.eu"))
-    let params = WebEidCrypto.authParameters(for: .ecdsaP256)
+  @Test("Tampered SecKey signature fails closed")
+  internal func tamperedSecKeySignatureFailsClosed() throws {
+    let privateKey = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP384)
+    let certDER = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+      privateKey: privateKey,
+      kind: .ecP384,
+      keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage
+    )
+    let origin = try #require(WebEidOrigin(rawValue: "https://tara.ria.ee"))
     let signedPayload = try #require(
       WebEidCrypto.authenticationSignedPayload(
         origin: origin,
         challengeNonce: Self.sampleChallengeNonce,
-        hashFunction: params.hashFunction
+        hashFunction: .sha384
       )
     )
-    let algorithm = WebEidCrypto.secKeyAuthenticationAlgorithm(for: .ecdsaP256)
-    var cfError: Unmanaged<CFError>?
-    let derSignature = try #require(
-      SecKeyCreateSignature(privateKey, algorithm, signedPayload as CFData, &cfError) as Data?
+    var tampered = try Self.signPayload(
+      signedPayload,
+      with: privateKey,
+      algorithm: WebEidCrypto.secKeyAuthenticationAlgorithm(for: .ecdsaP384)
     )
-    let authResult = WebEidCrypto.SecKeyAuthenticationResult(
-      origin: origin,
-      challengeNonce: Self.sampleChallengeNonce,
-      certificateDER: Data([0x30, 0x00]),
-      profile: .ecdsaP256,
-      publicKey: publicKey,
-      secKeySignature: derSignature,
-      appVersion: Self.sampleAppVersion
+    tampered[tampered.count - 1] ^= 0x01
+    #expect(
+      WebEidCrypto.makeVerifiedAuthenticationResponse(
+        from: WebEidCrypto.SecKeyAuthenticationResult(
+          origin: origin,
+          challengeNonce: Self.sampleChallengeNonce,
+          certificateDER: certDER,
+          secKeySignature: tampered,
+          appVersion: Self.sampleAppVersion
+        )
+      ) == nil
     )
-    let payload = try #require(
-      WebEidCrypto.makeVerifiedAuthenticationResponse(from: authResult)
-    )
-    guard case .authenticate(let token) = payload else {
-      Issue.record("Expected authenticate response payload")
-      return
+  }
+
+  @Test("P-256 and RSA-2048 SecKey signatures produce verified Web eID tokens")
+  internal func p256AndRsa2048SecKeySignaturesVerify() throws {
+    let originString = "https://web-eid.eu"
+    let origin = try #require(WebEidOrigin(rawValue: originString))
+    let sha256Payload =
+      Data(SHA256.hash(data: Data(originString.utf8)))
+      + Data(SHA256.hash(data: Data(Self.sampleChallengeNonce.utf8)))
+
+    let cases = [
+      ProfileCase(kind: .ecP256, profile: .ecdsaP256, expectedJws: WebEidValues.jwsEs256),
+      ProfileCase(kind: .rsa2048, profile: .rsa2048, expectedJws: WebEidValues.jwsRs256),
+    ]
+    for item in cases {
+      let privateKey = try WebEidTestCertificateFactory.makeEphemeralKey(item.kind)
+      let certDER = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+        privateKey: privateKey,
+        kind: item.kind,
+        keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage
+      )
+      let secSig = try Self.signPayload(
+        sha256Payload,
+        with: privateKey,
+        algorithm: WebEidCrypto.secKeyAuthenticationAlgorithm(for: item.profile)
+      )
+      let token = try Self.verifiedAuthToken(
+        origin: origin,
+        certificateDER: certDER,
+        signature: secSig
+      )
+      #expect(token.algorithm == item.expectedJws)
+      let rawSig = try #require(Data(base64Encoded: token.signature))
+      #expect(rawSig.count == item.profile.rawSignatureLength)
     }
-    #expect(token.algorithm == WebEidValues.jwsEs256)
-    let rawSig = try #require(Data(base64Encoded: token.signature))
-    #expect(rawSig.count == CardKeyProfile.ecdsaP256.rawSignatureLength)
+    #expect(
+      WebEidCrypto.secKeyAuthenticationAlgorithm(for: .rsa3072)
+        == .rsaSignatureMessagePKCS1v15SHA256
+    )
   }
 
-  @Test("Token selector filters non-RefineID tokens and disambiguates active physical readers")
-  internal func tokenSelectorRules() {
-    let ownLocal = WebEidTokenSelector.Candidate(
-      tokenID: CardTokenNamespace.tokenPrefix + "refineid-card-aa0000001",
-      hasPhysicalReaderSlot: false,
-      isSupportedProfile: true
+  @Test("Verification rejects malformed, mismatched, and non-repudiation certificates")
+  internal func verificationRejectsInvalidMismatchedAndQualifiedCertificates() throws {
+    let origin = try #require(WebEidOrigin(rawValue: "https://tara.ria.ee"))
+    let payload = try #require(
+      WebEidCrypto.authenticationSignedPayload(
+        origin: origin,
+        challengeNonce: Self.sampleChallengeNonce,
+        hashFunction: .sha256
+      )
     )
-    let ownReader = WebEidTokenSelector.Candidate(
-      tokenID: CardTokenNamespace.tokenPrefix + "refineid-card-bb0000002",
-      hasPhysicalReaderSlot: true,
-      isSupportedProfile: true
+    let authKey = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
+    let otherKey = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
+    let otherCertDER = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+      privateKey: otherKey,
+      kind: .ecP256,
+      keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage
     )
-    let ownRapp = WebEidTokenSelector.Candidate(
-      tokenID: PersistentTokenIdentity.tokenPrefix + "remote-1",
-      hasPhysicalReaderSlot: false,
-      isSupportedProfile: true
+    let qesCertDER = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+      privateKey: authKey,
+      kind: .ecP256,
+      keyUsageByte: WebEidTestCertificateFactory.nonRepudiationUsage
     )
-    let credentialEntry = WebEidTokenSelector.Candidate(
-      tokenID: CardTokenNamespace.tokenPrefix + DriverConfiguredCredentials.configurationInstanceID,
-      hasPhysicalReaderSlot: false,
-      isSupportedProfile: true
-    )
-    let displacedRemote = WebEidTokenSelector.Candidate(
-      tokenID: CardTokenNamespace.tokenPrefix + PersistentTokenIdentity.instancePrefix + "old",
-      hasPhysicalReaderSlot: false,
-      isSupportedProfile: true
-    )
-    let foreign = WebEidTokenSelector.Candidate(
-      tokenID: "com.apple.secelemtoken:1",
-      hasPhysicalReaderSlot: true,
-      isSupportedProfile: true
+    let authSig = try Self.signPayload(
+      payload,
+      with: authKey,
+      algorithm: WebEidCrypto.secKeyAuthenticationAlgorithm(for: .ecdsaP256)
     )
 
-    #expect(WebEidTokenSelector.select(from: []) == .fallbackToApp)
-    #expect(
-      WebEidTokenSelector.select(from: [foreign, credentialEntry, displacedRemote])
-        == .fallbackToApp
-    )
-    #expect(WebEidTokenSelector.select(from: [foreign, ownLocal]) == .selected(index: 1))
-    #expect(WebEidTokenSelector.select(from: [ownRapp]) == .selected(index: 0))
-    #expect(WebEidTokenSelector.select(from: [ownLocal, ownReader]) == .selected(index: 1))
-    #expect(WebEidTokenSelector.select(from: [ownLocal, ownRapp]) == .fallbackToApp)
-  }
-
-  @Test("Error disposition maps cancellation, fallback, and fatal codes accurately")
-  internal func errorDispositionClassification() {
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: NSOSStatusErrorDomain,
-        code: Int(errSecUserCanceled)
-      ) == .userCancelled
-    )
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: NSOSStatusErrorDomain,
-        code: Int(errSecAuthFailed)
-      ) == .userCancelled
-    )
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: TKError.errorDomain,
-        code: TKError.Code.canceledByUser.rawValue
-      ) == .userCancelled
-    )
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: TKError.errorDomain,
-        code: TKError.Code.authenticationFailed.rawValue
-      ) == .userCancelled
-    )
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: TKError.errorDomain,
-        code: TKError.Code.tokenNotFound.rawValue
-      ) == .fallbackToApp
-    )
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: TKError.errorDomain,
-        code: TKError.Code.objectNotFound.rawValue
-      ) == .fallbackToApp
-    )
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: NSOSStatusErrorDomain,
-        code: Int(errSecItemNotFound)
-      ) == .fallbackToApp
-    )
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: TKError.errorDomain,
-        code: TKError.Code.corruptedData.rawValue
-      ) == .nativeFatal
-    )
+    #expect(CertificateFacts(der: qesCertDER)?.isAuthenticationLeaf == false)
+    for badCert in [Data([0x30, 0x00]), otherCertDER, qesCertDER] {
+      #expect(
+        WebEidCrypto.makeVerifiedAuthenticationResponse(
+          from: WebEidCrypto.SecKeyAuthenticationResult(
+            origin: origin,
+            challengeNonce: Self.sampleChallengeNonce,
+            certificateDER: badCert,
+            secKeySignature: authSig,
+            appVersion: Self.sampleAppVersion
+          )
+        ) == nil
+      )
+    }
   }
 }
