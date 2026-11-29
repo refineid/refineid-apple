@@ -102,7 +102,7 @@ internal struct WebEidSecKeyTests {
       extendedKeyUsageOids: [SignOids.clientAuthentication]
     )
     let originString = "https://tara.ria.ee"
-    let origin = try #require(WebEidOrigin(rawValue: originString))
+    let origin = try #require(WebEidOrigin(originString))
     let independentPayload =
       Data(SHA384.hash(data: Data(originString.utf8)))
       + Data(SHA384.hash(data: Data(Self.sampleChallengeNonce.utf8)))
@@ -150,7 +150,7 @@ internal struct WebEidSecKeyTests {
       kind: .ecP384,
       keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage
     )
-    let origin = try #require(WebEidOrigin(rawValue: "https://tara.ria.ee"))
+    let origin = try #require(WebEidOrigin("https://tara.ria.ee"))
     let signedPayload = try #require(
       WebEidCrypto.authenticationSignedPayload(
         origin: origin,
@@ -180,7 +180,7 @@ internal struct WebEidSecKeyTests {
   @Test("P-256, RSA-2048, and RSA-3072 SecKey signatures produce verified Web eID tokens")
   internal func p256AndRsaSecKeySignaturesVerifyEndToEnd() throws {
     let originString = "https://web-eid.eu"
-    let origin = try #require(WebEidOrigin(rawValue: originString))
+    let origin = try #require(WebEidOrigin(originString))
     let sha256Payload =
       Data(SHA256.hash(data: Data(originString.utf8)))
       + Data(SHA256.hash(data: Data(Self.sampleChallengeNonce.utf8)))
@@ -215,7 +215,7 @@ internal struct WebEidSecKeyTests {
 
   @Test("Verification rejects malformed, mismatched, QES, CA, and non-clientAuth EKU certificates")
   internal func verificationRejectsNonAuthenticationCertificates() throws {
-    let origin = try #require(WebEidOrigin(rawValue: "https://tara.ria.ee"))
+    let origin = try #require(WebEidOrigin("https://tara.ria.ee"))
     let payload = try #require(
       WebEidCrypto.authenticationSignedPayload(
         origin: origin,
