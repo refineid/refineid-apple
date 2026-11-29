@@ -67,14 +67,14 @@ internal struct OrganizationFieldSignature {
       throw TokenError.pinAlreadyRejected
     } catch let failure as PaceEstablishment.Failure {
       // A handshake that broke part way may have spent a try the card
-      // returns only on completion: an unverified candidate is dropped.
-      if allowCachedPin1 {
+      // returns only on completion: always drop an unverified candidate.
+      if origin == .candidate {
         Pin1Memory.shared.clearCandidate(serial: serial)
       }
       let refusal = OrganizationSignature.refusal(failure, pin: .pin1)
       throw refusal is PaceEstablishment.Failure ? TokenError.signRefused : refusal
     } catch {
-      if allowCachedPin1 {
+      if origin == .candidate {
         Pin1Memory.shared.clearCandidate(serial: serial)
       }
       throw error
@@ -82,6 +82,8 @@ internal struct OrganizationFieldSignature {
     let signature = try sign(request, in: opening.opened.operations)
     if allowCachedPin1, let acceptance = opening.acceptance {
       Pin1Memory.shared.commit(acceptance, after: opening.opened.pinState)
+    } else if origin == .candidate {
+      Pin1Memory.shared.clearCandidate(serial: serial)
     }
     return signature
   }

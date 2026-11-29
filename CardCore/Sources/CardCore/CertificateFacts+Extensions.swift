@@ -326,6 +326,8 @@ extension CertificateFacts {
     else { return (.invalid, .invalid) }
     let unusedMask = UInt8.max >> (UInt8.bitWidth - Int(unusedBits))
     guard lastUsageByte & unusedMask == 0 else { return (.invalid, .invalid) }
+    // RFC 5280 §4.2.1.3 requires at least one KeyUsage bit to be asserted when present.
+    guard content.dropFirst().contains(where: { $0 != 0 }) else { return (.invalid, .invalid) }
     let permitsSignature = usages & Self.timestampSigningUsageMask != 0
     let assertsCaRole = usages & Self.certificateAuthorityUsageMask != 0
     let timestamping: KeyUsageVerdict =

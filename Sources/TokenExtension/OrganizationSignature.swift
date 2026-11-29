@@ -27,19 +27,19 @@ internal enum OrganizationSignature {
   /// An authentication signature with the PIN 1-gated key.
   internal static func authenticate(
     on channel: SmartCardChannel,
-    enteredPin: String?,
-    allowCachedPin1: Bool,
+    pinPolicy: ReaderSignature.PinPolicy,
     request: SignRequest,
     token: Token
   ) throws -> Data {
     guard OrganizationCardSupport.isEnabled else {
       throw TokenError.organizationUnsupported
     }
-    let typed = try Self.typedPin1(enteredPin)
-    if !allowCachedPin1, typed == nil {
+    let typed = try Self.typedPin1(pinPolicy.enteredPin)
+    if !pinPolicy.allowCachedPin1, typed == nil {
       TokenLog.info("sign: fresh PIN 1 entry required for leased ceremony")
       throw TokenError.authenticationRequired
     }
+    try pinPolicy.beforePinCommand()
     let opening: OrganizationCardOpening.Pin1Opening
     do {
       opening = try OrganizationCardOpening.pin1(
@@ -75,7 +75,7 @@ internal enum OrganizationSignature {
     )
     let signature = try ReaderSignature.checkedWireSignature(
       from: raw, request: request, token: token)
-    if allowCachedPin1, let acceptance = opening.acceptance {
+    if pinPolicy.allowCachedPin1, let acceptance = opening.acceptance {
       Pin1Memory.shared.commit(acceptance, after: opening.opened.pinState)
     }
     return signature

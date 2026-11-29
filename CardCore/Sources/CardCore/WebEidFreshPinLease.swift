@@ -8,14 +8,16 @@ import Foundation
 /// Web eID extension before calling `SecKeyCreateSignature`.
 ///
 /// Binding the lease to `SHA-256(H(H(origin) || H(challengeNonce)))` guarantees
-/// that only the exact Web eID signing operation matches the lease, while the
-/// token extension also writes a single-use ``WebEidFreshPinReceipt`` confirming
-/// fresh-PIN authorization before Safari releases any signature.
+/// that only the exact Web eID signing operation matches the lease. When Safari
+/// cancels or times out before `SecKeyCreateSignature` returns, it atomically
+/// marks the lease revoked (`isRevoked == true`) so in-flight token callbacks
+/// abort with cancellation instead of falling through to cache-eligible signing.
 public struct WebEidFreshPinLease: Codable, Equatable, Sendable {
   private enum CodingKeys: String, CodingKey {
     case leaseID = "leaseID"
     case digestSHA256 = "digestSHA256"
     case expiresAt = "expiresAt"
+    case isRevoked = "isRevoked"
   }
 
   /// Unique identifier for one in-Safari Web eID authentication ceremony.
@@ -27,11 +29,22 @@ public struct WebEidFreshPinLease: Codable, Equatable, Sendable {
   /// Wall-clock expiry matching the Web eID signing deadline.
   public let expiresAt: Date
 
-  /// Creates a lease bound to `signingDigest` (stored only as its SHA-256 hash).
+  /// Whether Safari explicitly cancelled or timed out this ceremony.
+  public let isRevoked: Bool
+
+  /// Creates an active lease bound to `signingDigest` (stored only as its SHA-256 hash).
   public init(leaseID: UUID, signingDigest: Data, expiresAt: Date) {
     self.leaseID = leaseID
     self.digestSHA256 = Data(SHA256.hash(data: signingDigest))
     self.expiresAt = expiresAt
+    self.isRevoked = false
+  }
+
+  private init(leaseID: UUID, digestSHA256: Data, expiresAt: Date, isRevoked: Bool) {
+    self.leaseID = leaseID
+    self.digestSHA256 = digestSHA256
+    self.expiresAt = expiresAt
+    self.isRevoked = isRevoked
   }
 
   /// Decodes a persisted lease, rejecting truncated or oversized digest fields.
@@ -40,6 +53,7 @@ public struct WebEidFreshPinLease: Codable, Equatable, Sendable {
     let decodedLeaseID = try container.decode(UUID.self, forKey: .leaseID)
     let decodedDigest = try container.decode(Data.self, forKey: .digestSHA256)
     let decodedExpiry = try container.decode(Date.self, forKey: .expiresAt)
+    let decodedRevoked = try container.decodeIfPresent(Bool.self, forKey: .isRevoked) ?? false
     guard decodedDigest.count == WebEidValues.freshPinDigestByteCount else {
       throw DecodingError.dataCorruptedError(
         forKey: .digestSHA256,
@@ -50,6 +64,18 @@ public struct WebEidFreshPinLease: Codable, Equatable, Sendable {
     self.leaseID = decodedLeaseID
     self.digestSHA256 = decodedDigest
     self.expiresAt = decodedExpiry
+    self.isRevoked = decodedRevoked
+  }
+
+  /// Returns a revoked copy preserving `leaseID` and `digestSHA256` so in-flight
+  /// token retries recognize cancellation instead of falling back to mTLS.
+  public func revoked() -> Self {
+    Self(
+      leaseID: leaseID,
+      digestSHA256: digestSHA256,
+      expiresAt: expiresAt,
+      isRevoked: true
+    )
   }
 
   /// Whether `signingDigest` matches this lease's SHA-256 digest binding.

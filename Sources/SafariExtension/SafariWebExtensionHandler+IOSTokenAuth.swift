@@ -11,22 +11,11 @@
   /// Native iOS in-Safari Web eID authentication via `SecKeyCreateSignature` on
   /// published local RefineID CryptoTokenKit identities (`com.apple.token`).
   ///
-  /// When a single local RefineID authentication identity (or a uniquely active
-  /// USB-C reader card) is registered in `com.apple.token`, signing directly
-  /// invokes Apple's system PIN and NFC sheets on top of Safari with no app
-  /// switch. Before calling `SecKeyCreateSignature`, the handler writes an
-  /// immutable per-ceremony, digest-bound ``WebEidFreshPinLease`` to the shared
-  /// App Group container, and refuses to release any returned signature unless
-  /// `RefineIDTokenExtension` writes a matching single-use
-  /// ``WebEidFreshPinReceipt`` attesting fresh-PIN authorization for that exact
-  /// ceremony, digest, signature, and certificate.
+  /// Delegates lease publication, positive single-use receipt verification,
+  /// signature verification, and deadline adjudication to
+  /// ``WebEidNativeCeremonyRunner`` so the exact production ceremony wiring is
+  /// directly unit-tested in `CardCoreTests`.
   extension SafariWebExtensionHandler {
-    private struct PreparedSigningInput {
-      let signedPayload: Data
-      let expectedDigest: Data
-      let algorithm: SecKeyAlgorithm
-    }
-
     private static let secKeyQueue = DispatchQueue(
       label: "fi.refineid.webeid.ios-seckey",
       qos: .userInitiated
@@ -51,7 +40,6 @@
         return
       }
       active.armTimeout {
-        Self.releaseActiveSlot(authID: active.authID)
         Self.completeTimeoutIfUnclaimed(active)
       }
       Self.secKeyQueue.async {
@@ -143,107 +131,86 @@
       return version.flatMap { $0.isEmpty ? nil : $0 } ?? WebEidValues.compatibleProtocolVersion
     }
 
-    private static func prepareSigningInput(
-      for profile: CardKeyProfile,
-      request: IOSTokenAuthRequest
-    ) -> PreparedSigningInput? {
-      let params = WebEidCrypto.authParameters(for: profile)
-      guard
-        let signedPayload = WebEidCrypto.authenticationSignedPayload(
-          origin: request.origin,
-          challengeNonce: request.challengeNonce,
-          hashFunction: params.hashFunction
-        ),
-        let expectedDigest = WebEidCrypto.authenticationDigest(
-          origin: request.origin,
-          challengeNonce: request.challengeNonce,
-          hashFunction: params.hashFunction
-        ),
-        let algorithm = WebEidCrypto.secKeyAuthenticationAlgorithm(for: params)
-      else {
-        return nil
-      }
-      return PreparedSigningInput(
-        signedPayload: signedPayload,
-        expectedDigest: expectedDigest,
-        algorithm: algorithm
-      )
-    }
-
     private static func performNativeTokenAuthentication(
       identity: ResolvedTokenIdentity,
       active: ActiveNativeAuth,
       request: IOSTokenAuthRequest
     ) {
-      guard !active.isFinished else { return }
-      let remaining = active.remainingTimeoutSeconds()
-      guard remaining > 0 else {
-        Self.completeTimeoutIfUnclaimed(active)
-        return
-      }
-      guard let prepared = Self.prepareSigningInput(for: identity.profile, request: request) else {
-        Self.completeErrorIfWithinDeadline(
-          active: active,
-          code: .nativeFatal,
-          message: "Could not prepare Web eID authentication payload"
-        )
-        return
-      }
-      let lease = WebEidFreshPinLease(
-        leaseID: UUID(),
-        signingDigest: prepared.expectedDigest,
-        expiresAt: Date().addingTimeInterval(remaining)
+      let ceremonyRequest = WebEidNativeCeremonyRunner.Request(
+        origin: request.origin,
+        challengeNonce: request.challengeNonce,
+        certificateDER: identity.certificateDER,
+        profile: identity.profile,
+        appVersion: Self.currentAppVersion()
       )
-      guard WebEidFreshPinLeaseStore.shared.writeLease(lease) else {
-        Self.handoffIfUnclaimed(active: active, request: request)
-        return
+      let dependencies = WebEidNativeCeremonyRunner.Dependencies(
+        leaseStore: .shared,
+        gate: active.gate,
+        onLeaseInstalled: { leaseID in active.setActiveLeaseID(leaseID) },
+        onLeaseCleared: { leaseID in active.clearActiveLeaseID(leaseID) }
+      )
+      let outcome = WebEidNativeCeremonyRunner.run(
+        request: ceremonyRequest,
+        dependencies: dependencies
+      ) { _, signedPayload, algorithm in
+        Self.signWithSecKey(identity.privateKey, algorithm: algorithm, payload: signedPayload)
       }
-      active.setActiveLeaseID(lease.leaseID)
-      defer {
-        active.clearActiveLeaseID(lease.leaseID)
-        WebEidFreshPinLeaseStore.shared.removeLease(leaseID: lease.leaseID)
-        WebEidFreshPinLeaseStore.shared.removeReceipt(leaseID: lease.leaseID)
+      Self.deliverCeremonyOutcome(outcome, active: active, request: request)
+    }
+
+    private static func signWithSecKey(
+      _ privateKey: SecKey,
+      algorithm: SecKeyAlgorithm,
+      payload: Data
+    ) -> Result<Data, NSError> {
+      var cfError: Unmanaged<CFError>?
+      let signature = SecKeyCreateSignature(privateKey, algorithm, payload as CFData, &cfError)
+      let signatureError = cfError?.takeRetainedValue()
+      if let signatureData = signature as Data? {
+        return .success(signatureData)
       }
-      guard !active.isFinished, active.remainingTimeoutSeconds() > 0 else {
-        Self.completeTimeoutIfUnclaimed(active)
-        return
+      if let nsError = signatureError as Error? as NSError? {
+        return .failure(nsError)
       }
-      Self.executeSecKeySignature(
-        prepared: prepared,
-        lease: lease,
-        identity: identity,
-        active: active,
-        request: request
+      return .failure(
+        NSError(domain: NSOSStatusErrorDomain, code: Int(errSecInternalComponent))
       )
     }
 
-    private static func executeSecKeySignature(
-      prepared: PreparedSigningInput,
-      lease: WebEidFreshPinLease,
-      identity: ResolvedTokenIdentity,
+    private static func deliverCeremonyOutcome(
+      _ outcome: WebEidNativeCeremonyRunner.Outcome,
       active: ActiveNativeAuth,
       request: IOSTokenAuthRequest
     ) {
-      var cfError: Unmanaged<CFError>?
-      let signature = SecKeyCreateSignature(
-        identity.privateKey,
-        prepared.algorithm,
-        prepared.signedPayload as CFData,
-        &cfError
-      )
-      // Consume retained error immediately so a winning timeout never leaks it.
-      let signatureError = cfError?.takeRetainedValue()
-      if let signatureData = signature as Data? {
-        Self.verifyAndCompleteSignature(
-          signatureData,
-          lease: lease,
-          identity: identity,
-          active: active,
-          request: request
-        )
+      switch outcome {
+      case .alreadyClaimed:
         return
+
+      case .timedOut:
+        active.cancelTimeout()
+        Self.releaseActiveSlot(authID: active.authID)
+        Self.deliverTimeout(active)
+
+      case .fallbackToApp(let remaining):
+        active.cancelTimeout()
+        Self.traceDebug(.iosSecKeyFallback)
+        Self.forwardToContainingApp(
+          command: request.command,
+          timeoutSeconds: remaining,
+          tabId: request.tabId,
+          context: request.extensionContext
+        )
+
+      case .error(let code, let message):
+        active.cancelTimeout()
+        Self.traceDebug(.iosSecKeyAuth(errorCode: code))
+        Self.completeError(request.extensionContext, code: code, message: message)
+
+      case .completed(let payload):
+        active.cancelTimeout()
+        Self.traceDebug(.iosSecKeyAuth(errorCode: nil))
+        Self.complete(request.extensionContext, dictionary: payload.toDictionary())
       }
-      Self.handleSecKeyFailure(signatureError, active: active, request: request)
     }
 
     private static func deliverTimeout(_ active: ActiveNativeAuth) {
@@ -258,8 +225,8 @@
     }
 
     private static func completeTimeoutIfUnclaimed(_ active: ActiveNativeAuth) {
-      active.revokeActiveLease()
       guard active.claimTimeout() else { return }
+      Self.releaseActiveSlot(authID: active.authID)
       Self.deliverTimeout(active)
     }
 
@@ -273,6 +240,7 @@
         return
 
       case .timedOut:
+        Self.releaseActiveSlot(authID: active.authID)
         Self.deliverTimeout(active)
 
       case .proceed:
@@ -290,6 +258,7 @@
         return
 
       case .timedOut:
+        Self.releaseActiveSlot(authID: active.authID)
         Self.deliverTimeout(active)
 
       case .proceed(let remaining):
@@ -299,95 +268,6 @@
           timeoutSeconds: remaining,
           tabId: request.tabId,
           context: request.extensionContext
-        )
-      }
-    }
-
-    private static func verifyAndCompleteSignature(
-      _ signatureData: Data,
-      lease: WebEidFreshPinLease,
-      identity: ResolvedTokenIdentity,
-      active: ActiveNativeAuth,
-      request: IOSTokenAuthRequest
-    ) {
-      // Require positive single-use confirmation from RefineIDTokenExtension
-      // before releasing any signature so a missed lease read or warm PIN cache
-      // can never produce silent Web eID authentication.
-      guard let receipt = WebEidFreshPinLeaseStore.shared.takeReceipt(leaseID: lease.leaseID) else {
-        Self.handoffIfUnclaimed(active: active, request: request)
-        return
-      }
-      guard
-        receipt.matches(
-          lease: lease,
-          signature: signatureData,
-          certificateDER: identity.certificateDER
-        )
-      else {
-        Self.completeErrorIfWithinDeadline(
-          active: active,
-          code: .nativeFatal,
-          message: "Fresh PIN confirmation did not match this Web eID ceremony"
-        )
-        return
-      }
-      let result = WebEidCrypto.SecKeyAuthenticationResult(
-        origin: request.origin,
-        challengeNonce: request.challengeNonce,
-        certificateDER: identity.certificateDER,
-        secKeySignature: signatureData,
-        appVersion: Self.currentAppVersion()
-      )
-      let payload = WebEidCrypto.makeVerifiedAuthenticationResponse(from: result)
-      switch active.claimIfWithinDeadline() {
-      case .alreadyClaimed:
-        return
-
-      case .timedOut:
-        Self.deliverTimeout(active)
-
-      case .proceed:
-        guard let payload else {
-          Self.traceDebug(.iosSecKeyAuth(errorCode: .nativeFatal))
-          Self.completeError(
-            request.extensionContext,
-            code: .nativeFatal,
-            message: "Authentication signature verification failed"
-          )
-          return
-        }
-        Self.traceDebug(.iosSecKeyAuth(errorCode: nil))
-        Self.complete(request.extensionContext, dictionary: payload.toDictionary())
-      }
-    }
-
-    private static func handleSecKeyFailure(
-      _ error: CFError?,
-      active: ActiveNativeAuth,
-      request: IOSTokenAuthRequest
-    ) {
-      let disposition: WebEidTokenErrorDisposition
-      if let nsError = error as Error? as NSError? {
-        disposition = WebEidTokenErrorDisposition.classify(nsError)
-      } else {
-        disposition = .nativeFatal
-      }
-      switch disposition {
-      case .fallbackToApp:
-        Self.handoffIfUnclaimed(active: active, request: request)
-
-      case .userCancelled:
-        Self.completeErrorIfWithinDeadline(
-          active: active,
-          code: .userCancelled,
-          message: "User cancelled the Web eID request"
-        )
-
-      case .nativeFatal:
-        Self.completeErrorIfWithinDeadline(
-          active: active,
-          code: .nativeFatal,
-          message: "Could not complete Web eID authentication"
         )
       }
     }

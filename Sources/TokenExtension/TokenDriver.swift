@@ -290,13 +290,14 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     let leaseSnapshot = activeLeaseSnapshot()
     let isPendingSign = PendingSigningState.shared.hasPendingSign(
       for: match.chipSerial,
-      activeLeaseIDs: leaseSnapshot.activeLeaseIDs
+      activeLeaseIDs: leaseSnapshot.activeLeaseIDs,
+      allowUnleased: !leaseSnapshot.suppressesCachedPin1
     )
     let needsSigningField = resolveSigningNeed(
       serial: match.chipSerial,
       isRegistrationField: match.isRegistrationField,
       isPendingSign: isPendingSign,
-      suppressCachedPin: leaseSnapshot.hasUnreadableOrActiveLease
+      suppressCachedPin: leaseSnapshot.suppressesCachedPin1
     )
     TokenLog.trace(
       "mintFromPrime: signing field needed=\(needsSigningField) (pendingSign=\(isPendingSign))"

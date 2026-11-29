@@ -14,6 +14,11 @@ internal struct WebEidTokenSelectorTests {
   private static let localCardB = CardTokenNamespace.tokenPrefix + "refineid-card-bb0000002"
   private static let localCardC = CardTokenNamespace.tokenPrefix + "refineid-card-cc0000003"
   private static let remoteCard = PersistentTokenIdentity.tokenPrefix + "remote-1"
+  private static let deepChainDepth = 10
+
+  private static func classify(_ domain: String, _ code: Int) -> WebEidTokenErrorDisposition {
+    WebEidTokenErrorDisposition.classify(domain: domain, code: code)
+  }
 
   @Test("Token prefixes end with the CTK colon separator and match credential entry exactly")
   internal func tokenPrefixAndCredentialEntryMatching() {
@@ -28,35 +33,25 @@ internal struct WebEidTokenSelectorTests {
   @Test("Selector filters non-auth roles, foreign providers, duplicates, and unresolved items")
   internal func tokenSelectorFiltersRolesAndUnresolved() {
     let ownLocalAuth = WebEidTokenSelector.Candidate(
-      tokenID: Self.localCardA,
-      slotTransport: .nonReader,
-      isAuthenticationIdentity: true
+      tokenID: Self.localCardA, slotTransport: .nonReader, isAuthenticationIdentity: true
     )
     let ownLocalSign = WebEidTokenSelector.Candidate(
-      tokenID: Self.localCardA,
-      slotTransport: .nonReader,
-      isAuthenticationIdentity: false
+      tokenID: Self.localCardA, slotTransport: .nonReader, isAuthenticationIdentity: false
     )
     let ownLocalUnresolved = WebEidTokenSelector.Candidate(
-      tokenID: Self.localCardC,
-      slotTransport: .nonReader,
-      isAuthenticationIdentity: false,
-      isUnresolved: true
+      tokenID: Self.localCardC, slotTransport: .nonReader,
+      isAuthenticationIdentity: false, isUnresolved: true
     )
     let credentialEntry = WebEidTokenSelector.Candidate(
       tokenID: CardTokenNamespace.tokenPrefix + DriverConfiguredCredentials.configurationInstanceID,
-      slotTransport: .nonReader,
-      isAuthenticationIdentity: true
+      slotTransport: .nonReader, isAuthenticationIdentity: true
     )
     let displacedRemote = WebEidTokenSelector.Candidate(
       tokenID: CardTokenNamespace.tokenPrefix + PersistentTokenIdentity.instancePrefix + "old",
-      slotTransport: .nonReader,
-      isAuthenticationIdentity: true
+      slotTransport: .nonReader, isAuthenticationIdentity: true
     )
     let foreign = WebEidTokenSelector.Candidate(
-      tokenID: "com.apple.secelemtoken:1",
-      slotTransport: .reader,
-      isAuthenticationIdentity: true
+      tokenID: "com.apple.secelemtoken:1", slotTransport: .reader, isAuthenticationIdentity: true
     )
 
     #expect(WebEidTokenSelector.select(from: []) == .fallbackToApp)
@@ -80,24 +75,19 @@ internal struct WebEidTokenSelectorTests {
   @Test("Selector hands off remote or unknown multi-card tokens and disambiguates readers")
   internal func tokenSelectorDisambiguatesReadersAndRemoteTokens() {
     let ownLocalAuth = WebEidTokenSelector.Candidate(
-      tokenID: Self.localCardA,
-      slotTransport: .nonReader,
-      isAuthenticationIdentity: true
+      tokenID: Self.localCardA, slotTransport: .nonReader, isAuthenticationIdentity: true
     )
     let ownUnknownTransport = WebEidTokenSelector.Candidate(
-      tokenID: Self.localCardC,
-      slotTransport: .unknown,
-      isAuthenticationIdentity: true
+      tokenID: Self.localCardC, slotTransport: .unknown, isAuthenticationIdentity: true
     )
     let ownReader = WebEidTokenSelector.Candidate(
-      tokenID: Self.localCardB,
-      slotTransport: .reader,
-      isAuthenticationIdentity: true
+      tokenID: Self.localCardB, slotTransport: .reader, isAuthenticationIdentity: true
+    )
+    let ownSecondReader = WebEidTokenSelector.Candidate(
+      tokenID: Self.localCardC, slotTransport: .reader, isAuthenticationIdentity: true
     )
     let ownRapp = WebEidTokenSelector.Candidate(
-      tokenID: Self.remoteCard,
-      slotTransport: .nonReader,
-      isAuthenticationIdentity: true
+      tokenID: Self.remoteCard, slotTransport: .nonReader, isAuthenticationIdentity: true
     )
 
     #expect(WebEidTokenSelector.select(from: [ownRapp]) == .fallbackToApp)
@@ -105,102 +95,46 @@ internal struct WebEidTokenSelectorTests {
     #expect(WebEidTokenSelector.select(from: [ownLocalAuth, ownRapp]) == .fallbackToApp)
     #expect(WebEidTokenSelector.select(from: [ownLocalAuth, ownReader]) == .selected(index: 1))
     #expect(WebEidTokenSelector.select(from: [ownRapp, ownReader]) == .selected(index: 1))
-    // Unknown transport on a second local identity prevents preferring the reader.
+    #expect(WebEidTokenSelector.select(from: [ownReader, ownSecondReader]) == .fallbackToApp)
     #expect(WebEidTokenSelector.select(from: [ownUnknownTransport, ownReader]) == .fallbackToApp)
   }
 
-  @Test("Error disposition classifies Security OSStatus codes")
-  internal func errorDispositionClassifiesSecurityCodes() {
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: NSOSStatusErrorDomain,
-        code: Int(errSecUserCanceled)
-      ) == .userCancelled
-    )
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: NSOSStatusErrorDomain,
-        code: Int(errSecAuthFailed)
-      ) == .nativeFatal
-    )
+  @Test("Error disposition classifies Security, LocalAuthentication, and CryptoTokenKit codes")
+  internal func errorDispositionClassifiesPlatformCodes() {
+    #expect(Self.classify(NSOSStatusErrorDomain, Int(errSecUserCanceled)) == .userCancelled)
+    #expect(Self.classify(NSOSStatusErrorDomain, Int(errSecAuthFailed)) == .nativeFatal)
     let fallbackOsStatuses = [
-      Int(errSecItemNotFound),
-      Int(errSecInteractionNotAllowed),
-      Int(errSecUnimplemented),
-      Int(errSecMissingEntitlement),
-      Int(errSecNotAvailable),
+      Int(errSecItemNotFound), Int(errSecInteractionNotAllowed), Int(errSecUnimplemented),
+      Int(errSecMissingEntitlement), Int(errSecNotAvailable),
     ]
     for code in fallbackOsStatuses {
-      #expect(
-        WebEidTokenErrorDisposition.classify(
-          domain: NSOSStatusErrorDomain,
-          code: code
-        ) == .fallbackToApp
-      )
+      #expect(Self.classify(NSOSStatusErrorDomain, code) == .fallbackToApp)
     }
-  }
 
-  @Test("Error disposition classifies LocalAuthentication codes")
-  internal func errorDispositionClassifiesLocalAuthCodes() {
-    for code in [
+    let cancelCodes = [
       LAError.userCancel.rawValue,
       LAError.systemCancel.rawValue,
       LAError.appCancel.rawValue,
-    ] {
-      #expect(
-        WebEidTokenErrorDisposition.classify(
-          domain: LAError.errorDomain,
-          code: code
-        ) == .userCancelled
-      )
+    ]
+    for code in cancelCodes {
+      #expect(Self.classify(LAError.errorDomain, code) == .userCancelled)
     }
+    #expect(Self.classify(LAError.errorDomain, LAError.notInteractive.rawValue) == .fallbackToApp)
     #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: LAError.errorDomain,
-        code: LAError.notInteractive.rawValue
-      ) == .fallbackToApp
+      Self.classify(LAError.errorDomain, LAError.authenticationFailed.rawValue) == .nativeFatal
     )
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: LAError.errorDomain,
-        code: LAError.authenticationFailed.rawValue
-      ) == .nativeFatal
-    )
-  }
 
-  @Test("Error disposition classifies CryptoTokenKit codes")
-  internal func errorDispositionClassifiesTokenKitCodes() {
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: TKError.errorDomain,
-        code: TKError.Code.canceledByUser.rawValue
-      ) == .userCancelled
-    )
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: TKError.errorDomain,
-        code: TKError.Code.authenticationFailed.rawValue
-      ) == .nativeFatal
-    )
-    let fallbackTokenCodes = [
+    let tkDomain = TKError.errorDomain
+    #expect(Self.classify(tkDomain, TKError.Code.canceledByUser.rawValue) == .userCancelled)
+    #expect(Self.classify(tkDomain, TKError.Code.authenticationFailed.rawValue) == .nativeFatal)
+    #expect(Self.classify(tkDomain, TKError.Code.corruptedData.rawValue) == .nativeFatal)
+    for code in [
       TKError.Code.tokenNotFound.rawValue,
       TKError.Code.objectNotFound.rawValue,
       TKError.Code.notImplemented.rawValue,
-    ]
-    for code in fallbackTokenCodes {
-      #expect(
-        WebEidTokenErrorDisposition.classify(
-          domain: TKError.errorDomain,
-          code: code
-        ) == .fallbackToApp
-      )
+    ] {
+      #expect(Self.classify(TKError.errorDomain, code) == .fallbackToApp)
     }
-    #expect(
-      WebEidTokenErrorDisposition.classify(
-        domain: TKError.errorDomain,
-        code: TKError.Code.corruptedData.rawValue
-      ) == .nativeFatal
-    )
   }
 
   @Test("Error disposition walks wrapped NSError chains with explicit security precedence")
@@ -210,8 +144,7 @@ internal struct WebEidTokenSelectorTests {
       code: Int(errSecInternalComponent),
       userInfo: [
         NSUnderlyingErrorKey: NSError(
-          domain: TKError.errorDomain,
-          code: TKError.Code.canceledByUser.rawValue
+          domain: TKError.errorDomain, code: TKError.Code.canceledByUser.rawValue
         )
       ]
     )
@@ -222,30 +155,39 @@ internal struct WebEidTokenSelectorTests {
       code: Int(errSecInternalComponent),
       userInfo: [
         NSUnderlyingErrorKey: NSError(
-          domain: TKError.errorDomain,
-          code: TKError.Code.tokenNotFound.rawValue
+          domain: TKError.errorDomain, code: TKError.Code.tokenNotFound.rawValue
         )
       ]
     )
     #expect(WebEidTokenErrorDisposition.classify(wrappedMissing) == .fallbackToApp)
 
-    // Explicit PIN refusal takes precedence over any cancellation or fallback in the chain.
     let authFailureOverCancel = NSError(
       domain: NSOSStatusErrorDomain,
       code: Int(errSecUserCanceled),
       userInfo: [
         NSMultipleUnderlyingErrorsKey: [
-          NSError(
-            domain: TKError.errorDomain,
-            code: TKError.Code.authenticationFailed.rawValue
-          ),
-          NSError(
-            domain: NSOSStatusErrorDomain,
-            code: Int(errSecItemNotFound)
-          ),
+          NSError(domain: TKError.errorDomain, code: TKError.Code.authenticationFailed.rawValue),
+          NSError(domain: NSOSStatusErrorDomain, code: Int(errSecItemNotFound)),
         ]
       ]
     )
     #expect(WebEidTokenErrorDisposition.classify(authFailureOverCancel) == .nativeFatal)
+  }
+
+  @Test("Error disposition fails closed on internal, unknown, out-of-range, and truncated chains")
+  internal func errorDispositionFailsClosedOnUnknownOutOfRangeAndDeepChains() {
+    #expect(Self.classify(NSOSStatusErrorDomain, Int(errSecInternalComponent)) == .nativeFatal)
+    #expect(Self.classify("fi.refineid.test.unknown", 1) == .nativeFatal)
+    #expect(Self.classify(NSOSStatusErrorDomain, Int.max) == .nativeFatal)
+
+    var deep = NSError(domain: NSOSStatusErrorDomain, code: Int(errSecItemNotFound))
+    for _ in 0..<Self.deepChainDepth {
+      deep = NSError(
+        domain: NSOSStatusErrorDomain,
+        code: Int(errSecInternalComponent),
+        userInfo: [NSUnderlyingErrorKey: deep]
+      )
+    }
+    #expect(WebEidTokenErrorDisposition.classify(deep) == .nativeFatal)
   }
 }

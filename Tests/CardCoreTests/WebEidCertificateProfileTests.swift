@@ -5,16 +5,54 @@ import Testing
 
 @testable import CardCore
 
-/// RFC 5280 authentication-leaf KeyUsage, ExtendedKeyUsage, and algorithm
-/// parameter edge-case tests.
+/// RFC 5280 authentication-leaf KeyUsage, ExtendedKeyUsage, BasicConstraints,
+/// and algorithm parameter edge-case tests.
 @Suite("Web eID certificate profile and algorithm edge cases")
 internal struct WebEidCertificateProfileTests {
   private static let nonZeroUnusedBitUsage: UInt8 = 0x81
   private static let sevenUnusedBits: UInt8 = 7
 
-  @Test("CertificateFacts accepts anyExtendedKeyUsage and critical clientAuth EKU")
-  internal func acceptsAnyEkuAndCriticalClientAuth() throws {
+  private static func makeProfile(
+    isCA: Bool = false,
+    keyUsageByte: UInt8? = WebEidTestCertificateFactory.digitalSignatureUsage,
+    keyUsageUnusedBitsOverride: UInt8? = nil,
+    extendedKeyUsageOids: [String] = [],
+    rawExtraExtendedKeyUsageEntries: [Data] = [],
+    includeEmptyExtendedKeyUsage: Bool = false,
+    criticalExtendedKeyUsage: Bool = false,
+    duplicateExtendedKeyUsage: Bool = false
+  ) -> WebEidTestCertificateFactory.ExtensionProfile {
+    WebEidTestCertificateFactory.ExtensionProfile(
+      isCA: isCA,
+      keyUsageByte: keyUsageByte,
+      keyUsageUnusedBitsOverride: keyUsageUnusedBitsOverride,
+      extendedKeyUsageOids: extendedKeyUsageOids,
+      rawExtraExtendedKeyUsageEntries: rawExtraExtendedKeyUsageEntries,
+      includeEmptyExtendedKeyUsage: includeEmptyExtendedKeyUsage,
+      criticalExtendedKeyUsage: criticalExtendedKeyUsage,
+      duplicateExtendedKeyUsage: duplicateExtendedKeyUsage
+    )
+  }
+
+  @Test("CertificateFacts accepts real-card KeyUsage combinations, anyEKU, and critical clientAuth")
+  internal func acceptsRealCardKeyUsagesAnyEkuAndCriticalClientAuth() throws {
     let key = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
+
+    for usage in [
+      WebEidTestCertificateFactory.digitalSignatureUsage,
+      WebEidTestCertificateFactory.digitalSignatureAndKeyEnciphermentUsage,
+      WebEidTestCertificateFactory.digitalSignatureAndKeyAgreementUsage,
+    ] {
+      let cert = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+        privateKey: key,
+        kind: .ecP256,
+        keyUsageByte: usage,
+        extendedKeyUsageOids: [SignOids.clientAuthentication]
+      )
+      let facts = try #require(CertificateFacts(der: cert))
+      #expect(facts.isAuthenticationLeaf)
+      #expect(!facts.hasMalformedAuthenticationProfile)
+    }
 
     let anyEkuCert = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
       privateKey: key,
@@ -29,14 +67,9 @@ internal struct WebEidCertificateProfileTests {
     let criticalCert = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
       privateKey: key,
       kind: .ecP256,
-      profile: WebEidTestCertificateFactory.ExtensionProfile(
-        keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
-        keyUsageUnusedBitsOverride: nil,
+      profile: Self.makeProfile(
         extendedKeyUsageOids: [SignOids.clientAuthentication],
-        rawExtraExtendedKeyUsageEntries: [],
-        includeEmptyExtendedKeyUsage: false,
-        criticalExtendedKeyUsage: true,
-        duplicateExtendedKeyUsage: false
+        criticalExtendedKeyUsage: true
       )
     )
     let criticalFacts = try #require(CertificateFacts(der: criticalCert))
@@ -44,39 +77,38 @@ internal struct WebEidCertificateProfileTests {
     #expect(!criticalFacts.hasMalformedAuthenticationProfile)
   }
 
-  @Test("CertificateFacts rejects missing KeyUsage, empty EKU, and duplicate EKU extensions")
-  internal func rejectsMissingKeyUsageAndMalformedEku() throws {
+  @Test("CertificateFacts rejects missing KeyUsage, BasicConstraints cA=TRUE, empty/duplicate EKU")
+  internal func rejectsMissingKeyUsageCaAndMalformedEku() throws {
     let key = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
 
     let missingKeyUsage = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
       privateKey: key,
       kind: .ecP256,
-      profile: WebEidTestCertificateFactory.ExtensionProfile(
+      profile: Self.makeProfile(
         keyUsageByte: nil,
-        keyUsageUnusedBitsOverride: nil,
-        extendedKeyUsageOids: [SignOids.clientAuthentication],
-        rawExtraExtendedKeyUsageEntries: [],
-        includeEmptyExtendedKeyUsage: false,
-        criticalExtendedKeyUsage: false,
-        duplicateExtendedKeyUsage: false
+        extendedKeyUsageOids: [SignOids.clientAuthentication]
       )
     )
     let missingFacts = try #require(CertificateFacts(der: missingKeyUsage))
     #expect(!missingFacts.isAuthenticationLeaf)
     #expect(!missingFacts.hasMalformedAuthenticationProfile)
 
+    let caCert = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+      privateKey: key,
+      kind: .ecP256,
+      profile: Self.makeProfile(
+        isCA: true,
+        extendedKeyUsageOids: [SignOids.clientAuthentication]
+      )
+    )
+    let caFacts = try #require(CertificateFacts(der: caCert))
+    #expect(!caFacts.isAuthenticationLeaf)
+    #expect(!caFacts.hasMalformedAuthenticationProfile)
+
     let emptyEku = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
       privateKey: key,
       kind: .ecP256,
-      profile: WebEidTestCertificateFactory.ExtensionProfile(
-        keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
-        keyUsageUnusedBitsOverride: nil,
-        extendedKeyUsageOids: [],
-        rawExtraExtendedKeyUsageEntries: [],
-        includeEmptyExtendedKeyUsage: true,
-        criticalExtendedKeyUsage: false,
-        duplicateExtendedKeyUsage: false
-      )
+      profile: Self.makeProfile(includeEmptyExtendedKeyUsage: true)
     )
     let emptyFacts = try #require(CertificateFacts(der: emptyEku))
     #expect(!emptyFacts.isAuthenticationLeaf)
@@ -85,13 +117,8 @@ internal struct WebEidCertificateProfileTests {
     let duplicateEku = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
       privateKey: key,
       kind: .ecP256,
-      profile: WebEidTestCertificateFactory.ExtensionProfile(
-        keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
-        keyUsageUnusedBitsOverride: nil,
+      profile: Self.makeProfile(
         extendedKeyUsageOids: [SignOids.clientAuthentication],
-        rawExtraExtendedKeyUsageEntries: [],
-        includeEmptyExtendedKeyUsage: false,
-        criticalExtendedKeyUsage: false,
         duplicateExtendedKeyUsage: true
       )
     )
@@ -112,14 +139,9 @@ internal struct WebEidCertificateProfileTests {
       let cert = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
         privateKey: key,
         kind: .ecP256,
-        profile: WebEidTestCertificateFactory.ExtensionProfile(
-          keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
-          keyUsageUnusedBitsOverride: nil,
+        profile: Self.makeProfile(
           extendedKeyUsageOids: [SignOids.clientAuthentication],
-          rawExtraExtendedKeyUsageEntries: [badOid],
-          includeEmptyExtendedKeyUsage: false,
-          criticalExtendedKeyUsage: false,
-          duplicateExtendedKeyUsage: false
+          rawExtraExtendedKeyUsageEntries: [badOid]
         )
       )
       let facts = try #require(CertificateFacts(der: cert))
@@ -128,42 +150,39 @@ internal struct WebEidCertificateProfileTests {
     }
   }
 
-  @Test("CertificateFacts distinguishes invalid non-zero unused bits from zero-padded KeyUsage")
-  internal func handlesKeyUsageBitStringUnusedBits() throws {
+  @Test("CertificateFacts rejects all-zero and non-zero unused KeyUsage bits, allows zero-padding")
+  internal func handlesKeyUsageBitStringUnusedBitsAndAllZero() throws {
     let key = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
 
-    // Non-zero trailing unused bits violate DER BIT STRING rules and flag malformed.
+    // RFC 5280 section 4.2.1.3 requires at least one KeyUsage bit to be asserted.
+    let allZero = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+      privateKey: key,
+      kind: .ecP256,
+      profile: Self.makeProfile(
+        keyUsageByte: WebEidTestCertificateFactory.allZeroKeyUsage,
+        keyUsageUnusedBitsOverride: 0
+      )
+    )
+    let allZeroFacts = try #require(CertificateFacts(der: allZero))
+    #expect(!allZeroFacts.isAuthenticationLeaf)
+    #expect(allZeroFacts.hasMalformedAuthenticationProfile)
+
     let badUnusedBits = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
       privateKey: key,
       kind: .ecP256,
-      profile: WebEidTestCertificateFactory.ExtensionProfile(
+      profile: Self.makeProfile(
         keyUsageByte: Self.nonZeroUnusedBitUsage,
-        keyUsageUnusedBitsOverride: Self.sevenUnusedBits,
-        extendedKeyUsageOids: [],
-        rawExtraExtendedKeyUsageEntries: [],
-        includeEmptyExtendedKeyUsage: false,
-        criticalExtendedKeyUsage: false,
-        duplicateExtendedKeyUsage: false
+        keyUsageUnusedBitsOverride: Self.sevenUnusedBits
       )
     )
     let badUnusedFacts = try #require(CertificateFacts(der: badUnusedBits))
     #expect(!badUnusedFacts.isAuthenticationLeaf)
     #expect(badUnusedFacts.hasMalformedAuthenticationProfile)
 
-    // Zero-padded non-canonical BIT STRING (00 80) has zeroed unused bits and
-    // stays accepted for real-world eID issuer compatibility.
     let nonCanonicalZeroPad = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
       privateKey: key,
       kind: .ecP256,
-      profile: WebEidTestCertificateFactory.ExtensionProfile(
-        keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
-        keyUsageUnusedBitsOverride: 0,
-        extendedKeyUsageOids: [],
-        rawExtraExtendedKeyUsageEntries: [],
-        includeEmptyExtendedKeyUsage: false,
-        criticalExtendedKeyUsage: false,
-        duplicateExtendedKeyUsage: false
-      )
+      profile: Self.makeProfile(keyUsageUnusedBitsOverride: 0)
     )
     let nonCanonicalFacts = try #require(CertificateFacts(der: nonCanonicalZeroPad))
     #expect(nonCanonicalFacts.isAuthenticationLeaf)

@@ -22,10 +22,11 @@ import Security
 /// the PIN before touching the card and reads nothing it was not
 /// already given.
 internal enum ReaderSignature {
-  /// Per-operation PIN entry and cache-reuse policy for reader signing.
+  /// Per-operation PIN entry, cache-reuse policy, and pre-PIN revalidation hook.
   internal struct PinPolicy {
     internal let enteredPin: String?
     internal let allowCachedPin1: Bool
+    internal let beforePinCommand: () throws -> Void
   }
 
   /// Unseals the channel if the card asks for it, then signs in it.
@@ -43,8 +44,7 @@ internal enum ReaderSignature {
     if case .organizationPin = unsealing {
       return try OrganizationSignature.authenticate(
         on: channel,
-        enteredPin: pinPolicy.enteredPin,
-        allowCachedPin1: pinPolicy.allowCachedPin1,
+        pinPolicy: pinPolicy,
         request: request,
         token: token
       )
@@ -156,6 +156,7 @@ internal enum ReaderSignature {
         allowCachedPin1: pinPolicy.allowCachedPin1,
         serial: serial
       )
+      try pinPolicy.beforePinCommand()
       raw = try Self.verifyAndComputeSignature(
         operations: operations,
         pin1: pin1,

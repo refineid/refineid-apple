@@ -120,13 +120,14 @@ internal struct FieldSignature {
       operations: operations,
       pin1: pin1,
       fingerprint: fingerprint,
-      allowCachedPin1: allowCachedPin1
+      origin: origin
     )
-    // The card verified the PIN: it is held as accepted when allowed and
-    // permitted by the probe, and otherwise any unleased candidate is dropped.
+    // The card verified the PIN: hold as accepted when allowed and permitted
+    // by the probe; otherwise always clear any unleased candidate so it cannot
+    // outlive VERIFY or Pin1Retention.
     if let acceptance {
       Pin1Memory.shared.commit(acceptance)
-    } else if allowCachedPin1 {
+    } else if origin == .candidate {
       Pin1Memory.shared.clearCandidate(serial: serial)
     }
     let raw = try operations.computeAuthenticationSignature(
@@ -147,7 +148,7 @@ internal struct FieldSignature {
     operations: CardOperations,
     pin1: consuming Pin1,
     fingerprint: PinFingerprint,
-    allowCachedPin1: Bool
+    origin: AuthorizedPin1.Origin
   ) throws {
     do {
       try operations.verifyPin1(pin1.consumeForSingleTransmission())
@@ -161,7 +162,7 @@ internal struct FieldSignature {
       TokenLog.error("sign: PIN1 invalidated")
       throw TokenError.signRefused
     } catch {
-      if allowCachedPin1 {
+      if origin == .candidate {
         Pin1Memory.shared.clearCandidate(serial: token.chipSerial)
       }
       throw error

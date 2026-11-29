@@ -15,14 +15,15 @@ import Testing
 internal struct WebEidCoordinatorGateTests {
   private static let maxCoordinatorEntries = 2
   private static let retentionSeconds: Int64 = 10
-  private static let expiryAdvanceSeconds: Int64 = 15
   private static let deadlineSeconds: Int64 = 30
   private static let pastDeadlineSeconds: Int64 = 35
   private static let tabOne = 101
   private static let tabTwo = 202
+  private static let concurrentRaceIterations = 24
+  private static let racerBranchCount = 3
 
-  @Test("Coordinator enforces live (requestId, origin, tabId) cancellation and drain handoff")
-  internal func coordinatorLiveCancellationAndDrain() {
+  @Test("Coordinator enforces live cancellation, drain handoff, and authID-scoped finishWorker")
+  internal func coordinatorLiveCancellationDrainAndForeignFinish() {
     typealias Key = WebEidNativeAuthCoordinator<String>.Key
     let coordinator = WebEidNativeAuthCoordinator<String>(
       earlyCancelRetentionSeconds: Self.retentionSeconds,
@@ -49,51 +50,54 @@ internal struct WebEidCoordinatorGateTests {
     #expect(coordinator.claim(authID: UUID(), key: nil, handle: "op-4", now: start) == .installed)
   }
 
-  @Test("Coordinator binds early cancels to full tuple and does not evict on duplicate refresh")
-  internal func coordinatorEarlyCancellationBindingAndNonEviction() {
+  @Test("Coordinator keeps oldest entry when refreshing newest at capacity and enforces exact tab")
+  internal func coordinatorEarlyCancelNonEvictionTabMatchingAndBoundary() {
     typealias Key = WebEidNativeAuthCoordinator<String>.Key
     let coordinator = WebEidNativeAuthCoordinator<String>(
       earlyCancelRetentionSeconds: Self.retentionSeconds,
       maxEarlyCancelEntries: Self.maxCoordinatorEntries
     )
     let start = ContinuousClock.now
-    let keyOne = Key(requestId: "req-1", origin: "https://tara.ria.ee", tabId: Self.tabOne)
-    let keyTwo = Key(requestId: "req-2", origin: "https://tara.ria.ee", tabId: nil)
-    let wrongTab = Key(requestId: "req-1", origin: "https://tara.ria.ee", tabId: Self.tabTwo)
+    let oldestKey = Key(requestId: "req-1", origin: "https://tara.ria.ee", tabId: Self.tabOne)
+    let newestKey = Key(requestId: "req-2", origin: "https://tara.ria.ee", tabId: nil)
+    let nilTab = Key(requestId: "req-1", origin: "https://tara.ria.ee", tabId: nil)
+    let numTab = Key(requestId: "req-2", origin: "https://tara.ria.ee", tabId: Self.tabOne)
 
-    // Fill to capacity (2) and refresh keyOne; keyTwo must NOT be evicted.
-    #expect(coordinator.cancel(key: keyOne, now: start) == nil)
-    #expect(coordinator.cancel(key: keyTwo, now: start + .seconds(1)) == nil)
-    #expect(coordinator.cancel(key: keyOne, now: start + .seconds(1)) == nil)
+    // Refreshing newestKey at full capacity must not evict oldestKey.
+    #expect(coordinator.cancel(key: oldestKey, now: start) == nil)
+    #expect(coordinator.cancel(key: newestKey, now: start + .seconds(1)) == nil)
+    #expect(coordinator.cancel(key: newestKey, now: start + .seconds(2)) == nil)
 
-    // Wrong tab never matches keyOne.
-    let wrongTabID = UUID()
+    let later = start + .seconds(3)
+    for wrongKey in [nilTab, numTab] {
+      let authID = UUID()
+      #expect(
+        coordinator.claim(authID: authID, key: wrongKey, handle: "op", now: later) == .installed
+      )
+      coordinator.finishWorker(authID: authID)
+    }
+
     #expect(
-      coordinator.claim(authID: wrongTabID, key: wrongTab, handle: "op-wrong", now: start)
-        == .installed
+      coordinator.claim(authID: UUID(), key: oldestKey, handle: "op-1", now: later)
+        == .earlyCancelled
     )
-    coordinator.finishWorker(authID: wrongTabID)
-
-    // Both keyOne and keyTwo survive and match once.
     #expect(
-      coordinator.claim(authID: UUID(), key: keyTwo, handle: "op-2", now: start) == .earlyCancelled
-    )
-    #expect(
-      coordinator.claim(authID: UUID(), key: keyOne, handle: "op-1", now: start) == .earlyCancelled
+      coordinator.claim(authID: UUID(), key: newestKey, handle: "op-2", now: later)
+        == .earlyCancelled
     )
 
-    // Expired early cancel is pruned.
-    let keyThree = Key(requestId: "req-3", origin: "https://tara.ria.ee", tabId: Self.tabOne)
-    #expect(coordinator.cancel(key: keyThree, now: start) == nil)
-    let afterExpiry = start + .seconds(Self.expiryAdvanceSeconds)
+    // Exact retention boundary (now == expiresAt) is pruned.
+    let boundaryKey = Key(requestId: "req-3", origin: "https://tara.ria.ee", tabId: Self.tabOne)
+    #expect(coordinator.cancel(key: boundaryKey, now: later) == nil)
+    let exactExpiry = later + .seconds(Self.retentionSeconds)
     #expect(
-      coordinator.claim(authID: UUID(), key: keyThree, handle: "op-3", now: afterExpiry)
+      coordinator.claim(authID: UUID(), key: boundaryKey, handle: "op-3", now: exactExpiry)
         == .installed
     )
   }
 
-  @Test("Completion gate samples clock inside lock for late errors and late cancellations")
-  internal func completionGateAdjudicatesLateErrorAndLateCancelAsTimedOut() {
+  @Test("Completion gate enforces deadline inside lock for timeout and cancellation")
+  internal func completionGateDeadlineAdjudication() {
     let start = ContinuousClock.now
     let clock = OSAllocatedUnfairLock(initialState: start)
     let gate = WebEidCompletionGate(
@@ -101,32 +105,53 @@ internal struct WebEidCoordinatorGateTests {
       now: { clock.withLock { $0 } }
     )
 
-    // Advance clock past deadline while timer is delayed -> late error yields timedOut.
-    clock.withLock { $0 = start + .seconds(Self.pastDeadlineSeconds) }
+    // Early claimTimeout before deadline is rejected without finishing the gate.
+    #expect(!gate.claimTimeout())
+    #expect(!gate.isFinished)
+
+    // Exact deadline (now == deadline) yields timedOut.
+    clock.withLock { $0 = start + .seconds(Self.deadlineSeconds) }
     #expect(gate.claimIfWithinDeadline() == .timedOut)
     #expect(gate.isFinished)
     #expect(!gate.claimTimeout())
-    #expect(gate.claimIfWithinDeadline() == .alreadyClaimed)
 
-    // Late cancellation after deadline also yields timedOut rather than proceed.
-    let cancelGate = WebEidCompletionGate(
+    let lateCancelGate = WebEidCompletionGate(
       deadline: start + .seconds(Self.deadlineSeconds),
-      now: { clock.withLock { $0 } }
+      now: { start + .seconds(Self.pastDeadlineSeconds) }
     )
-    #expect(cancelGate.claimCancellation() == .timedOut)
-    #expect(!cancelGate.claimTimeout())
+    #expect(lateCancelGate.claimCancellation() == .timedOut)
 
-    // Before deadline -> proceeds once and blocks subsequent timeout.
-    clock.withLock { $0 = start }
-    let liveGate = WebEidCompletionGate(
+    let earlyCancelGate = WebEidCompletionGate(
       deadline: start + .seconds(Self.deadlineSeconds),
-      now: { clock.withLock { $0 } }
+      now: { start }
     )
-    if case .proceed(let remaining) = liveGate.claimIfWithinDeadline() {
-      #expect(remaining > 0)
-    } else {
-      Issue.record("expected proceed before deadline")
+    let expectedRemaining = Double(Self.deadlineSeconds)
+    #expect(earlyCancelGate.claimCancellation() == .proceed(remainingSeconds: expectedRemaining))
+    #expect(earlyCancelGate.claimCancellation() == .alreadyClaimed)
+  }
+
+  @Test("Completion gate allows exactly one winner under concurrent timeout, cancel, and finish")
+  internal func completionGateConcurrentRaceSingleWinner() {
+    let start = ContinuousClock.now
+    let raceGate = WebEidCompletionGate(
+      deadline: start + .seconds(Self.deadlineSeconds),
+      now: { start + .seconds(Self.pastDeadlineSeconds) }
+    )
+    let winners = OSAllocatedUnfairLock(initialState: 0)
+    DispatchQueue.concurrentPerform(iterations: Self.concurrentRaceIterations) { index in
+      let won: Bool =
+        switch index % Self.racerBranchCount {
+        case 0:
+          raceGate.claimTimeout()
+        case 1:
+          raceGate.claimIfWithinDeadline() != .alreadyClaimed
+        default:
+          raceGate.claimCancellation() != .alreadyClaimed
+        }
+      if won {
+        winners.withLock { $0 += 1 }
+      }
     }
-    #expect(!liveGate.claimTimeout())
+    #expect(winners.withLock { $0 } == 1)
   }
 }

@@ -90,7 +90,7 @@ internal struct EstonianDocumentNumberSmFallbackTests {
   private static func makeSecureMessagingChannel(
     trailingStatus: Data,
     fault: SecureMessagingMirrorCard.Fault
-  ) throws -> SecureMessagingChannel {
+  ) throws -> (channel: SecureMessagingChannel, card: SecureMessagingMirrorCard) {
     let docBytes = Data(EstonianEidTestFixture.syntheticDocNumber2025.utf8)
     let card = SecureMessagingMirrorCard(
       encryptionKey: WireHex.data(Self.encryptionKeyHex),
@@ -112,11 +112,12 @@ internal struct EstonianDocumentNumberSmFallbackTests {
         macKey: WireHex.data(Self.macKeyHex)
       )
     )
-    return SecureMessagingChannel(wrapping: card, sessionKeys: keys)
+    return (SecureMessagingChannel(wrapping: card, sessionKeys: keys), card)
   }
 
   @Test
   internal func estonian2025DocumentNumberAcceptsEmpty6282And6B00EofProbesOnly() throws {
+    #expect(Self.wrongOffsetStatus == Data([0x6B, 0x00]))
     for eofStatus in [Self.endOfFileStatus, Self.wrongOffsetStatus] {
       let channel = try Self.makeFallbackChannel(trailingResponse: eofStatus)
       let operations = CardOperations(channel: channel, numbering: .estonian2025)
@@ -164,19 +165,29 @@ internal struct EstonianDocumentNumberSmFallbackTests {
 
   @Test
   internal func estonian2025DocumentNumberFallbackWorksOverAuthenticatedSecureMessaging() throws {
+    let expectedLengths: [UInt8?] = [
+      nil,
+      nil,
+      UInt8(DocumentNumber.probeReadCap),
+      0,
+      UInt8(DocumentNumber.characterCount),
+      1,
+      nil,
+    ]
     for trailingStatus in [Self.endOfFileStatus, Self.wrongOffsetStatus] {
-      let channel = try Self.makeSecureMessagingChannel(
+      let (channel, card) = try Self.makeSecureMessagingChannel(
         trailingStatus: trailingStatus,
         fault: .honest
       )
       let operations = CardOperations(channel: channel, numbering: .estonian2025)
       let number = try operations.readEstonian2025DocumentNumber()
       #expect(number.value == EstonianEidTestFixture.syntheticDocNumber2025)
+      #expect(card.receivedExpectedLengths == expectedLengths)
     }
 
     // Corrupting ONLY the trailing EOF probe's MAC (after selection and the
     // exact 9-byte read succeed honestly) must fail closed.
-    let tamperedChannel = try Self.makeSecureMessagingChannel(
+    let (tamperedChannel, _) = try Self.makeSecureMessagingChannel(
       trailingStatus: Self.endOfFileStatus,
       fault: .tamperedMacAt(responseIndex: Self.trailingProbeResponseIndex)
     )

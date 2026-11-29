@@ -12,30 +12,39 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
   case nativeFatal
   case userCancelled
 
+  private struct ErrorChainTraversal {
+    let pairs: [(String, Int)]
+    let truncated: Bool
+  }
+
   private static let maxUnderlyingErrorDepth = 8
 
   /// Classifies a full `NSError` chain with explicit security precedence.
   ///
   /// Walks `NSUnderlyingErrorKey` and `NSMultipleUnderlyingErrorsKey` up to
   /// `maxUnderlyingErrorDepth`:
-  ///
   /// 1. Explicit authentication/PIN refusal (`errSecAuthFailed`,
   ///    `TKError.authenticationFailed`, `LAError.authenticationFailed`) always
   ///    wins as `.nativeFatal`.
-  /// 2. Explicit user cancellation survives generic Security wrappers as
+  /// 2. Truncated chains fail closed as `.nativeFatal` so an unvisited PIN
+  ///    refusal cannot be downgraded to app handoff.
+  /// 3. Explicit user cancellation survives generic Security wrappers as
   ///    `.userCancelled`.
-  /// 3. Recoverable missing/non-interactive/unavailable errors map to
+  /// 4. Recoverable missing/non-interactive/unavailable errors map to
   ///    `.fallbackToApp`.
-  /// 4. Everything else fails closed as `.nativeFatal`.
+  /// 5. Everything else fails closed as `.nativeFatal`.
   public static func classify(_ error: NSError) -> Self {
-    let chain = Self.collectErrorChain(from: error)
-    if chain.contains(where: Self.isExplicitAuthenticationRefusal) {
+    let traversal = Self.collectErrorChain(from: error)
+    if traversal.pairs.contains(where: Self.isExplicitAuthenticationRefusal) {
       return .nativeFatal
     }
-    if chain.contains(where: Self.isExplicitCancellation) {
+    if traversal.truncated {
+      return .nativeFatal
+    }
+    if traversal.pairs.contains(where: Self.isExplicitCancellation) {
       return .userCancelled
     }
-    if chain.contains(where: Self.isRecoverableFallback) {
+    if traversal.pairs.contains(where: Self.isRecoverableFallback) {
       return .fallbackToApp
     }
     return .nativeFatal
@@ -57,28 +66,41 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
     return .nativeFatal
   }
 
-  private static func collectErrorChain(from root: NSError) -> [(String, Int)] {
+  private static func collectErrorChain(from root: NSError) -> ErrorChainTraversal {
     var result: [(String, Int)] = []
     var queue: [(NSError, Int)] = [(root, 0)]
+    var truncated = false
     while !queue.isEmpty {
       let (current, depth) = queue.removeFirst()
       result.append((current.domain, current.code))
-      guard depth < Self.maxUnderlyingErrorDepth else { continue }
-      if let underlying = current.userInfo[NSUnderlyingErrorKey] as? NSError {
-        queue.append((underlying, depth + 1))
+      let children = Self.underlyingChildren(of: current)
+      guard !children.isEmpty else { continue }
+      guard depth < Self.maxUnderlyingErrorDepth else {
+        truncated = true
+        continue
       }
-      if let multiple = current.userInfo[NSMultipleUnderlyingErrorsKey] as? [NSError] {
-        for child in multiple {
-          queue.append((child, depth + 1))
-        }
+      for child in children {
+        queue.append((child, depth + 1))
       }
     }
-    return result
+    return ErrorChainTraversal(pairs: result, truncated: truncated)
+  }
+
+  private static func underlyingChildren(of error: NSError) -> [NSError] {
+    var children: [NSError] = []
+    if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError {
+      children.append(underlying)
+    }
+    if let multiple = error.userInfo[NSMultipleUnderlyingErrorsKey] as? [NSError] {
+      children.append(contentsOf: multiple)
+    }
+    return children
   }
 
   private static func isExplicitAuthenticationRefusal(_ pair: (String, Int)) -> Bool {
     if pair.0 == NSOSStatusErrorDomain {
-      return OSStatus(pair.1) == errSecAuthFailed
+      guard let status = OSStatus(exactly: pair.1) else { return false }
+      return status == errSecAuthFailed
     }
     if pair.0 == TKError.errorDomain {
       return pair.1 == TKError.Code.authenticationFailed.rawValue
@@ -91,7 +113,8 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
 
   private static func isExplicitCancellation(_ pair: (String, Int)) -> Bool {
     if pair.0 == NSOSStatusErrorDomain {
-      return OSStatus(pair.1) == errSecUserCanceled
+      guard let status = OSStatus(exactly: pair.1) else { return false }
+      return status == errSecUserCanceled
     }
     if pair.0 == TKError.errorDomain {
       return pair.1 == TKError.Code.canceledByUser.rawValue
@@ -106,7 +129,8 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
 
   private static func isRecoverableFallback(_ pair: (String, Int)) -> Bool {
     if pair.0 == NSOSStatusErrorDomain {
-      switch OSStatus(pair.1) {
+      guard let status = OSStatus(exactly: pair.1) else { return false }
+      switch status {
       case errSecItemNotFound, errSecInteractionNotAllowed, errSecUnimplemented,
         errSecMissingEntitlement, errSecNotAvailable:
         return true

@@ -3,8 +3,9 @@
 import Foundation
 import os
 
-/// Single-winner completion gate that samples a single monotonic clock inside
-/// the completion lock for every transition (completion, cancellation, timeout).
+/// Single-winner completion gate that samples one monotonic `ContinuousClock`
+/// inside the completion lock for every transition (completion, cancellation,
+/// and timeout).
 public final class WebEidCompletionGate: Sendable {
   /// Atomic decision when claiming completion or cancellation.
   public enum Decision: Equatable, Sendable {
@@ -64,10 +65,12 @@ public final class WebEidCompletionGate: Sendable {
     claimIfWithinDeadline()
   }
 
-  /// Atomically claims timeout completion if no prior outcome won the gate.
+  /// Atomically claims timeout completion only when unclaimed AND the monotonic
+  /// clock has actually reached or passed `deadline`.
   public func claimTimeout() -> Bool {
     finished.withLock { already -> Bool in
       guard !already else { return false }
+      guard self.remainingSeconds(at: self.nowProvider()) <= 0 else { return false }
       already = true
       return true
     }

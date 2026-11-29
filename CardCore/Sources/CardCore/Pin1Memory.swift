@@ -9,10 +9,10 @@ import os
 /// Unleased mTLS entries (`entries`) and Web eID leased NFC candidates
 /// (`leasedCandidates`) occupy separate storage so a leased Web eID ceremony
 /// never overwrites an accepted mTLS PIN for the same card, and unleased
-/// callers never observe or consume leased candidates.
-///
-/// Values live only in zeroizing process memory and are never persisted.
-/// The CryptoTokenKit ``TokenInstanceID`` keys nothing here.
+/// callers never observe or consume leased candidates. Active physical reader
+/// insertions are tracked separately from the monotonic generation counter so
+/// removing a card invalidates reader-bound commits while allowing subsequent
+/// contactless NFC commits for the same card.
 public final class Pin1Memory: Sendable {
   // MARK: Nested Types
 
@@ -53,7 +53,7 @@ public final class Pin1Memory: Sendable {
   }
 
   /// A copy of a PIN taken before VERIFY consumes it, held as accepted
-  /// only when committed under the originating reader-insertion generation.
+  /// only when committed under the originating reader-insertion lifecycle.
   public struct Acceptance: Sendable {
     fileprivate let serial: ChipSerial
     fileprivate let digits: ZeroizingDigitStore
@@ -85,12 +85,14 @@ public final class Pin1Memory: Sendable {
     internal let serial: ChipSerial
     internal let operationID: UUID
     internal let digits: ZeroizingDigitStore
+    internal let expiresAt: Date
   }
 
   internal struct Storage {
     internal var entries: [ChipSerial: Entry] = [:]
     internal var leasedCandidates: [UUID: LeasedEntry] = [:]
-    internal var readerGenerations: [ChipSerial: UInt64] = [:]
+    internal var activeReaderGenerations: [ChipSerial: UInt64] = [:]
+    internal var nextReaderGeneration: [ChipSerial: UInt64] = [:]
   }
 
   // MARK: Static Properties
@@ -130,8 +132,6 @@ public final class Pin1Memory: Sendable {
   }
 
   /// Stages a typed, unverified unleased PIN for this card, replacing its value.
-  ///
-  /// Returns false and stages nothing when the digits are not a PIN 1.
   @discardableResult
   public func stageCandidate(
     digits: String,
@@ -224,8 +224,7 @@ public final class Pin1Memory: Sendable {
     return true
   }
 
-  /// Copies `pin` for acceptance bound explicitly to `target` (including its
-  /// originating `readerInsertion` generation), or nil when `probe` forbids holding.
+  /// Copies `pin` for acceptance bound explicitly to `target`.
   public func acceptance(
     of pin: borrowing Pin1,
     boundTo target: AcceptanceTarget,
@@ -257,25 +256,34 @@ public final class Pin1Memory: Sendable {
     )
   }
 
-  /// Holds the value as accepted once the card accepted it, when `probe`
-  /// permits holding; otherwise drops this card's unleased candidate.
+  /// Validates the originating reader lifecycle under lock before either
+  /// committing the accepted PIN or dropping a candidate on retention denial.
   public func commit(
     _ acceptance: Acceptance,
     after probe: RetryProbeOutcome,
     pristineAllowance: UInt8 = RetryCount.pristineAllowance
   ) {
-    guard Pin1Retention.permitsHolding(after: probe, allowance: pristineAllowance) else {
-      clearCandidate(serial: acceptance.serial)
-      return
+    let permitted = Pin1Retention.permitsHolding(after: probe, allowance: pristineAllowance)
+    storage.withLock { current in
+      guard current.activeReaderGenerations[acceptance.serial] == acceptance.readerGeneration
+      else {
+        return
+      }
+      if permitted {
+        current.entries[acceptance.serial] = Entry(
+          digits: acceptance.digits, state: .accepted(owner: acceptance.owner))
+      } else if current.entries[acceptance.serial]?.isCandidate == true {
+        current.entries[acceptance.serial] = nil
+      }
     }
-    commit(acceptance)
   }
 
   /// Holds the value as accepted once the card verified it, rejecting stale
-  /// acceptances whose originating reader-insertion generation no longer matches.
+  /// acceptances whose originating reader-insertion lifecycle no longer matches.
   public func commit(_ acceptance: Acceptance) {
     storage.withLock { current in
-      guard current.readerGenerations[acceptance.serial] == acceptance.readerGeneration else {
+      guard current.activeReaderGenerations[acceptance.serial] == acceptance.readerGeneration
+      else {
         return
       }
       current.entries[acceptance.serial] = Entry(

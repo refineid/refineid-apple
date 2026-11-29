@@ -42,13 +42,17 @@ internal final class PendingSigningState: @unchecked Sendable {
     return entries[PendingKey(serial: serial, leaseID: leaseID)] != nil
   }
 
-  /// Whether `serial` has either a live unleased pending sign (when no lease
-  /// is active) or a live pending sign matching one of `activeLeaseIDs`.
-  internal func hasPendingSign(for serial: ChipSerial, activeLeaseIDs: Set<UUID>) -> Bool {
+  /// Whether `serial` has either a live unleased pending sign (only when
+  /// `allowUnleased` is true) or a live pending sign matching `activeLeaseIDs`.
+  internal func hasPendingSign(
+    for serial: ChipSerial,
+    activeLeaseIDs: Set<UUID>,
+    allowUnleased: Bool
+  ) -> Bool {
     lock.lock()
     defer { lock.unlock() }
     pruneExpiredLocked(now: ContinuousClock.now)
-    if entries[PendingKey(serial: serial, leaseID: nil)] != nil {
+    if allowUnleased, entries[PendingKey(serial: serial, leaseID: nil)] != nil {
       return true
     }
     return entries.keys.contains { key in

@@ -6,8 +6,9 @@ import Foundation
   import Darwin
 #endif
 
-/// Low-level POSIX atomic file I/O (`0700` dir, `0600` `O_NOFOLLOW`, `fsync` +
-/// `rename`, short-read/EINTR loops) for ``WebEidFreshPinLeaseStore``.
+/// Low-level POSIX file I/O (`0700` dir, `0600` `O_NOFOLLOW`, exclusive `link`
+/// publication, atomic `rename`-based single-use claiming, and `EINTR`/short-read
+/// loops) for ``WebEidFreshPinLeaseStore``.
 extension WebEidFreshPinLeaseStore {
   internal static func leaseFileURL(in directory: URL, leaseID: UUID) -> URL {
     directory.appendingPathComponent(
@@ -28,6 +29,13 @@ extension WebEidFreshPinLeaseStore {
   internal static func isLeaseFileName(_ name: String) -> Bool {
     name.hasPrefix(WebEidValues.freshPinLeaseFilePrefix)
       && name.hasSuffix(WebEidValues.freshPinFileSuffix)
+  }
+
+  internal static func leaseID(fromLeaseFileName name: String) -> UUID? {
+    guard Self.isLeaseFileName(name) else { return nil }
+    let trimmed = name.dropFirst(WebEidValues.freshPinLeaseFilePrefix.count)
+      .dropLast(WebEidValues.freshPinFileSuffix.count)
+    return UUID(uuidString: String(trimmed))
   }
 
   internal static func ensurePrivateDirectory(_ directory: URL) -> Bool {
@@ -81,33 +89,22 @@ extension WebEidFreshPinLeaseStore {
     return collected.isEmpty ? nil : collected
   }
 
-  internal static func writePrivateAtomic(_ data: Data, to destination: URL) -> Bool {
-    let tempURL = destination.deletingLastPathComponent()
-      .appendingPathComponent(".\(UUID().uuidString).tmp", isDirectory: false)
-    let descriptor = open(
-      tempURL.path,
-      O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW,
-      mode_t(WebEidValues.bridgeFilePermissions)
-    )
-    guard descriptor >= 0 else { return false }
-    let written = data.withUnsafeBytes { raw -> Bool in
-      guard let base = raw.baseAddress else { return false }
-      var offset = 0
-      while offset < raw.count {
-        let count = write(descriptor, base.advanced(by: offset), raw.count - offset)
-        if count < 0 {
-          if errno == EINTR { continue }
-          return false
-        }
-        if count == 0 { return false }
-        offset += count
-      }
-      return true
+  /// Writes `data` to a private `0600` temp file and publishes it atomically
+  /// without replacing an existing destination (`link` fails with `EEXIST`).
+  internal static func writePrivateExclusive(_ data: Data, to destination: URL) -> Bool {
+    guard let tempURL = Self.writePrivateTempFile(data, in: destination.deletingLastPathComponent())
+    else {
+      return false
     }
-    let synced = written && fsync(descriptor) == 0
-    let closed = close(descriptor) == 0
-    guard synced, closed else {
-      unlink(tempURL.path)
+    defer { unlink(tempURL.path) }
+    return link(tempURL.path, destination.path) == 0
+  }
+
+  /// Writes `data` to a private `0600` temp file and atomically replaces
+  /// `destination` (used exclusively for transitioning a live lease to revoked).
+  internal static func writePrivateReplacing(_ data: Data, to destination: URL) -> Bool {
+    guard let tempURL = Self.writePrivateTempFile(data, in: destination.deletingLastPathComponent())
+    else {
       return false
     }
     guard rename(tempURL.path, destination.path) == 0 else {
@@ -117,11 +114,25 @@ extension WebEidFreshPinLeaseStore {
     return true
   }
 
+  /// Atomically claims `source` by renaming it to a unique private path so at
+  /// most one concurrent consumer can decode it, then unlinks the claimed copy.
+  internal static func takePrivateData(at source: URL) -> Data? {
+    let claimed = source.deletingLastPathComponent()
+      .appendingPathComponent(".\(UUID().uuidString).claimed", isDirectory: false)
+    guard rename(source.path, claimed.path) == 0 else { return nil }
+    defer { unlink(claimed.path) }
+    return Self.readPrivateData(at: claimed)
+  }
+
   internal static func sweepStaleFiles(in directory: URL, now: Date) {
     guard let entries = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else {
       return
     }
-    let cutoff = now.addingTimeInterval(-WebEidValues.staleBridgeFileAgeSeconds)
+    let maxSweepAge = max(
+      WebEidValues.staleBridgeFileAgeSeconds,
+      WebEidValues.maximumBridgeTimeoutSeconds + WebEidValues.responseDeliveryGraceSeconds
+    )
+    let cutoff = now.addingTimeInterval(-maxSweepAge)
     for name in entries where Self.isFreshPinFileName(name) {
       let url = directory.appendingPathComponent(name, isDirectory: false)
       guard
@@ -140,9 +151,38 @@ extension WebEidFreshPinLeaseStore {
     return try? JSONDecoder().decode(WebEidFreshPinLease.self, from: data)
   }
 
-  internal static func decodeReceipt(at url: URL) -> WebEidFreshPinReceipt? {
-    guard let data = Self.readPrivateData(at: url) else { return nil }
-    return try? JSONDecoder().decode(WebEidFreshPinReceipt.self, from: data)
+  internal static func decodeReceipt(from data: Data) -> WebEidFreshPinReceipt? {
+    try? JSONDecoder().decode(WebEidFreshPinReceipt.self, from: data)
+  }
+
+  private static func writePrivateTempFile(_ data: Data, in directory: URL) -> URL? {
+    let tempURL = directory.appendingPathComponent(".\(UUID().uuidString).tmp", isDirectory: false)
+    let descriptor = open(
+      tempURL.path,
+      O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW,
+      mode_t(WebEidValues.bridgeFilePermissions)
+    )
+    guard descriptor >= 0 else { return nil }
+    let written = data.withUnsafeBytes { raw -> Bool in
+      guard let base = raw.baseAddress else { return false }
+      var offset = 0
+      while offset < raw.count {
+        let count = write(descriptor, base.advanced(by: offset), raw.count - offset)
+        if count < 0 {
+          if errno == EINTR { continue }
+          return false
+        }
+        if count == 0 { return false }
+        offset += count
+      }
+      return true
+    }
+    let closed = close(descriptor) == 0
+    guard written, closed else {
+      unlink(tempURL.path)
+      return nil
+    }
+    return tempURL
   }
 
   private static func isFreshPinFileName(_ name: String) -> Bool {

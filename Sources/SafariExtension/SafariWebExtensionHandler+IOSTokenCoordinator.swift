@@ -96,7 +96,7 @@
         let alreadyFinished = gate.isFinished
         stateLock.unlock()
         if alreadyFinished {
-          WebEidFreshPinLeaseStore.shared.removeLease(leaseID: leaseID)
+          _ = WebEidFreshPinLeaseStore.shared.revokeLease(leaseID: leaseID)
         }
       }
 
@@ -108,15 +108,15 @@
         stateLock.unlock()
       }
 
-      /// Immediately removes any live lease file so the token extension aborts
-      /// before spending PIN 1 if Safari cancelled or timed out.
+      /// Atomically marks any live lease revoked so in-flight token retries
+      /// cancel instead of falling through to cache-eligible mTLS signing.
       internal func revokeActiveLease() {
         stateLock.lock()
         let leaseID = activeLeaseID
         activeLeaseID = nil
         stateLock.unlock()
         if let leaseID {
-          WebEidFreshPinLeaseStore.shared.removeLease(leaseID: leaseID)
+          _ = WebEidFreshPinLeaseStore.shared.revokeLease(leaseID: leaseID)
         }
       }
 
@@ -160,12 +160,14 @@
       guard let matched = Self.coordinator.cancel(key: key) else {
         return false
       }
-      matched.revokeActiveLease()
+      // Claim the completion gate before revoking the lease so a racing
+      // `setActiveLeaseID` sees `gate.isFinished == true` and also revokes it.
       switch matched.claimCancellation() {
       case .alreadyClaimed:
         return false
 
       case .timedOut:
+        matched.revokeActiveLease()
         matched.authContext.invalidate()
         Self.traceDebug(.iosSecKeyAuth(errorCode: .userTimeout))
         Self.completeError(
@@ -176,6 +178,7 @@
         return false
 
       case .proceed:
+        matched.revokeActiveLease()
         matched.authContext.invalidate()
         Self.traceDebug(.iosSecKeyAuth(errorCode: .userCancelled))
         Self.completeError(

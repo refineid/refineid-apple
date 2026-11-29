@@ -10,9 +10,19 @@ import Security
 ///
 /// Advertises the certificate-selected client-authentication shapes the card
 /// can sign, prompts for PIN1 through the system UI, and performs a signature.
+///
+/// The two transports part company at `signed`: the reader path opens a fresh
+/// exclusive session, probes the retry floor, runs VERIFY PIN1 + MSE:SET +
+/// PSO:CDS, and normalizes the signature; the contactless path runs inside the
+/// ~2-second field the mint held open, taking the PIN before touching the card
+/// and issuing no diagnostic APDUs inside the field.
+///
+/// Provenance: contactless ordering originates from the donor
+/// `platform/apple/RefineIDTokenExtension/TokenSession.swift` using CardCore's
+/// native PACE, secure messaging, and card operations.
 internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelegate {
   /// Synchronized session-local record of a PIN1 typed into this session's
-  /// system sheet, consumed atomically by the matching `sign` call.
+  /// system sheet, consumed atomically at entry to `sign`.
   internal struct CollectedPrompt {
     internal let digits: String
     internal let operationID: UUID
@@ -22,6 +32,7 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
 
   internal let promptLock = NSLock()
   internal var collectedPrompt: CollectedPrompt?
+  internal var didRejectFieldReuse = false
 
   /// PIN2 collected by a qualified `beginAuth`, consumed by the next
   /// qualified `sign` whatever its outcome (RAPP v26.11.8 §11 item 2).
@@ -40,13 +51,10 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     TokenLog.info("TokenSession.init: session=\(sessionID) token=\(tokenDesc)")
   }
 
-  /// How long something started at `instant` has taken, in milliseconds.
   private static func elapsed(since instant: ContinuousClock.Instant) -> String {
     TraceTiming.milliseconds(instant.duration(to: ContinuousClock.now))
   }
 
-  /// The key profile behind one published object ID, or nil for a key
-  /// this token did not publish.
   private static func profile(
     for keyObjectID: TKToken.ObjectID,
     of token: Token
@@ -66,6 +74,8 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
       throw TKError(.tokenNotFound)
     }
 
+    // Each published key names its own credential constraint so PIN1 and PIN2
+    // prompts can never cross-spend each other's retry counters.
     switch constraint as? String {
     case Pin2AuthOperation.signDataConstraint:
       TokenLog.notice(
@@ -121,34 +131,33 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     correlationID: String
   ) -> TKTokenAuthOperation {
     let serial = cardToken.chipSerial
-    let leaseSnapshot = currentLeaseSnapshot()
-    Pin1Memory.shared.purgeLeasedCandidates(keeping: leaseSnapshot.activeLeaseIDs)
-    let hasReusablePin: Bool
-    if leaseSnapshot.hasUnreadableOrActiveLease {
-      if let pendingLease = PendingSigningState.shared.pendingLeaseID(
-        for: serial,
-        matching: leaseSnapshot.activeLeaseIDs
-      ) {
-        hasReusablePin = Pin1Memory.shared.holdsLeasedCandidate(
-          serial: serial,
-          leaseID: pendingLease
-        )
-      } else {
-        hasReusablePin = false
-      }
-    } else {
-      hasReusablePin =
-        Pin1Memory.shared.holdsAccepted(serial: serial)
-        || (PendingSigningState.shared.isPendingSign(serial: serial, leaseID: nil)
-          && Pin1Memory.shared.holdsUnleasedCandidate(serial: serial))
+    Pin1Memory.shared.purgeExpiredLeasedCandidates()
+    if consumeFieldReuseRejection() {
+      return presentFieldPinSheet(
+        cardToken: cardToken,
+        operation: operation,
+        correlationID: correlationID
+      )
     }
-    if hasReusablePin {
+    if hasReusableFieldPin(for: serial) {
       TokenLog.info(
         "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) "
           + "session=\(sessionID) - satisfied from memory"
       )
       return TKTokenAuthOperation()
     }
+    return presentFieldPinSheet(
+      cardToken: cardToken,
+      operation: operation,
+      correlationID: correlationID
+    )
+  }
+
+  private func presentFieldPinSheet(
+    cardToken: Token,
+    operation: TKTokenOperation,
+    correlationID: String
+  ) -> TKTokenAuthOperation {
     TokenLog.notice(
       "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) "
         + "session=\(sessionID) - presenting PIN sheet"
@@ -249,6 +258,7 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
         + "held session=\(cardToken.heldSession.current != nil)")
     switch cardToken.interface {
     case .contact, .steadyField:
+      let prompt = takeCollectedPrompt()
       guard
         let request = SigningAlgorithmResolver.resolve(
           algorithm,
@@ -262,6 +272,7 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
       return try signThroughReader(
         token: cardToken,
         unsealingWith: cardToken.unsealing,
+        prompt: prompt,
         request: request
       )
 

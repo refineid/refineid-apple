@@ -7,11 +7,17 @@ import Foundation
 /// `RefineIDTokenExtension` after completing a fresh-PIN signature under a
 /// matched ``WebEidFreshPinLease``.
 ///
-/// Safari consumes this receipt once after `SecKeyCreateSignature` returns and
-/// refuses to release the Web eID response unless the receipt matches the
-/// ceremony `leaseID`, signing digest, produced signature, and selected leaf
-/// certificate. A failed lease read or warm PIN cache therefore cannot result
-/// in silent Web eID authentication.
+/// Safari consumes this receipt atomically once after `SecKeyCreateSignature`
+/// returns and refuses to release the Web eID response unless the receipt
+/// matches the ceremony `leaseID`, signing digest, produced signature, and
+/// selected leaf certificate. A failed lease read or warm PIN cache therefore
+/// cannot result in silent Web eID authentication.
+///
+/// Trust boundary: only the team-signed RefineID app, Safari extension, and
+/// card token extension hold `group.fi.refineid.RefineID`; all three are
+/// trusted members of RefineID's own application group, and the receipt
+/// protects against unintentional silent cached-PIN reuse inside the token
+/// extension rather than mutually untrusted group members.
 public struct WebEidFreshPinReceipt: Codable, Equatable, Sendable {
   private enum CodingKeys: String, CodingKey {
     case leaseID = "leaseID"

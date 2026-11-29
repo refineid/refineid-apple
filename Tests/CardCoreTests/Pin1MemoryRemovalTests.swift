@@ -90,6 +90,7 @@ internal struct Pin1MemoryRemovalTests {
     #expect(memory.holdsAccepted(serial: card))
     let stillAccepted = present(memory.checkoutAccepted(serial: card))
     #expect(stillAccepted)
+    #expect(memory.holdsAccepted(serial: card))
 
     // Removal of the current insertion clears it cleanly.
     memory.clear(serial: card, forReaderInsertion: secondInsertion)
@@ -125,8 +126,9 @@ internal struct Pin1MemoryRemovalTests {
     memory.commit(preparedAfterRemoval)
     #expect(!memory.holdsAccepted(serial: card))
 
-    // Reinsertion under a second insertion still rejects commits bound to firstInsertion.
-    _ = memory.recordReaderInsertion(serial: card)
+    // Reinsertion under a second insertion still rejects commits bound to firstInsertion,
+    // while accepting a fresh commit bound to the active secondInsertion.
+    let secondInsertion = memory.recordReaderInsertion(serial: card)
     let preparedAfterReinsertion = try Self.makeAcceptance(
       digits: Self.digits,
       serial: card,
@@ -135,5 +137,14 @@ internal struct Pin1MemoryRemovalTests {
     )
     memory.commit(preparedAfterReinsertion)
     #expect(!memory.holdsAccepted(serial: card))
+
+    let activeAcceptance = try Self.makeAcceptance(
+      digits: Self.otherDigits,
+      serial: card,
+      readerInsertion: secondInsertion,
+      in: memory
+    )
+    memory.commit(activeAcceptance)
+    #expect(memory.holdsAccepted(serial: card))
   }
 }

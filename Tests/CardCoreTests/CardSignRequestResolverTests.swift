@@ -192,40 +192,53 @@ internal struct CardSignRequestResolverTests {
     )
   }
 
-  /// Every Web eID authentication key profile produces the exact card digest
-  /// that `WebEidFreshPinLease` binds to when resolved by the token extension.
+  /// Every Web eID authentication key profile produces the exact card digest,
+  /// algorithm, and raw signature width for both message and digest CTK shapes.
   @Test
   internal func webEidSignedPayloadMatchesResolvedCardDigestAcrossAllProfiles() throws {
     let origin = try #require(WebEidOrigin("https://tara.ria.ee"))
     let nonce = "1234567890abcdef1234567890abcdef1234567890abcdef"
-    let profiles: [CardKeyProfile] = [.ecdsaP256, .ecdsaP384, .rsa2048, .rsa3072]
-    for profile in profiles {
+    let cases: [(CardKeyProfile, SecKeyAlgorithm)] = [
+      (.ecdsaP256, .ecdsaSignatureDigestX962SHA256),
+      (.ecdsaP384, .ecdsaSignatureDigestX962SHA384),
+      (.rsa2048, .rsaSignatureDigestPKCS1v15SHA256),
+      (.rsa3072, .rsaSignatureDigestPKCS1v15SHA256),
+    ]
+    for (profile, digestAlgorithm) in cases {
       let params = WebEidCrypto.authParameters(for: profile)
       let payload = try #require(
         WebEidCrypto.authenticationSignedPayload(
-          origin: origin,
-          challengeNonce: nonce,
-          hashFunction: params.hashFunction
+          origin: origin, challengeNonce: nonce, hashFunction: params.hashFunction
         )
       )
       let expectedDigest = try #require(
         WebEidCrypto.authenticationDigest(
-          origin: origin,
-          challengeNonce: nonce,
-          hashFunction: params.hashFunction
+          origin: origin, challengeNonce: nonce, hashFunction: params.hashFunction
         )
       )
-      let secKeyAlg = try #require(WebEidCrypto.secKeyAuthenticationAlgorithm(for: params))
-      let resolved = try #require(
-        CardSignRequestResolver.resolve(algorithm: secKeyAlg, input: payload, profile: profile)
+      let messageAlgorithm = try #require(WebEidCrypto.secKeyAuthenticationAlgorithm(for: params))
+      let fromMessage = try #require(
+        CardSignRequestResolver.resolve(
+          algorithm: messageAlgorithm, input: payload, profile: profile
+        )
       )
-      #expect(resolved.digest == expectedDigest)
+      let fromDigest = try #require(
+        CardSignRequestResolver.resolve(
+          algorithm: digestAlgorithm, input: expectedDigest, profile: profile
+        )
+      )
+      for resolved in [fromMessage, fromDigest] {
+        #expect(resolved.digest == expectedDigest)
+        #expect(resolved.algorithm == params.cardAlgorithm)
+        #expect(resolved.rawSignatureLength == profile.rawSignatureLength)
+      }
       let lease = WebEidFreshPinLease(
         leaseID: UUID(),
         signingDigest: expectedDigest,
         expiresAt: Date().addingTimeInterval(WebEidValues.defaultUserInteractionTimeoutSeconds)
       )
-      #expect(lease.matches(signingDigest: resolved.digest))
+      #expect(lease.matches(signingDigest: fromMessage.digest))
+      #expect(!lease.matches(signingDigest: Data(expectedDigest.reversed())))
     }
   }
 }
