@@ -62,6 +62,10 @@ internal struct EstonianDocumentNumberSmFallbackTests {
     )
   }
 
+  private static func hex(_ data: Data) -> String {
+    data.map { byte in String(format: "%02X", byte) }.joined()
+  }
+
   private static func makeFallbackChannel(
     exactResponse: Data? = nil,
     trailingResponse: Data? = nil
@@ -79,7 +83,7 @@ internal struct EstonianDocumentNumberSmFallbackTests {
       exchanges.append((commands.readTrailing, trailingResponse))
     }
     exchanges.append((commands.selectApp, Self.successStatus))
-    return ScriptedChannel(exchanges: exchanges)
+    return ScriptedChannel(exchanges.map { pair in (Self.hex(pair.0), Self.hex(pair.1)) })
   }
 
   private static func makeSecureMessagingChannel(
@@ -159,7 +163,7 @@ internal struct EstonianDocumentNumberSmFallbackTests {
     #expect(number.value == EstonianEidTestFixture.syntheticDocNumber2025)
 
     // Unauthenticated (tampered MAC) response over SM must fail closed.
-    let tamperedChannel = try Self.makeSecureMessagingChannel(fault: .corruptMac)
+    let tamperedChannel = try Self.makeSecureMessagingChannel(fault: .tamperedMac)
     let tamperedOps = CardOperations(channel: tamperedChannel, numbering: .estonian2025)
     #expect(throws: SecureMessagingChannel.Failure.self) {
       _ = try tamperedOps.readEstonian2025DocumentNumber()
