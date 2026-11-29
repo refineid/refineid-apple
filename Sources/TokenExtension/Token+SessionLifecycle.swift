@@ -63,7 +63,7 @@ extension Token {
   internal func observeSlotState(of smartCard: TKSmartCard) {
     slotStateObservation = smartCard.slot.observe(\.state, options: [.new]) {
       [
-        held = heldSession, serial = chipSerial,
+        held = heldSession, serial = chipSerial, owner = pin1Owner,
         keepsPin1 = interface.keepsPin1BeyondToken,
         insertion = readerInsertion, id = tokenID
       ] observed, change in
@@ -80,7 +80,7 @@ extension Token {
         if let insertion {
           Pin1Memory.shared.clear(serial: serial, forReaderInsertion: insertion)
         } else {
-          Pin1Memory.shared.clear(serial: serial)
+          Pin1Memory.shared.clear(serial: serial, ownedBy: owner)
         }
       }
     }

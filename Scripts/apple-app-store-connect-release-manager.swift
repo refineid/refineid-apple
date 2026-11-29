@@ -716,12 +716,12 @@ private func inspectReleaseArchive(_ archive: URL) {
       "keychain-access-groups",
       "com.apple.developer.nfc.readersession.formats",
     ])
+    let cardTokenAllowed = tokenAllowed.union(["com.apple.security.application-groups"])
     // The app alone raises the time-sensitive summons that brings the
     // holder to the phone when a paired computer needs the card, and shares
-    // its App Group container with the Safari Web eID extension.
-    let appAllowed = tokenAllowed.union([
-      "com.apple.developer.usernotifications.time-sensitive",
-      "com.apple.security.application-groups",
+    // its App Group container with the Safari Web eID and card token extensions.
+    let appAllowed = cardTokenAllowed.union([
+      "com.apple.developer.usernotifications.time-sensitive"
     ])
     let safariAllowed = signingEntitlements.union([
       "com.apple.security.application-groups",
@@ -732,6 +732,13 @@ private func inspectReleaseArchive(_ archive: URL) {
         return (
           bundle,
           appAllowed,
+          ["keychain-access-groups", "com.apple.security.application-groups"]
+        )
+      }
+      if bundle == layout.tokenBundle {
+        return (
+          bundle,
+          cardTokenAllowed,
           ["keychain-access-groups", "com.apple.security.application-groups"]
         )
       }

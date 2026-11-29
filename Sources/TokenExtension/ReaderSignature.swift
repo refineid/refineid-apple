@@ -22,6 +22,12 @@ import Security
 /// the PIN before touching the card and reads nothing it was not
 /// already given.
 internal enum ReaderSignature {
+  /// Per-operation PIN entry and cache-reuse policy for reader signing.
+  internal struct PinPolicy {
+    internal let enteredPin: String?
+    internal let allowCachedPin1: Bool
+  }
+
   /// Unseals the channel if the card asks for it, then signs in it.
   ///
   /// An organization card on the antenna takes its own path: PIN 1 opens
@@ -30,13 +36,18 @@ internal enum ReaderSignature {
   internal static func perform(
     in channel: SmartCardChannel,
     unsealingWith unsealing: CardUnsealing,
-    enteredPin: String?,
+    pinPolicy: PinPolicy,
     request: SignRequest,
     token: Token
   ) throws -> Data {
     if case .organizationPin = unsealing {
       return try OrganizationSignature.authenticate(
-        on: channel, enteredPin: enteredPin, request: request, token: token)
+        on: channel,
+        enteredPin: pinPolicy.enteredPin,
+        allowCachedPin1: pinPolicy.allowCachedPin1,
+        request: request,
+        token: token
+      )
     }
     let operations: CardOperations
     do {
@@ -57,7 +68,7 @@ internal enum ReaderSignature {
     }
     return try Self.performSign(
       operations: operations,
-      enteredPin: enteredPin,
+      pinPolicy: pinPolicy,
       request: request,
       token: token
     )
@@ -97,6 +108,7 @@ internal enum ReaderSignature {
   /// asks the holder again.
   internal static func pin(
     entered: String?,
+    allowCachedPin1: Bool,
     serial: ChipSerial
   ) throws -> Pin1 {
     if let entered {
@@ -105,7 +117,7 @@ internal enum ReaderSignature {
       }
       return built
     }
-    if let cached = Pin1Memory.shared.checkoutAccepted(serial: serial) {
+    if allowCachedPin1, let cached = Pin1Memory.shared.checkoutAccepted(serial: serial) {
       TokenLog.info("sign: reusing accepted PIN1 - no prompt")
       return cached
     }
@@ -119,42 +131,31 @@ internal enum ReaderSignature {
   /// `Task`/`await` (the async bridge hung here). Mirrors the reference.
   private static func performSign(
     operations: CardOperations,
-    enteredPin: String?,
+    pinPolicy: PinPolicy,
     request: SignRequest,
     token: Token
   ) throws -> Data {
     let serial = token.chipSerial
     let pin1Outcome = try Self.probePin1OfTokenCard(operations, token: token)
-
     let raw: Data
-    // A card already verified in this session signs without another VERIFY
-    // when this token holds the PIN it accepted (FINEID S1 v4.2 section 3.5).
-    // A PIN the holder typed is always tested against the card.
-    if enteredPin == nil,
+    if pinPolicy.allowCachedPin1,
+      pinPolicy.enteredPin == nil,
       pin1Outcome == .verified,
       let cachedPin = Pin1Memory.shared.checkoutAccepted(serial: serial)
     {
-      do {
-        TokenLog.info("sign: session already verified; skipping redundant VERIFY PIN1")
-        raw = try operations.computeAuthenticationSignature(
-          overDigest: request.digest,
-          algorithm: request.algorithm,
-          expectedSignatureLength: request.expectedSignatureLength
-        )
-      } catch CardOperationError.signRejected(let statusWord)
-        where statusWord == .securityNotSatisfied
-      {
-        TokenLog.info("sign: card reported security not satisfied; falling back to VERIFY PIN1")
-        raw = try Self.verifyAndComputeSignature(
-          operations: operations,
-          pin1: cachedPin,
-          serial: serial,
-          request: request,
-          token: token
-        )
-      }
+      raw = try Self.signAssumingVerifiedSession(
+        operations: operations,
+        cachedPin: cachedPin,
+        serial: serial,
+        request: request,
+        token: token
+      )
     } else {
-      let pin1 = try Self.pin(entered: enteredPin, serial: serial)
+      let pin1 = try Self.pin(
+        entered: pinPolicy.enteredPin,
+        allowCachedPin1: pinPolicy.allowCachedPin1,
+        serial: serial
+      )
       raw = try Self.verifyAndComputeSignature(
         operations: operations,
         pin1: pin1,
@@ -163,15 +164,44 @@ internal enum ReaderSignature {
         token: token
       )
     }
-
     let signature = try Self.checkedWireSignature(from: raw, request: request, token: token)
-    Self.rememberOnSuccess(
-      enteredPin: enteredPin,
-      token: token,
-      probe: pin1Outcome,
-      pristineAllowance: operations.pristineRetryAllowance
-    )
+    if pinPolicy.allowCachedPin1 {
+      Self.rememberOnSuccess(
+        enteredPin: pinPolicy.enteredPin,
+        token: token,
+        probe: pin1Outcome,
+        pristineAllowance: operations.pristineRetryAllowance
+      )
+    }
     return signature
+  }
+
+  private static func signAssumingVerifiedSession(
+    operations: CardOperations,
+    cachedPin: consuming Pin1,
+    serial: ChipSerial,
+    request: SignRequest,
+    token: Token
+  ) throws -> Data {
+    do {
+      TokenLog.info("sign: session already verified; skipping redundant VERIFY PIN1")
+      return try operations.computeAuthenticationSignature(
+        overDigest: request.digest,
+        algorithm: request.algorithm,
+        expectedSignatureLength: request.expectedSignatureLength
+      )
+    } catch CardOperationError.signRejected(let statusWord)
+      where statusWord == .securityNotSatisfied
+    {
+      TokenLog.info("sign: card reported security not satisfied; falling back to VERIFY PIN1")
+      return try Self.verifyAndComputeSignature(
+        operations: operations,
+        pin1: cachedPin,
+        serial: serial,
+        request: request,
+        token: token
+      )
+    }
   }
 
   /// The wire form of the card's raw signature, checked against the leaf

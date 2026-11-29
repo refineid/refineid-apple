@@ -66,9 +66,6 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
   override internal init() {
     super.init()
     delegate = self
-    // Eagerly register and prime the iOS fresh-PIN Darwin fence before any
-    // PIN 1 can enter memory.
-    _ = Pin1Memory.shared.syncFreshPinFence()
   }
 
   /// Reads the prime, allowing briefly for one being written right now.
@@ -280,15 +277,7 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
       )
       throw TokenError.primeMissing
     }
-    let serial = match.chipSerial
-    let material: PrimedTokenMaterial
-    switch match {
-    case .personal(let personal):
-      material = try Token.validated(primed: personal.identity, chipSerial: serial)
-
-    case .organization(let prime, _):
-      material = try Token.validated(organization: prime)
-    }
+    let material = try validatedPrimedMaterial(from: match)
     // Recorded rather than written: this is inside the two seconds the
     // system gives the mint, and the line is written out by whichever
     // `createToken` outcome line follows it.
@@ -298,11 +287,13 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
         + "issuer=\(material.identity.issuerDER?.count ?? -1)B "
         + "registration=\(match.isRegistrationField)"
     )
-    let isPendingSign = PendingSigningState.shared.isPendingSign
+    let activeLeaseID = activeWebEidLeaseID()
+    let isPendingSign = PendingSigningState.shared.isPendingSign(forLeaseID: activeLeaseID)
     let needsSigningField = resolveSigningNeed(
-      serial: serial,
+      serial: match.chipSerial,
       isRegistrationField: match.isRegistrationField,
-      isPendingSign: isPendingSign
+      isPendingSign: isPendingSign,
+      activeLeaseID: activeLeaseID
     )
     TokenLog.trace(
       "mintFromPrime: signing field needed=\(needsSigningField) (pendingSign=\(isPendingSign))"
@@ -317,21 +308,37 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     )
   }
 
+  private func validatedPrimedMaterial(
+    from match: FieldPrime
+  ) throws -> PrimedTokenMaterial {
+    switch match {
+    case .personal(let personal):
+      try Token.validated(primed: personal.identity, chipSerial: match.chipSerial)
+
+    case .organization(let prime, _):
+      try Token.validated(organization: prime)
+    }
+  }
+
+  private func activeWebEidLeaseID() -> UUID? {
+    #if os(iOS)
+      WebEidFreshPinLeaseStore.shared.activeLease()?.leaseID
+    #else
+      nil
+    #endif
+  }
+
   private func resolveSigningNeed(
     serial: ChipSerial,
     isRegistrationField: Bool,
-    isPendingSign: Bool
+    isPendingSign: Bool,
+    activeLeaseID: UUID?
   ) -> Bool {
     // A field is held for signing only once PIN1 is in memory for this
-    // card, or a signature waits for the next field; a registration field
-    // stays the app's.
-    if Pin1Memory.shared.syncFreshPinFence() {
-      PendingSigningState.shared.clear()
-    }
-    let effectivePendingSign = isPendingSign && PendingSigningState.shared.isPendingSign
+    // card (outside an active Web eID fresh-PIN lease), or a signature
+    // waits for the next field; a registration field stays the app's.
     let pinAvailable =
-      Pin1Memory.shared.holdsAccepted(serial: serial)
-      || (effectivePendingSign && Pin1Memory.shared.holdsCandidate(serial: serial))
-    return effectivePendingSign || (!isRegistrationField && pinAvailable)
+      activeLeaseID == nil && Pin1Memory.shared.holdsAccepted(serial: serial)
+    return isPendingSign || (!isRegistrationField && pinAvailable)
   }
 }

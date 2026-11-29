@@ -63,9 +63,9 @@ extension CertificateFacts {
     /// The extension is malformed or duplicated.
     case invalid
 
-    /// An omitted extension does not itself restrict signing; when present,
-    /// it must be compatible.
-    internal var isPermittedTimestampSigner: Bool {
+    /// An omitted extension does not itself restrict the checked leaf role;
+    /// when present, it must be compatible.
+    internal var isAbsentOrCompatible: Bool {
       self == .absent || self == .compatible
     }
   }

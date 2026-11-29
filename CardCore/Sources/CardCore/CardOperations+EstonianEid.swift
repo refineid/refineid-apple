@@ -113,11 +113,14 @@ extension CardOperations {
     }
     let trailing = try transmit(.readBinary(offset: trailingOffset, expectedLength: oneByte))
     switch trailing.statusWord {
-    case .endOfFile, .wrongParametersP1P2, .success:
+    case .endOfFile, .wrongParametersP1P2:
       guard trailing.payload.isEmpty else {
         throw CardOperationError.tokenInfoMalformed
       }
       return exact.payload
+
+    case .success:
+      throw CardOperationError.tokenInfoMalformed
 
     default:
       throw CardOperationError.readFailed(.unexpectedStatus(trailing.statusWord))

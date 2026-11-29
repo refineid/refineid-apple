@@ -39,7 +39,8 @@ public enum WebEidTokenErrorDisposition: Equatable, Sendable {
     case errSecUserCanceled:
       .userCancelled
 
-    case errSecItemNotFound, errSecInteractionNotAllowed, errSecUnimplemented:
+    case errSecItemNotFound, errSecInteractionNotAllowed, errSecUnimplemented,
+      errSecMissingEntitlement, errSecNotAvailable:
       .fallbackToApp
 
     default:

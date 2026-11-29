@@ -39,6 +39,12 @@ public enum WebEidValues {
   /// an already-completed or terminal response may still be written for Safari.
   public static let responseDeliveryGraceSeconds: TimeInterval = 30
 
+  /// Default retention duration for early native-auth cancellations in seconds.
+  public static let earlyCancelRetentionSeconds: Int64 = 60
+
+  /// Default maximum number of retained early native-auth cancellations.
+  public static let maxEarlyCancelEntries = 32
+
   /// Milliseconds per second for converting JS `userInteractionTimeout`.
   public static let millisecondsPerSecond: TimeInterval = 1_000
 
@@ -81,15 +87,9 @@ public enum WebEidValues {
   /// Darwin notification posted when Safari cancels a pending iOS Web eID request.
   public static let cancelNotification = "fi.refineid.webeid.cancel"
 
-  /// Darwin notification posted on iOS right before an in-Safari native Web eID
-  /// `SecKeyCreateSignature` so the token extension atomically clears cached
-  /// PIN 1 state and suppresses accepted-PIN reuse for the duration of the ceremony.
-  public static let freshPinBeginNotification = "fi.refineid.webeid.fresh-pin-begin"
-
-  /// Darwin notification posted on iOS right after an in-Safari native Web eID
-  /// `SecKeyCreateSignature` finishes or cancels so any orphaned PIN 1 state is
-  /// cleared and normal mTLS PIN 1 caching resumes.
-  public static let freshPinEndNotification = "fi.refineid.webeid.fresh-pin-end"
+  /// File name inside `WebEidBridge` carrying the active iOS native Web eID
+  /// fresh-PIN lease (digest-bound per-request proof between Safari and Token extensions).
+  public static let freshPinLeaseFileName = "fresh-pin-lease.json"
 
   /// POSIX mode `0700` for the private Web eID IPC directory.
   public static let bridgeDirectoryPermissions = 0o700

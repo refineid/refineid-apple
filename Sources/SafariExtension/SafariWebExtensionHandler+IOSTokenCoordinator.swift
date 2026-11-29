@@ -5,43 +5,29 @@
   import CardCore
   import Foundation
   import LocalAuthentication
-  import os
 
-  /// Active-operation coordination, monotonic deadlines, worker-in-flight
-  /// tracking, and early/live `requestId` cancellation for native iOS Web eID.
+  /// Active-operation coordination, atomic deadline-vs-completion adjudication,
+  /// worker-in-flight drain tracking, and `(requestId, origin, tabId)`-bound
+  /// early/live cancellation for native iOS Web eID.
   extension SafariWebExtensionHandler {
-    internal enum NativeAuthClaimOutcome {
-      case actionPending
-      case earlyCancelled
-      case handoffWhileDraining
-      case installed
-    }
+    internal typealias NativeAuthKey = WebEidNativeAuthCoordinator<ActiveNativeAuth>.Key
+    internal typealias NativeAuthClaimOutcome =
+      WebEidNativeAuthCoordinator<ActiveNativeAuth>.ClaimOutcome
 
-    private struct CoordinatorState {
-      var active: ActiveNativeAuth?
-      var workerInFlight = false
-      var earlyCancelled: [String: ContinuousClock.Instant] = [:]
-    }
-
-    /// Mutable completion state and timeout work are guarded by locks;
-    /// `LAContext.invalidate()` is thread-safe; `NSExtensionContext` is
+    /// Mutable timeout work is guarded by `timeoutLock`; `WebEidCompletionGate`
+    /// and `LAContext.invalidate()` are thread-safe; `NSExtensionContext` is
     /// completed at most once on main.
     internal final class ActiveNativeAuth: @unchecked Sendable {
-      private static let attosecondsPerSecond = 1e18
-
       internal let authID = UUID()
-      internal let requestId: String?
-      internal let origin: String
-      internal let tabId: Int?
+      internal let key: NativeAuthKey?
       internal let authContext: LAContext
-      internal let deadline: ContinuousClock.Instant
+      internal let gate: WebEidCompletionGate
       internal let extensionContext: NSExtensionContext
-      internal let finished = OSAllocatedUnfairLock(initialState: false)
       private let timeoutLock = NSLock()
       private var timeoutWork: DispatchWorkItem?
 
       internal var isFinished: Bool {
-        finished.withLock { $0 }
+        gate.isFinished
       }
 
       internal init(
@@ -52,11 +38,11 @@
         deadline: ContinuousClock.Instant,
         extensionContext: NSExtensionContext
       ) {
-        self.requestId = requestId
-        self.origin = origin
-        self.tabId = tabId
+        self.key = requestId.map { value in
+          NativeAuthKey(requestId: value, origin: origin, tabId: tabId)
+        }
         self.authContext = authContext
-        self.deadline = deadline
+        self.gate = WebEidCompletionGate(deadline: deadline)
         self.extensionContext = extensionContext
       }
 
@@ -66,14 +52,14 @@
       ) {
         let work = DispatchWorkItem(block: onTimeout)
         timeoutLock.lock()
-        let shouldSchedule = !isFinished
+        let shouldSchedule = !gate.isFinished
         if shouldSchedule {
           timeoutWork = work
         }
         timeoutLock.unlock()
         guard shouldSchedule else { return }
         DispatchQueue.global(qos: .userInitiated).asyncAfter(
-          deadline: .now() + seconds,
+          wallDeadline: .now() + seconds,
           execute: work
         )
       }
@@ -86,12 +72,16 @@
         existing?.cancel()
       }
 
-      internal func claimCompletion() -> Bool {
-        let claimed = finished.withLock { already -> Bool in
-          guard !already else { return false }
-          already = true
-          return true
+      internal func claimIfWithinDeadline() -> WebEidCompletionGate.Decision {
+        let decision = gate.claimIfWithinDeadline()
+        if decision != .alreadyClaimed {
+          cancelTimeout()
         }
+        return decision
+      }
+
+      internal func claimTerminal() -> Bool {
+        let claimed = gate.claimTerminal()
         if claimed {
           cancelTimeout()
         }
@@ -99,41 +89,24 @@
       }
 
       internal func remainingTimeoutSeconds() -> TimeInterval {
-        let components = ContinuousClock.now.duration(to: deadline).components
-        return TimeInterval(components.seconds)
-          + TimeInterval(components.attoseconds) / Self.attosecondsPerSecond
+        gate.remainingSeconds()
       }
     }
 
-    private static let earlyCancelRetentionSeconds: Int64 = 60
-    private static let maxEarlyCancelEntries = 32
-    private static let coordinator = OSAllocatedUnfairLock(initialState: CoordinatorState())
+    private static let coordinator = WebEidNativeAuthCoordinator<ActiveNativeAuth>()
 
     internal static func cancelActiveNativeAuth(
       requestId: String,
       origin: String,
       tabId: Int?
     ) -> Bool {
-      let now = ContinuousClock.now
-      let matched = Self.coordinator.withLock { state -> ActiveNativeAuth? in
-        Self.pruneEarlyCancellations(&state.earlyCancelled, now: now)
-        if let existing = state.active,
-          existing.requestId == requestId,
-          existing.origin == origin,
-          existing.tabId == nil || existing.tabId == tabId
-        {
-          state.active = nil
-          return existing
-        }
-        if state.earlyCancelled.count >= Self.maxEarlyCancelEntries,
-          let oldest = state.earlyCancelled.min(by: { lhs, rhs in lhs.value < rhs.value })?.key
-        {
-          state.earlyCancelled.removeValue(forKey: oldest)
-        }
-        state.earlyCancelled[requestId] = now + .seconds(Self.earlyCancelRetentionSeconds)
-        return nil
+      let key = NativeAuthKey(requestId: requestId, origin: origin, tabId: tabId)
+      guard
+        let matched = Self.coordinator.cancel(key: key),
+        matched.claimTerminal()
+      else {
+        return false
       }
-      guard let matched, matched.claimCompletion() else { return false }
       matched.authContext.invalidate()
       Self.traceDebug(.iosSecKeyAuth(errorCode: .userCancelled))
       Self.completeError(
@@ -147,48 +120,15 @@
     internal static func claimCoordinatorSlot(
       _ active: ActiveNativeAuth
     ) -> NativeAuthClaimOutcome {
-      let now = ContinuousClock.now
-      return Self.coordinator.withLock { state -> NativeAuthClaimOutcome in
-        Self.pruneEarlyCancellations(&state.earlyCancelled, now: now)
-        if let requestId = active.requestId,
-          state.earlyCancelled.removeValue(forKey: requestId) != nil
-        {
-          return .earlyCancelled
-        }
-        if state.active != nil {
-          return .actionPending
-        }
-        if state.workerInFlight {
-          return .handoffWhileDraining
-        }
-        state.active = active
-        state.workerInFlight = true
-        return .installed
-      }
+      Self.coordinator.claim(authID: active.authID, key: active.key, handle: active)
     }
 
     internal static func releaseActiveSlot(authID: UUID) {
-      Self.coordinator.withLock { state in
-        if state.active?.authID == authID {
-          state.active = nil
-        }
-      }
+      Self.coordinator.releaseActive(authID: authID)
     }
 
     internal static func finishWorker(authID: UUID) {
-      Self.coordinator.withLock { state in
-        if state.active?.authID == authID {
-          state.active = nil
-        }
-        state.workerInFlight = false
-      }
-    }
-
-    private static func pruneEarlyCancellations(
-      _ map: inout [String: ContinuousClock.Instant],
-      now: ContinuousClock.Instant
-    ) {
-      map = map.filter { _, expiresAt in now < expiresAt }
+      Self.coordinator.finishWorker(authID: authID)
     }
   }
 

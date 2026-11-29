@@ -34,6 +34,13 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
   /// one PIN use).
   internal var collectedPin: String?
 
+  /// Web eID fresh-PIN lease identifier captured when `collectedPin` was
+  /// prompted, or `nil` for non-leased sessions.
+  internal var collectedPinLeaseID: UUID?
+
+  /// Identifier of the active `Pin1AuthOperation` that populated `collectedPin`.
+  internal var collectedPinOperationID: UUID?
+
   /// PIN2 collected by a qualified `beginAuth`, consumed by the next
   /// qualified `sign` whatever its outcome: PIN 2 is asked for every
   /// signature and kept no longer (RAPP v26.11.8 §11 item 2).
@@ -80,9 +87,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     guard let cardToken = token as? Token, !cardToken.isRevoked else {
       throw TKError(.tokenNotFound)
     }
-    if Pin1Memory.shared.syncFreshPinFence() {
-      PendingSigningState.shared.clear()
-    }
 
     // The constraint names the credential: each published key carries
     // its own, so the qualified key can never be satisfied by a PIN1
@@ -117,9 +121,18 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     operation: TKTokenOperation
   ) -> TKTokenAuthOperation {
     let correlationID = "pin-" + UUID().uuidString.prefix(Self.idPrefixLength)
+    #if os(iOS)
+      let activeLeaseID = WebEidFreshPinLeaseStore.shared.activeLease()?.leaseID
+    #else
+      let activeLeaseID: UUID? = nil
+    #endif
     if cardToken.interface == .fieldWithDeadline {
       return beginFieldPin1Auth(
-        cardToken: cardToken, operation: operation, correlationID: correlationID)
+        cardToken: cardToken,
+        operation: operation,
+        correlationID: correlationID,
+        activeLeaseID: activeLeaseID
+      )
     }
 
     TokenLog.notice(
@@ -127,6 +140,7 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     )
     return Pin1AuthOperation(correlationID: correlationID) { [weak self] pin in
       self?.collectedPin = pin
+      self?.collectedPinLeaseID = activeLeaseID
     }
   }
 
@@ -136,13 +150,22 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
   private func beginFieldPin1Auth(
     cardToken: Token,
     operation: TKTokenOperation,
-    correlationID: String
+    correlationID: String,
+    activeLeaseID: UUID?
   ) -> TKTokenAuthOperation {
     let serial = cardToken.chipSerial
-    let hasReusablePin =
-      Pin1Memory.shared.holdsAccepted(serial: serial)
-      || (PendingSigningState.shared.isPendingSign
-        && Pin1Memory.shared.holdsCandidate(serial: serial))
+    Pin1Memory.shared.purgeCandidates(notMatchingLeaseID: activeLeaseID)
+    let hasReusablePin: Bool
+    if let leaseID = activeLeaseID {
+      hasReusablePin =
+        PendingSigningState.shared.isPendingSign(forLeaseID: leaseID)
+        && Pin1Memory.shared.holdsCandidate(serial: serial, leaseID: leaseID)
+    } else {
+      hasReusablePin =
+        Pin1Memory.shared.holdsAccepted(serial: serial)
+        || (PendingSigningState.shared.isPendingSign(forLeaseID: nil)
+          && Pin1Memory.shared.holdsCandidate(serial: serial, leaseID: nil))
+    }
     if hasReusablePin {
       TokenLog.info(
         "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) "
@@ -158,20 +181,27 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     // session is retained for the signature that follows.
     cardToken.heldSession.cancelActivityTimeout()
     let operationID = UUID()
+    // Capture into session-local storage first; `signInField` promotes to
+    // shared `Pin1Memory` only after verifying `dataToSign` against
+    // `matchedLeaseID`, so a concurrent operation's prompt can never stage
+    // a candidate under another session's Web eID lease.
     return Pin1AuthOperation(
       correlationID: correlationID,
       operationID: operationID,
-      capture: { pin in
-        let staged = Pin1Memory.shared.stageCandidate(
-          digits: pin,
-          serial: serial,
-          operationID: operationID
-        )
-        TokenLog.notice("pinAuth: staged candidate correlation=\(correlationID) staged=\(staged)")
+      capture: { [weak self] pin in
+        self?.collectedPin = pin
+        self?.collectedPinLeaseID = activeLeaseID
+        self?.collectedPinOperationID = operationID
+        TokenLog.notice("pinAuth: captured field pin correlation=\(correlationID)")
       },
-      onCancel: { cancelledOpID in
+      onCancel: { [weak self] cancelledOpID in
+        if let self, collectedPinOperationID == cancelledOpID {
+          collectedPin = nil
+          collectedPinLeaseID = nil
+          collectedPinOperationID = nil
+        }
         Pin1Memory.shared.cancelCandidate(operationID: cancelledOpID)
-        TokenLog.notice("pinAuth: cancelled candidate correlation=\(correlationID)")
+        TokenLog.notice("pinAuth: cancelled field pin correlation=\(correlationID)")
       }
     )
   }
@@ -253,9 +283,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     guard !cardToken.isRevoked else {
       throw TKError(.tokenNotFound)
     }
-    if Pin1Memory.shared.syncFreshPinFence() {
-      PendingSigningState.shared.clear()
-    }
     if (keyObjectID as? String) == Token.signObjectID {
       return try qualifiedThroughReader(
         token: cardToken,
@@ -273,11 +300,20 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
         + "held session=\(cardToken.heldSession.current != nil)")
     switch cardToken.interface {
     case .contact, .steadyField:
+      guard
+        let request = SigningAlgorithmResolver.resolve(
+          algorithm,
+          input: dataToSign,
+          profile: cardToken.keyProfile
+        )
+      else {
+        TokenLog.error("sign: no matching algorithm - returning badParameter")
+        throw TKError(.badParameter)
+      }
       return try signThroughReader(
         token: cardToken,
         unsealingWith: cardToken.unsealing,
-        dataToSign: dataToSign,
-        algorithm: algorithm
+        request: request
       )
 
     case .fieldWithDeadline:
@@ -286,70 +322,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
         dataToSign: dataToSign,
         algorithm: algorithm
       )
-    }
-  }
-
-  /// The signature taken through a reader, in one exclusive session
-  /// opened here.
-  ///
-  /// With a card access number the card is on the reader's antenna and
-  /// the session is unsealed with PACE first; everything after that is
-  /// the same flow the contact path runs, because a reader's field lasts
-  /// as long as the work does.
-  private func signThroughReader(
-    token: Token,
-    unsealingWith unsealing: CardUnsealing,
-    dataToSign: Data,
-    algorithm: TKTokenKeyAlgorithm
-  ) throws -> Data {
-    guard
-      let request = SigningAlgorithmResolver.resolve(
-        algorithm,
-        input: dataToSign,
-        profile: token.keyProfile
-      )
-    else {
-      TokenLog.error("sign: no matching algorithm - returning badParameter")
-      throw TKError(.badParameter)
-    }
-    // The freshly-entered PIN (from a preceding beginAuth), if any. When
-    // nil, performSign may still proceed from card-bound accepted-PIN memory;
-    // otherwise it throws authenticationRequired and the system prompts.
-    let entered = collectedPin.flatMap { $0.isEmpty ? nil : $0 }
-    collectedPin = nil
-
-    // getSmartCard() returns the card but not necessarily inside an open
-    // session; open one explicitly (the reference does this on every sign),
-    // synchronously - no Swift concurrency on the ctkd thread, which hangs.
-    let smartCard = try requestedSmartCard()
-    do {
-      let signature = try SmartCardChannel(smartCard, waits: .reader).withSession { channel in
-        try ReaderSignature.perform(
-          in: channel,
-          unsealingWith: unsealing,
-          enteredPin: entered,
-          request: request,
-          token: token
-        )
-      }
-      TokenLog.trace("sign: reader path produced \(signature.count) DER bytes")
-      return signature
-    } catch let error as TokenError {
-      TokenLog.error("sign: failed \(error)")
-      throw error.asTKError
-    } catch let error as CardOperationError {
-      // A raw card error (e.g. a signing SW) must not escape unmapped.
-      // Fail as a communication error, not authenticationFailed, so a
-      // genuine card-sign failure ends the handshake instead of re-looping
-      // the PIN prompt (it is not a wrong PIN).
-      TokenLog.error("sign: card failed \(error)")
-      throw TKError(.communicationError)
-    } catch {
-      // A PACE refusal, a secure-messaging fault or a transport timeout
-      // must not escape unmapped either: ctkd answers a raw Swift error
-      // by re-looping the PIN prompt, and none of these is a wrong PIN.
-      TokenLog.error("sign: failed unmapped \(error)")
-      throw TKError(.communicationError)
     }
   }
 

@@ -5,32 +5,40 @@ import Foundation
 /// Pure selection rules for choosing a published RefineID CryptoTokenKit
 /// identity for in-Safari Web eID authentication.
 public enum WebEidTokenSelector {
+  /// Transport classification reported by `TKTokenWatcher` for a token slot.
+  public enum SlotTransport: Equatable, Sendable {
+    case nonReader
+    case reader
+    case unknown
+  }
+
   /// One identity discovered in `com.apple.token`.
   public struct Candidate: Equatable, Sendable {
     /// Full CryptoTokenKit token identifier from `kSecAttrTokenID`.
     public let tokenID: String
 
-    /// Whether the token is backed by a currently attached contact reader slot.
-    public let hasPhysicalReaderSlot: Bool
+    /// Transport classification of the backing slot (or `.unknown` when the
+    /// watcher has no slot metadata yet).
+    public let slotTransport: SlotTransport
 
     /// Whether the leaf certificate is a valid authentication leaf carrying a
     /// supported Web eID key profile (excluding non-repudiation/QES and CA certs).
     public let isAuthenticationIdentity: Bool
 
-    /// Whether certificate extraction or parsing failed for a RefineID-owned
-    /// identity (conservatively forces app handoff so transient failures never
-    /// collapse ambiguity onto another card).
+    /// Whether certificate extraction, key extraction, or extension parsing
+    /// failed for a RefineID-owned identity (conservatively forces app handoff
+    /// so incomplete data never collapses ambiguity onto another card).
     public let isUnresolved: Bool
 
     /// Creates a token selection candidate.
     public init(
       tokenID: String,
-      hasPhysicalReaderSlot: Bool,
+      slotTransport: SlotTransport,
       isAuthenticationIdentity: Bool,
       isUnresolved: Bool = false
     ) {
       self.tokenID = tokenID
-      self.hasPhysicalReaderSlot = hasPhysicalReaderSlot
+      self.slotTransport = slotTransport
       self.isAuthenticationIdentity = isAuthenticationIdentity
       self.isUnresolved = isUnresolved
     }
@@ -75,8 +83,15 @@ public enum WebEidTokenSelector {
   }
 
   /// Selects one unambiguous local RefineID authentication identity, preferring
-  /// a uniquely active physical reader card when multiple identities exist.
-  public static func select(from candidates: [Candidate]) -> Selection {
+  /// a uniquely active physical reader card when multiple identities exist and
+  /// all local candidates have known transport classifications.
+  public static func select(
+    from candidates: [Candidate],
+    hasIndeterminateProviderRow: Bool = false
+  ) -> Selection {
+    guard !hasIndeterminateProviderRow else {
+      return .fallbackToApp
+    }
     let owned = candidates.enumerated().filter { _, candidate in
       isOwnedTokenID(candidate.tokenID)
     }
@@ -91,8 +106,14 @@ public enum WebEidTokenSelector {
         ? .selected(index: only.offset)
         : .fallbackToApp
     }
-    let physicalLocal = authCandidates.filter { _, candidate in
-      candidate.hasPhysicalReaderSlot && isLocalCardTokenID(candidate.tokenID)
+    let localAuth = authCandidates.filter { _, candidate in
+      isLocalCardTokenID(candidate.tokenID)
+    }
+    if localAuth.contains(where: { _, candidate in candidate.slotTransport == .unknown }) {
+      return .fallbackToApp
+    }
+    let physicalLocal = localAuth.filter { _, candidate in
+      candidate.slotTransport == .reader
     }
     if physicalLocal.count == 1, let only = physicalLocal.first {
       return .selected(index: only.offset)

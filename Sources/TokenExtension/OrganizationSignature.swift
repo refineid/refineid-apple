@@ -28,17 +28,23 @@ internal enum OrganizationSignature {
   internal static func authenticate(
     on channel: SmartCardChannel,
     enteredPin: String?,
+    allowCachedPin1: Bool,
     request: SignRequest,
     token: Token
   ) throws -> Data {
     guard OrganizationCardSupport.isEnabled else {
       throw TokenError.organizationUnsupported
     }
+    let typed = try Self.typedPin1(enteredPin)
+    if !allowCachedPin1, typed == nil {
+      TokenLog.info("sign: fresh PIN 1 entry required for leased ceremony")
+      throw TokenError.authenticationRequired
+    }
     let opening: OrganizationCardOpening.Pin1Opening
     do {
       opening = try OrganizationCardOpening.pin1(
         over: channel,
-        entered: try Self.typedPin1(enteredPin),
+        entered: typed,
         serial: token.chipSerial,
         records: OrganizationCardOpening.Pin1Records(
           memory: Pin1Memory.shared,
@@ -68,7 +74,7 @@ internal enum OrganizationSignature {
     )
     let signature = try ReaderSignature.checkedWireSignature(
       from: raw, request: request, token: token)
-    if let acceptance = opening.acceptance {
+    if allowCachedPin1, let acceptance = opening.acceptance {
       Pin1Memory.shared.commit(acceptance, after: opening.opened.pinState)
     }
     return signature

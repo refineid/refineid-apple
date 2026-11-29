@@ -29,33 +29,33 @@ internal struct WebEidTokenSelectorTests {
   internal func tokenSelectorFiltersRolesAndUnresolved() {
     let ownLocalAuth = WebEidTokenSelector.Candidate(
       tokenID: Self.localCardA,
-      hasPhysicalReaderSlot: false,
+      slotTransport: .nonReader,
       isAuthenticationIdentity: true
     )
     let ownLocalSign = WebEidTokenSelector.Candidate(
       tokenID: Self.localCardA,
-      hasPhysicalReaderSlot: false,
+      slotTransport: .nonReader,
       isAuthenticationIdentity: false
     )
     let ownLocalUnresolved = WebEidTokenSelector.Candidate(
       tokenID: Self.localCardC,
-      hasPhysicalReaderSlot: false,
+      slotTransport: .nonReader,
       isAuthenticationIdentity: false,
       isUnresolved: true
     )
     let credentialEntry = WebEidTokenSelector.Candidate(
       tokenID: CardTokenNamespace.tokenPrefix + DriverConfiguredCredentials.configurationInstanceID,
-      hasPhysicalReaderSlot: false,
+      slotTransport: .nonReader,
       isAuthenticationIdentity: true
     )
     let displacedRemote = WebEidTokenSelector.Candidate(
       tokenID: CardTokenNamespace.tokenPrefix + PersistentTokenIdentity.instancePrefix + "old",
-      hasPhysicalReaderSlot: false,
+      slotTransport: .nonReader,
       isAuthenticationIdentity: true
     )
     let foreign = WebEidTokenSelector.Candidate(
       tokenID: "com.apple.secelemtoken:1",
-      hasPhysicalReaderSlot: true,
+      slotTransport: .reader,
       isAuthenticationIdentity: true
     )
 
@@ -71,34 +71,46 @@ internal struct WebEidTokenSelectorTests {
     #expect(
       WebEidTokenSelector.select(from: [ownLocalAuth, ownLocalUnresolved]) == .fallbackToApp
     )
+    #expect(
+      WebEidTokenSelector.select(from: [ownLocalAuth], hasIndeterminateProviderRow: true)
+        == .fallbackToApp
+    )
   }
 
-  @Test("Selector hands off remote tokens and disambiguates active physical readers")
+  @Test("Selector hands off remote or unknown multi-card tokens and disambiguates readers")
   internal func tokenSelectorDisambiguatesReadersAndRemoteTokens() {
     let ownLocalAuth = WebEidTokenSelector.Candidate(
       tokenID: Self.localCardA,
-      hasPhysicalReaderSlot: false,
+      slotTransport: .nonReader,
+      isAuthenticationIdentity: true
+    )
+    let ownUnknownTransport = WebEidTokenSelector.Candidate(
+      tokenID: Self.localCardC,
+      slotTransport: .unknown,
       isAuthenticationIdentity: true
     )
     let ownReader = WebEidTokenSelector.Candidate(
       tokenID: Self.localCardB,
-      hasPhysicalReaderSlot: true,
+      slotTransport: .reader,
       isAuthenticationIdentity: true
     )
     let ownRapp = WebEidTokenSelector.Candidate(
       tokenID: Self.remoteCard,
-      hasPhysicalReaderSlot: false,
+      slotTransport: .nonReader,
       isAuthenticationIdentity: true
     )
 
     #expect(WebEidTokenSelector.select(from: [ownRapp]) == .fallbackToApp)
+    #expect(WebEidTokenSelector.select(from: [ownUnknownTransport]) == .selected(index: 0))
     #expect(WebEidTokenSelector.select(from: [ownLocalAuth, ownRapp]) == .fallbackToApp)
     #expect(WebEidTokenSelector.select(from: [ownLocalAuth, ownReader]) == .selected(index: 1))
     #expect(WebEidTokenSelector.select(from: [ownRapp, ownReader]) == .selected(index: 1))
+    // Unknown transport on a second local identity prevents preferring the reader.
+    #expect(WebEidTokenSelector.select(from: [ownUnknownTransport, ownReader]) == .fallbackToApp)
   }
 
-  @Test("Error disposition classifies Security and LocalAuthentication codes")
-  internal func errorDispositionClassifiesSecurityAndLocalAuthCodes() {
+  @Test("Error disposition classifies Security OSStatus codes")
+  internal func errorDispositionClassifiesSecurityCodes() {
     #expect(
       WebEidTokenErrorDisposition.classify(
         domain: NSOSStatusErrorDomain,
@@ -115,6 +127,8 @@ internal struct WebEidTokenSelectorTests {
       Int(errSecItemNotFound),
       Int(errSecInteractionNotAllowed),
       Int(errSecUnimplemented),
+      Int(errSecMissingEntitlement),
+      Int(errSecNotAvailable),
     ]
     for code in fallbackOsStatuses {
       #expect(
@@ -124,6 +138,10 @@ internal struct WebEidTokenSelectorTests {
         ) == .fallbackToApp
       )
     }
+  }
+
+  @Test("Error disposition classifies LocalAuthentication codes")
+  internal func errorDispositionClassifiesLocalAuthCodes() {
     for code in [
       LAError.userCancel.rawValue,
       LAError.systemCancel.rawValue,

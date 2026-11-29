@@ -85,4 +85,33 @@ internal struct Pin1MemoryRemovalTests {
     memory.clear(serial: card, forReaderInsertion: secondInsertion)
     #expect(!memory.holdsValue(serial: card))
   }
+
+  @Test
+  internal func lateCommitPreparedBeforeRemovalOrReinsertionIsRejected() throws {
+    let memory = Pin1Memory()
+    let card = try Self.serial("SYNTHETIC-A")
+    let firstInsertion = memory.recordReaderInsertion(serial: card)
+    let staleBeforeRemoval = try Self.makeAcceptance(
+      digits: Self.digits,
+      serial: card,
+      in: memory
+    )
+
+    // Physical card removal advances the generation, invalidating in-flight commits.
+    memory.clear(serial: card, forReaderInsertion: firstInsertion)
+    memory.commit(staleBeforeRemoval)
+    #expect(!memory.holdsAccepted(serial: card))
+
+    // A second insertion starts a fresh generation; an acceptance created before
+    // reinsertion cannot overwrite state after the third insertion.
+    _ = memory.recordReaderInsertion(serial: card)
+    let staleBeforeReinsertion = try Self.makeAcceptance(
+      digits: Self.digits,
+      serial: card,
+      in: memory
+    )
+    _ = memory.recordReaderInsertion(serial: card)
+    memory.commit(staleBeforeReinsertion)
+    #expect(!memory.holdsAccepted(serial: card))
+  }
 }

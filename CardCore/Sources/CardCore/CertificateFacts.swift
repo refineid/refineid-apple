@@ -79,8 +79,16 @@ public struct CertificateFacts {
   /// ExtendedKeyUsage (if present) permits `clientAuth`.
   public var isAuthenticationLeaf: Bool {
     self.authenticationKeyUsage == .compatible
-      && self.authenticationExtendedKeyUsage.isPermittedTimestampSigner
+      && self.authenticationExtendedKeyUsage.isAbsentOrCompatible
       && self.basicConstraints.isPermittedTimestampSigner
+  }
+
+  /// Whether any authentication-relevant certificate extension (KeyUsage,
+  /// ExtendedKeyUsage, or BasicConstraints) was malformed or duplicated.
+  public var hasMalformedAuthenticationProfile: Bool {
+    self.authenticationKeyUsage == .invalid
+      || self.authenticationExtendedKeyUsage == .invalid
+      || self.basicConstraints == .invalid
   }
 
   /// Whether this certificate has the non-trust profile required of an
@@ -90,7 +98,7 @@ public struct CertificateFacts {
   internal var isPermittedTimestampSigner: Bool {
     self.hasTimestampingExtendedKeyUsage
       && self.basicConstraints.isPermittedTimestampSigner
-      && self.timestampingKeyUsage.isPermittedTimestampSigner
+      && self.timestampingKeyUsage.isAbsentOrCompatible
   }
 
   /// Reads what is needed, or nil when the certificate does not parse

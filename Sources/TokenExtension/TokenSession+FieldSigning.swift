@@ -42,27 +42,46 @@ extension TokenSession {
       throw TKError(.badParameter)
     }
 
+    #if os(iOS)
+      let matchedLeaseID = WebEidFreshPinLeaseStore.shared
+        .activeLease(matchingDigest: request.digest)?.leaseID
+    #else
+      let matchedLeaseID: UUID? = nil
+    #endif
+    Pin1Memory.shared.purgeCandidates(notMatchingLeaseID: matchedLeaseID)
+
     // The first on-demand token publishes its identity without opening PACE.
-    // Resolve the missing PIN first so CryptoTokenKit can show its secure sheet.
-    // The next sign call then requests a fresh field with the entered PIN ready.
+    // Verify a matching PIN is ready BEFORE requesting a fresh NFC field so
+    // CryptoTokenKit shows its origin-bearing PIN sheet first.
     let authorizationStarted = ContinuousClock.now
-    let authorized = try resolveAuthorizedPin(token: token)
-    let origin = authorized.origin
-    let pin1 = authorized.pin1
+    guard hasAuthorizedPinReady(token: token, matchedLeaseID: matchedLeaseID) else {
+      TokenLog.trace(
+        "sign: session=\(sessionID) token=\(token.tokenID) pin1 source=none authorized=false"
+      )
+      throw TKError(.authenticationNeeded)
+    }
+    try requireActiveField(token: token, matchedLeaseID: matchedLeaseID)
+
+    let authorized = try claimAuthorizedPin(token: token, matchedLeaseID: matchedLeaseID)
     TokenLog.trace(
       "sign: authorization elapsedMs="
         + TraceTiming.milliseconds(authorizationStarted.duration(to: ContinuousClock.now))
         + " session=\(sessionID)"
     )
+    return try performedInField(
+      token: token,
+      pin1: authorized.pin1,
+      origin: authorized.origin,
+      matchedLeaseID: matchedLeaseID,
+      request: request
+    )
+  }
 
-    // When approval of the certificate is requested, the prior contactless field
-    // from the discovery/selection phase is expected to be gone before approval appears.
-    // If the card is not physically in the slot or the retained session has already ended,
-    // immediately mark a pending sign, release stale state, and throw tokenNotFound so ctkd
-    // prompts the user without delay.
+  private func requireActiveField(token: Token, matchedLeaseID: UUID?) throws {
     let slotState = token.smartCard.slot.state
     guard slotState == .validCard, token.heldSession.isAvailable else {
-      PendingSigningState.shared.recordPendingSign()
+      promoteCollectedPinForPendingField(token: token, matchedLeaseID: matchedLeaseID)
+      PendingSigningState.shared.recordPendingSign(leaseID: matchedLeaseID)
       TokenLog.notice(
         "sign: contactless card absent (slotState=\(slotState.rawValue)) "
           + "- tokenNotFound session=\(sessionID)"
@@ -70,19 +89,72 @@ extension TokenSession {
       token.heldSession.release(reason: .signingFailed)
       throw TKError(.tokenNotFound)
     }
-
     guard token.heldSession.waitForAvailable(timeout: Self.heldSessionWaitSeconds) else {
-      PendingSigningState.shared.recordPendingSign()
+      promoteCollectedPinForPendingField(token: token, matchedLeaseID: matchedLeaseID)
+      PendingSigningState.shared.recordPendingSign(leaseID: matchedLeaseID)
       TokenLog.notice(
         "sign: retained field unavailable before verify (released or expired) - tokenNotFound session=\(sessionID)"
       )
       throw TKError(.tokenNotFound)
     }
-
-    return try performedInField(token: token, pin1: pin1, origin: origin, request: request)
   }
 
-  private func resolveAuthorizedPin(token: Token) throws -> AuthorizedPin1 {
+  private func promoteCollectedPinForPendingField(
+    token: Token,
+    matchedLeaseID: UUID?
+  ) {
+    let rawEntered = collectedPin.flatMap { $0.isEmpty ? nil : $0 }
+    let rawLeaseID = collectedPinLeaseID
+    let operationID = collectedPinOperationID ?? UUID()
+    collectedPin = nil
+    collectedPinLeaseID = nil
+    collectedPinOperationID = nil
+    guard rawLeaseID == matchedLeaseID, let entered = rawEntered else { return }
+    let staged = Pin1Memory.shared.stageCandidate(
+      digits: entered,
+      serial: token.chipSerial,
+      operationID: operationID,
+      leaseID: matchedLeaseID
+    )
+    TokenLog.notice(
+      "sign: promoted field candidate staged=\(staged) leased=\(matchedLeaseID != nil) "
+        + "session=\(sessionID)"
+    )
+  }
+
+  private func hasAuthorizedPinReady(token: Token, matchedLeaseID: UUID?) -> Bool {
+    if let leaseID = matchedLeaseID {
+      if Pin1Memory.shared.holdsCandidate(serial: token.chipSerial, leaseID: leaseID) {
+        return true
+      }
+      return collectedPinLeaseID == leaseID
+        && collectedPin.map { !$0.isEmpty } == true
+    }
+    if Pin1Memory.shared.holdsAccepted(serial: token.chipSerial) {
+      return true
+    }
+    if Pin1Memory.shared.holdsCandidate(serial: token.chipSerial, leaseID: nil) {
+      return true
+    }
+    return collectedPinLeaseID == nil && collectedPin.map { !$0.isEmpty } == true
+  }
+
+  private func claimAuthorizedPin(
+    token: Token,
+    matchedLeaseID: UUID?
+  ) throws -> AuthorizedPin1 {
+    if let leaseID = matchedLeaseID {
+      if let leasedCandidate = Pin1Memory.shared.takeCandidate(
+        serial: token.chipSerial,
+        leaseID: leaseID
+      ) {
+        TokenLog.trace(
+          "sign: session=\(sessionID) token=\(token.tokenID) pin1 source=leasedCandidate authorized=true"
+        )
+        return AuthorizedPin1(pin1: leasedCandidate, origin: .candidate)
+      }
+      return try claimCollectedPromptPin(expectedLeaseID: leaseID, token: token)
+    }
     if let accepted = Pin1Memory.shared.checkoutAccepted(serial: token.chipSerial) {
       TokenLog.trace(
         "sign: session=\(sessionID) token=\(token.tokenID) pin1 source=accepted authorized=true"
@@ -95,17 +167,24 @@ extension TokenSession {
       )
       return AuthorizedPin1(pin1: candidate, origin: .candidate)
     }
-    let entered = collectedPin.flatMap { $0.isEmpty ? nil : $0 }
+    return try claimCollectedPromptPin(expectedLeaseID: nil, token: token)
+  }
+
+  private func claimCollectedPromptPin(
+    expectedLeaseID: UUID?,
+    token: Token
+  ) throws -> AuthorizedPin1 {
+    let rawEntered = collectedPin.flatMap { $0.isEmpty ? nil : $0 }
+    let rawLeaseID = collectedPinLeaseID
     collectedPin = nil
-    if let entered, let pin = Pin1(digits: entered) {
+    collectedPinLeaseID = nil
+    collectedPinOperationID = nil
+    if rawLeaseID == expectedLeaseID, let entered = rawEntered, let pin = Pin1(digits: entered) {
       TokenLog.trace(
         "sign: session=\(sessionID) token=\(token.tokenID) pin1 source=prompt authorized=true"
       )
       return AuthorizedPin1(pin1: pin, origin: .prompt)
     }
-    TokenLog.trace(
-      "sign: session=\(sessionID) token=\(token.tokenID) pin1 source=none authorized=false"
-    )
     throw TKError(.authenticationNeeded)
   }
 
@@ -118,49 +197,62 @@ extension TokenSession {
     token: Token,
     pin1: consuming Pin1,
     origin: AuthorizedPin1.Origin,
+    matchedLeaseID: UUID?,
     request: SignRequest
   ) throws -> Data {
+    let allowCachedPin1 = matchedLeaseID == nil
     do {
       switch token.unsealing {
       case .cardAccessNumber(let accessNumber):
         return try FieldSignature(token: token, accessNumber: accessNumber)
-          .perform(pin1: pin1, origin: origin, request: request)
+          .perform(
+            pin1: pin1,
+            origin: origin,
+            allowCachedPin1: allowCachedPin1,
+            request: request
+          )
 
       case .organizationPin:
         return try OrganizationFieldSignature(token: token)
-          .perform(pin1: pin1, origin: origin, request: request)
+          .perform(
+            pin1: pin1,
+            origin: origin,
+            allowCachedPin1: allowCachedPin1,
+            request: request
+          )
 
       case .plain:
         // Unreachable: a field token is minted only from a prime.
         throw TKError(.authenticationNeeded)
       }
     } catch {
-      throw mapFieldFailure(error, token: token)
+      throw mapFieldFailure(error, token: token, matchedLeaseID: matchedLeaseID)
     }
   }
 
   private func mapFieldFailure(
     _ error: any Error,
-    token: Token
+    token: Token,
+    matchedLeaseID: UUID?
   ) -> any Error {
     token.heldSession.release(reason: .signingFailed)
     switch error {
     case SmartCardChannel.TransportError.responseTimedOut:
-      PendingSigningState.shared.recordPendingSign()
+      PendingSigningState.shared.recordPendingSign(leaseID: matchedLeaseID)
       TokenLog.notice(
         "sign: transport timed out - requesting scan via tokenNotFound session=\(sessionID)"
       )
       return TKError(.tokenNotFound)
 
     case let channelError as SecureMessagingChannel.Failure:
-      PendingSigningState.shared.recordPendingSign()
+      PendingSigningState.shared.recordPendingSign(leaseID: matchedLeaseID)
       TokenLog.error(
         "sign: secure channel failed (\(channelError)) - requesting scan session=\(sessionID)"
       )
       return TKError(.tokenNotFound)
 
     case CardOperationError.sessionUnavailable:
-      PendingSigningState.shared.recordPendingSign()
+      PendingSigningState.shared.recordPendingSign(leaseID: matchedLeaseID)
       TokenLog.notice(
         "sign: retained field unavailable - requesting fresh token session=\(sessionID)"
       )
@@ -177,7 +269,7 @@ extension TokenSession {
       return tkError
 
     default:
-      PendingSigningState.shared.recordPendingSign()
+      PendingSigningState.shared.recordPendingSign(leaseID: matchedLeaseID)
       TokenLog.error(
         "sign: transport failure (\(error)) - requesting scan via tokenNotFound session=\(sessionID)"
       )

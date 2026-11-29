@@ -74,6 +74,22 @@ internal struct SafariWebExtensionIOSConfigurationTests {
     let keychainGroups = try #require(appEntitlements["keychain-access-groups"] as? [String])
     #expect(keychainGroups.first == "$(AppIdentifierPrefix)fi.refineid.ReFineID")
 
+    let tokenEntitlements = try Self.plist("Config/TokenExtension-iOS.entitlements")
+    #expect(
+      Set(tokenEntitlements.keys) == [
+        "com.apple.security.application-groups",
+        "keychain-access-groups",
+      ]
+    )
+    #expect(
+      tokenEntitlements["com.apple.security.application-groups"] as? [String]
+        == [WebEidValues.appGroupIdentifier]
+    )
+    #expect(
+      tokenEntitlements["keychain-access-groups"] as? [String]
+        == ["$(AppIdentifierPrefix)fi.refineid.ReFineID"]
+    )
+
     let iosInfo = try Self.plist("Config/RefineID-iOS-Info.plist")
     let urlTypes = try #require(iosInfo["CFBundleURLTypes"] as? [[String: Any]])
     let schemes = urlTypes.flatMap { ($0["CFBundleURLSchemes"] as? [String]) ?? [] }

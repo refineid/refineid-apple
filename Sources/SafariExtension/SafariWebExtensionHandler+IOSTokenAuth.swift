@@ -6,7 +6,6 @@
   import CryptoTokenKit
   import Foundation
   import LocalAuthentication
-  import notify
   import Security
 
   /// Native iOS in-Safari Web eID authentication via `SecKeyCreateSignature` on
@@ -15,12 +14,13 @@
   /// When a single local RefineID authentication identity (or a uniquely active
   /// USB-C reader card) is registered in `com.apple.token`, signing directly
   /// invokes Apple's system PIN and NFC sheets on top of Safari with no app
-  /// switch. Before and after signing, the handler posts
-  /// ``WebEidValues/freshPinBeginNotification`` and
-  /// ``WebEidValues/freshPinEndNotification`` so ``Pin1Memory`` atomically
-  /// clears cached PIN 1 state and suppresses accepted-PIN reuse for the entire
-  /// ceremony. Unprimed NFC cards, remote RAPP tokens, unresolved identities,
-  /// and ambiguous multi-card states fall back cleanly to the RefineID app.
+  /// switch. Before calling `SecKeyCreateSignature`, the handler writes a
+  /// synchronous, digest-bound ``WebEidFreshPinLease`` to the shared App Group
+  /// container so `RefineIDTokenExtension` forces a fresh origin-bearing PIN
+  /// sheet and never reuses cached `Pin1Memory` values or commits the entered
+  /// PIN for subsequent operations. Unprimed NFC cards, remote RAPP tokens,
+  /// unresolved identities, and ambiguous multi-card states fall back cleanly
+  /// to the RefineID app.
   extension SafariWebExtensionHandler {
     /// Immutable per-request values; `NSExtensionContext` is completed at most once.
     internal struct IOSTokenAuthRequest: @unchecked Sendable {
@@ -31,6 +31,12 @@
       internal let tabId: Int?
       internal let requestId: String?
       internal let extensionContext: NSExtensionContext
+    }
+
+    private struct PreparedSigningInput {
+      let signedPayload: Data
+      let expectedDigest: Data
+      let algorithm: SecKeyAlgorithm
     }
 
     private static let secKeyQueue = DispatchQueue(
@@ -118,12 +124,17 @@
       }
       switch Self.selectTokenIdentity(authContext: active.authContext) {
       case .cancelled:
-        guard active.claimCompletion() else { return }
-        Self.traceDebug(.iosSecKeyAuth(errorCode: .userCancelled))
-        Self.completeError(
-          active.extensionContext,
+        Self.completeErrorIfWithinDeadline(
+          active: active,
           code: .userCancelled,
           message: "User cancelled the Web eID request"
+        )
+
+      case .nativeFatal:
+        Self.completeErrorIfWithinDeadline(
+          active: active,
+          code: .nativeFatal,
+          message: "Could not access RefineID signing identity"
         )
 
       case .fallbackToApp:
@@ -144,48 +155,71 @@
       return version.flatMap { $0.isEmpty ? nil : $0 } ?? WebEidValues.compatibleProtocolVersion
     }
 
+    private static func prepareSigningInput(
+      for profile: CardKeyProfile,
+      request: IOSTokenAuthRequest
+    ) -> PreparedSigningInput? {
+      let params = WebEidCrypto.authParameters(for: profile)
+      guard
+        let signedPayload = WebEidCrypto.authenticationSignedPayload(
+          origin: request.origin,
+          challengeNonce: request.challengeNonce,
+          hashFunction: params.hashFunction
+        ),
+        let expectedDigest = WebEidCrypto.authenticationDigest(
+          origin: request.origin,
+          challengeNonce: request.challengeNonce,
+          hashFunction: params.hashFunction
+        ),
+        let algorithm = WebEidCrypto.secKeyAuthenticationAlgorithm(for: params)
+      else {
+        return nil
+      }
+      return PreparedSigningInput(
+        signedPayload: signedPayload,
+        expectedDigest: expectedDigest,
+        algorithm: algorithm
+      )
+    }
+
     private static func performNativeTokenAuthentication(
       identity: ResolvedTokenIdentity,
       active: ActiveNativeAuth,
       request: IOSTokenAuthRequest
     ) {
       guard !active.isFinished else { return }
-      guard active.remainingTimeoutSeconds() > 0 else {
+      let remaining = active.remainingTimeoutSeconds()
+      guard remaining > 0 else {
         Self.completeTimeoutIfUnclaimed(active)
         return
       }
-      let params = WebEidCrypto.authParameters(for: identity.profile)
-      guard
-        let signedPayload = WebEidCrypto.authenticationSignedPayload(
-          origin: request.origin,
-          challengeNonce: request.challengeNonce,
-          hashFunction: params.hashFunction
-        )
-      else {
-        guard active.claimCompletion() else { return }
-        Self.traceDebug(.iosSecKeyAuth(errorCode: .nativeFatal))
-        Self.completeError(
-          active.extensionContext,
+      guard let prepared = Self.prepareSigningInput(for: identity.profile, request: request) else {
+        Self.completeErrorIfWithinDeadline(
+          active: active,
           code: .nativeFatal,
           message: "Could not prepare Web eID authentication payload"
         )
         return
       }
-      // Enforce fresh PIN prompt (showing verified origin) for the full
-      // ceremony; fail closed to app handoff if the notification cannot post.
-      guard notify_post(WebEidValues.freshPinBeginNotification) == UInt32(NOTIFY_STATUS_OK)
-      else {
+      // Write a synchronous, digest-bound lease before signing so the token
+      // extension forces a fresh origin-bearing PIN prompt for this exact
+      // digest; fail closed to app handoff if the App Group write fails.
+      let lease = WebEidFreshPinLease(
+        leaseID: UUID(),
+        signingDigest: prepared.expectedDigest,
+        expiresAt: Date().addingTimeInterval(remaining + WebEidValues.responseDeliveryGraceSeconds)
+      )
+      guard WebEidFreshPinLeaseStore.shared.writeLease(lease) else {
         Self.handoffIfUnclaimed(active: active, request: request)
         return
       }
-      defer { _ = notify_post(WebEidValues.freshPinEndNotification) }
+      defer { WebEidFreshPinLeaseStore.shared.removeLease(leaseID: lease.leaseID) }
 
-      let algorithm = WebEidCrypto.secKeyAuthenticationAlgorithm(for: params)
       var cfError: Unmanaged<CFError>?
       let signature = SecKeyCreateSignature(
         identity.privateKey,
-        algorithm,
-        signedPayload as CFData,
+        prepared.algorithm,
+        prepared.signedPayload as CFData,
         &cfError
       )
       // Consume retained error immediately so a winning timeout never leaks it.
@@ -203,8 +237,7 @@
       Self.handleSecKeyFailure(signatureError, active: active, request: request)
     }
 
-    private static func completeTimeoutIfUnclaimed(_ active: ActiveNativeAuth) {
-      guard active.claimCompletion() else { return }
+    private static func deliverTimeout(_ active: ActiveNativeAuth) {
       active.authContext.invalidate()
       Self.traceDebug(.iosSecKeyAuth(errorCode: .userTimeout))
       Self.completeError(
@@ -214,23 +247,49 @@
       )
     }
 
+    private static func completeTimeoutIfUnclaimed(_ active: ActiveNativeAuth) {
+      guard active.claimTerminal() else { return }
+      Self.deliverTimeout(active)
+    }
+
+    private static func completeErrorIfWithinDeadline(
+      active: ActiveNativeAuth,
+      code: WebEidErrorCode,
+      message: String
+    ) {
+      switch active.claimIfWithinDeadline() {
+      case .alreadyClaimed:
+        return
+
+      case .timedOut:
+        Self.deliverTimeout(active)
+
+      case .proceed:
+        Self.traceDebug(.iosSecKeyAuth(errorCode: code))
+        Self.completeError(active.extensionContext, code: code, message: message)
+      }
+    }
+
     private static func handoffIfUnclaimed(
       active: ActiveNativeAuth,
       request: IOSTokenAuthRequest
     ) {
-      let remaining = active.remainingTimeoutSeconds()
-      guard remaining > 0 else {
-        Self.completeTimeoutIfUnclaimed(active)
+      switch active.claimIfWithinDeadline() {
+      case .alreadyClaimed:
         return
+
+      case .timedOut:
+        Self.deliverTimeout(active)
+
+      case .proceed(let remaining):
+        Self.traceDebug(.iosSecKeyFallback)
+        Self.forwardToContainingApp(
+          command: request.command,
+          timeoutSeconds: remaining,
+          tabId: request.tabId,
+          context: request.extensionContext
+        )
       }
-      guard active.claimCompletion() else { return }
-      Self.traceDebug(.iosSecKeyFallback)
-      Self.forwardToContainingApp(
-        command: request.command,
-        timeoutSeconds: remaining,
-        tabId: request.tabId,
-        context: request.extensionContext
-      )
     }
 
     private static func verifyAndCompleteSignature(
@@ -247,22 +306,26 @@
         appVersion: Self.currentAppVersion()
       )
       let payload = WebEidCrypto.makeVerifiedAuthenticationResponse(from: result)
-      guard active.remainingTimeoutSeconds() > 0 else {
-        Self.completeTimeoutIfUnclaimed(active)
+      switch active.claimIfWithinDeadline() {
+      case .alreadyClaimed:
         return
+
+      case .timedOut:
+        Self.deliverTimeout(active)
+
+      case .proceed:
+        guard let payload else {
+          Self.traceDebug(.iosSecKeyAuth(errorCode: .nativeFatal))
+          Self.completeError(
+            request.extensionContext,
+            code: .nativeFatal,
+            message: "Authentication signature verification failed"
+          )
+          return
+        }
+        Self.traceDebug(.iosSecKeyAuth(errorCode: nil))
+        Self.complete(request.extensionContext, dictionary: payload.toDictionary())
       }
-      guard active.claimCompletion() else { return }
-      guard let payload else {
-        Self.traceDebug(.iosSecKeyAuth(errorCode: .nativeFatal))
-        Self.completeError(
-          request.extensionContext,
-          code: .nativeFatal,
-          message: "Authentication signature verification failed"
-        )
-        return
-      }
-      Self.traceDebug(.iosSecKeyAuth(errorCode: nil))
-      Self.complete(request.extensionContext, dictionary: payload.toDictionary())
     }
 
     private static func handleSecKeyFailure(
@@ -284,19 +347,15 @@
         Self.handoffIfUnclaimed(active: active, request: request)
 
       case .userCancelled:
-        guard active.claimCompletion() else { return }
-        Self.traceDebug(.iosSecKeyAuth(errorCode: .userCancelled))
-        Self.completeError(
-          request.extensionContext,
+        Self.completeErrorIfWithinDeadline(
+          active: active,
           code: .userCancelled,
           message: "User cancelled the Web eID request"
         )
 
       case .nativeFatal:
-        guard active.claimCompletion() else { return }
-        Self.traceDebug(.iosSecKeyAuth(errorCode: .nativeFatal))
-        Self.completeError(
-          request.extensionContext,
+        Self.completeErrorIfWithinDeadline(
+          active: active,
           code: .nativeFatal,
           message: "Could not complete Web eID authentication"
         )

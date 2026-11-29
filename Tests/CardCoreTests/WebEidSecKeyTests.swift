@@ -57,7 +57,7 @@ internal struct WebEidSecKeyTests {
     return token
   }
 
-  private static func makeRejectedCertificates(
+  private static func makeRejectedUsageCertificates(
     authKey: SecKey,
     otherKey: SecKey
   ) throws -> [Data] {
@@ -114,10 +114,11 @@ internal struct WebEidSecKeyTests {
         hashFunction: params.hashFunction
       ) == independentPayload
     )
+    let algorithm = try #require(WebEidCrypto.secKeyAuthenticationAlgorithm(for: params))
     let derSignature = try Self.signPayload(
       independentPayload,
       with: privateKey,
-      algorithm: WebEidCrypto.secKeyAuthenticationAlgorithm(for: params)
+      algorithm: algorithm
     )
     let token = try Self.verifiedAuthToken(
       origin: origin,
@@ -158,10 +159,11 @@ internal struct WebEidSecKeyTests {
         hashFunction: .sha384
       )
     )
+    let algorithm = try #require(WebEidCrypto.secKeyAuthenticationAlgorithm(for: .ecdsaP384))
     var tampered = try Self.signPayload(
       signedPayload,
       with: privateKey,
-      algorithm: WebEidCrypto.secKeyAuthenticationAlgorithm(for: .ecdsaP384)
+      algorithm: algorithm
     )
     tampered[tampered.count - 1] ^= 0x01
     #expect(
@@ -197,10 +199,11 @@ internal struct WebEidSecKeyTests {
         kind: item.kind,
         keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage
       )
+      let algorithm = try #require(WebEidCrypto.secKeyAuthenticationAlgorithm(for: item.profile))
       let secSig = try Self.signPayload(
         sha256Payload,
         with: privateKey,
-        algorithm: WebEidCrypto.secKeyAuthenticationAlgorithm(for: item.profile)
+        algorithm: algorithm
       )
       let token = try Self.verifiedAuthToken(
         origin: origin,
@@ -213,7 +216,7 @@ internal struct WebEidSecKeyTests {
     }
   }
 
-  @Test("Verification rejects malformed, mismatched, QES, CA, and non-clientAuth EKU certificates")
+  @Test("Verification rejects malformed, mismatched, QES, CA, and non-clientAuth EKU certs")
   internal func verificationRejectsNonAuthenticationCertificates() throws {
     let origin = try #require(WebEidOrigin("https://tara.ria.ee"))
     let payload = try #require(
@@ -225,12 +228,9 @@ internal struct WebEidSecKeyTests {
     )
     let authKey = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
     let otherKey = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
-    let authSig = try Self.signPayload(
-      payload,
-      with: authKey,
-      algorithm: WebEidCrypto.secKeyAuthenticationAlgorithm(for: .ecdsaP256)
-    )
-    for badCert in try Self.makeRejectedCertificates(authKey: authKey, otherKey: otherKey) {
+    let algorithm = try #require(WebEidCrypto.secKeyAuthenticationAlgorithm(for: .ecdsaP256))
+    let authSig = try Self.signPayload(payload, with: authKey, algorithm: algorithm)
+    for badCert in try Self.makeRejectedUsageCertificates(authKey: authKey, otherKey: otherKey) {
       #expect(
         WebEidCrypto.makeVerifiedAuthenticationResponse(
           from: WebEidCrypto.SecKeyAuthenticationResult(

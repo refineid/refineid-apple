@@ -117,11 +117,12 @@
         let cancelled: Bool
         if let rawRequestId = message["requestId"] as? String,
           !rawRequestId.isEmpty,
-          let rawOrigin = message["origin"] as? String
+          let rawOrigin = message["origin"] as? String,
+          let normalizedOrigin = WebEidOrigin(rawOrigin)?.value
         {
           cancelled = Self.cancelActiveNativeAuth(
             requestId: rawRequestId,
-            origin: rawOrigin,
+            origin: normalizedOrigin,
             tabId: message["tabId"] as? Int
           )
         } else {

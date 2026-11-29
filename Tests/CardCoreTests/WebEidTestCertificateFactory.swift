@@ -16,6 +16,30 @@ internal enum WebEidTestCertificateFactory {
     case rsa3072
   }
 
+  /// Extension options for testing canonical and edge-case X.509 certificate profiles.
+  internal struct ExtensionProfile {
+    internal let keyUsageByte: UInt8?
+    internal let keyUsageUnusedBitsOverride: UInt8?
+    internal let extendedKeyUsageOids: [String]
+    internal let includeEmptyExtendedKeyUsage: Bool
+    internal let criticalExtendedKeyUsage: Bool
+    internal let duplicateExtendedKeyUsage: Bool
+
+    internal static func standard(
+      keyUsageByte: UInt8,
+      extendedKeyUsageOids: [String]
+    ) -> Self {
+      Self(
+        keyUsageByte: keyUsageByte,
+        keyUsageUnusedBitsOverride: nil,
+        extendedKeyUsageOids: extendedKeyUsageOids,
+        includeEmptyExtendedKeyUsage: false,
+        criticalExtendedKeyUsage: false,
+        duplicateExtendedKeyUsage: false
+      )
+    }
+  }
+
   private struct AlgorithmDescriptors {
     let spkiAlg: Data
     let sigAlg: Data
@@ -79,8 +103,7 @@ internal enum WebEidTestCertificateFactory {
     try makeSelfSignedCertificate(
       privateKey: privateKey,
       kind: kind,
-      keyUsageByte: keyUsageByte,
-      extendedKeyUsageOids: []
+      profile: .standard(keyUsageByte: keyUsageByte, extendedKeyUsageOids: [])
     )
   }
 
@@ -89,6 +112,21 @@ internal enum WebEidTestCertificateFactory {
     kind: KeyKind,
     keyUsageByte: UInt8,
     extendedKeyUsageOids: [String]
+  ) throws -> Data {
+    try makeSelfSignedCertificate(
+      privateKey: privateKey,
+      kind: kind,
+      profile: .standard(
+        keyUsageByte: keyUsageByte,
+        extendedKeyUsageOids: extendedKeyUsageOids
+      )
+    )
+  }
+
+  internal static func makeSelfSignedCertificate(
+    privateKey: SecKey,
+    kind: KeyKind,
+    profile: ExtensionProfile
   ) throws -> Data {
     let publicKey = try #require(SecKeyCopyPublicKey(privateKey))
     var cfError: Unmanaged<CFError>?
@@ -99,8 +137,7 @@ internal enum WebEidTestCertificateFactory {
     let tbs = Self.makeTbsCertificate(
       publicKeyBytes: publicKeyBytes,
       descriptors: descriptors,
-      keyUsageByte: keyUsageByte,
-      extendedKeyUsageOids: extendedKeyUsageOids
+      profile: profile
     )
     let certSig = try #require(
       SecKeyCreateSignature(privateKey, descriptors.secSigAlg, tbs as CFData, &cfError) as Data?
@@ -152,8 +189,7 @@ internal enum WebEidTestCertificateFactory {
   private static func makeTbsCertificate(
     publicKeyBytes: Data,
     descriptors: AlgorithmDescriptors,
-    keyUsageByte: UInt8,
-    extendedKeyUsageOids: [String]
+    profile: ExtensionProfile
   ) -> Data {
     let subject = DerEncoder.sequence([
       DerEncoder.setOf([
@@ -167,10 +203,7 @@ internal enum WebEidTestCertificateFactory {
       descriptors.spkiAlg,
       DerEncoder.tlv(DerValues.tagBitString, Data([0x00]) + publicKeyBytes),
     ])
-    let extensionEntries = Self.makeExtensionEntries(
-      keyUsageByte: keyUsageByte,
-      extendedKeyUsageOids: extendedKeyUsageOids
-    )
+    let extensionEntries = Self.makeExtensionEntries(profile: profile)
     return DerEncoder.sequence([
       DerEncoder.tlv(DerValues.tagContext0Constructed, DerEncoder.integer(Self.x509V3Version)),
       DerEncoder.integer(1),
@@ -186,37 +219,47 @@ internal enum WebEidTestCertificateFactory {
     ])
   }
 
-  private static func makeExtensionEntries(
-    keyUsageByte: UInt8,
-    extendedKeyUsageOids: [String]
-  ) -> [Data] {
+  private static func makeExtensionEntries(profile: ExtensionProfile) -> [Data] {
     var entries = [
       DerEncoder.sequence([
         DerEncoder.objectIdentifier(Self.basicConstraintsOid),
         DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])),
         DerEncoder.tlv(DerValues.tagOctetString, DerEncoder.sequence([])),
-      ]),
-      DerEncoder.sequence([
-        DerEncoder.objectIdentifier(Self.keyUsageOid),
-        DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])),
-        DerEncoder.tlv(
-          DerValues.tagOctetString,
-          DerEncoder.tlv(DerValues.tagBitString, Data([0x00, keyUsageByte]))
-        ),
-      ]),
+      ])
     ]
-    if !extendedKeyUsageOids.isEmpty {
+    if let keyUsageByte = profile.keyUsageByte {
+      let unusedBits =
+        profile.keyUsageUnusedBitsOverride
+        ?? (keyUsageByte == 0 ? 0 : UInt8(keyUsageByte.trailingZeroBitCount))
       entries.append(
         DerEncoder.sequence([
-          DerEncoder.objectIdentifier(SignOids.extendedKeyUsage),
+          DerEncoder.objectIdentifier(Self.keyUsageOid),
+          DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])),
           DerEncoder.tlv(
             DerValues.tagOctetString,
-            DerEncoder.sequence(
-              extendedKeyUsageOids.map { oid in DerEncoder.objectIdentifier(oid) }
-            )
+            DerEncoder.tlv(DerValues.tagBitString, Data([unusedBits, keyUsageByte]))
           ),
         ])
       )
+    }
+    if profile.includeEmptyExtendedKeyUsage || !profile.extendedKeyUsageOids.isEmpty {
+      var ekuFields = [DerEncoder.objectIdentifier(SignOids.extendedKeyUsage)]
+      if profile.criticalExtendedKeyUsage {
+        ekuFields.append(DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])))
+      }
+      ekuFields.append(
+        DerEncoder.tlv(
+          DerValues.tagOctetString,
+          DerEncoder.sequence(
+            profile.extendedKeyUsageOids.map { oid in DerEncoder.objectIdentifier(oid) }
+          )
+        )
+      )
+      let ekuExtension = DerEncoder.sequence(ekuFields)
+      entries.append(ekuExtension)
+      if profile.duplicateExtendedKeyUsage {
+        entries.append(ekuExtension)
+      }
     }
     return entries
   }

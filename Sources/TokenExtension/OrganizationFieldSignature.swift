@@ -34,6 +34,7 @@ internal struct OrganizationFieldSignature {
   internal func perform(
     pin1: consuming Pin1,
     origin: AuthorizedPin1.Origin,
+    allowCachedPin1: Bool,
     request: SignRequest
   ) throws -> Data {
     guard OrganizationCardSupport.isEnabled else {
@@ -41,7 +42,7 @@ internal struct OrganizationFieldSignature {
     }
     let serial = token.chipSerial
     let entered: Pin1?
-    if origin == .acceptedMemory {
+    if origin == .acceptedMemory, allowCachedPin1 {
       _ = consume pin1
       entered = nil
     } else {
@@ -67,15 +68,19 @@ internal struct OrganizationFieldSignature {
     } catch let failure as PaceEstablishment.Failure {
       // A handshake that broke part way may have spent a try the card
       // returns only on completion: an unverified candidate is dropped.
-      Pin1Memory.shared.clearCandidate(serial: serial)
+      if allowCachedPin1 {
+        Pin1Memory.shared.clearCandidate(serial: serial)
+      }
       let refusal = OrganizationSignature.refusal(failure, pin: .pin1)
       throw refusal is PaceEstablishment.Failure ? TokenError.signRefused : refusal
     } catch {
-      Pin1Memory.shared.clearCandidate(serial: serial)
+      if allowCachedPin1 {
+        Pin1Memory.shared.clearCandidate(serial: serial)
+      }
       throw error
     }
     let signature = try sign(request, in: opening.opened.operations)
-    if let acceptance = opening.acceptance {
+    if allowCachedPin1, let acceptance = opening.acceptance {
       Pin1Memory.shared.commit(acceptance, after: opening.opened.pinState)
     }
     return signature

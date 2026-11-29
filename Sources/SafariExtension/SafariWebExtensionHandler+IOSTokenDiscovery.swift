@@ -8,12 +8,15 @@
   import LocalAuthentication
   import Security
 
-  /// Keychain identity discovery for native iOS in-Safari Web eID authentication.
+  /// Non-interactive certificate discovery and targeted private-key resolution
+  /// for native iOS in-Safari Web eID authentication.
   ///
-  /// Filters `com.apple.token` entries by RefineID namespace before touching
-  /// any certificate or private-key references, verifies RFC 5280 authentication
-  /// leaf KeyUsage (excluding non-repudiation/QES and CA certificates), and
-  /// resolves the private key only for the single winning local card identity.
+  /// Enumerates published `com.apple.token` certificates with a non-interactive
+  /// `LAContext` so foreign providers are never prompted or resolved. Preserves
+  /// indeterminate ownership, watcher slot transport, and malformed certificate
+  /// extension results through ``WebEidTokenSelector``, then applies the
+  /// origin-bearing `LAContext` exclusively when fetching the single winning
+  /// local RefineID private key.
   extension SafariWebExtensionHandler {
     /// Serializes all access to the shared `TKTokenWatcher` under a lock so it
     /// is safely shared across Swift 6 concurrency domains.
@@ -29,14 +32,22 @@
     }
 
     private struct DiscoveredCandidate {
-      let identity: SecIdentity
+      let tokenID: String
+      let publicKeyHash: Data
       let certificateDER: Data
-      let profile: CardKeyProfile?
+      let profile: CardKeyProfile
+    }
+
+    private struct CollectedCandidates {
+      let candidates: [WebEidTokenSelector.Candidate]
+      let discovered: [DiscoveredCandidate?]
+      let hasIndeterminateProviderRow: Bool
     }
 
     internal enum IdentityDiscoveryOutcome {
       case cancelled
       case fallbackToApp
+      case nativeFatal
       case selected(ResolvedTokenIdentity)
     }
 
@@ -56,93 +67,119 @@
     internal static func selectTokenIdentity(
       authContext: LAContext
     ) -> IdentityDiscoveryOutcome {
+      let discoveryContext = LAContext()
+      discoveryContext.interactionNotAllowed = true
       let query: [String: Any] = [
-        kSecClass as String: kSecClassIdentity,
+        kSecClass as String: kSecClassCertificate,
         kSecAttrAccessGroup as String: kSecAttrAccessGroupToken as String,
         kSecMatchLimit as String: kSecMatchLimitAll,
-        kSecReturnRef as String: true,
         kSecReturnAttributes as String: true,
-        kSecUseAuthenticationContext as String: authContext,
+        kSecReturnData as String: true,
+        kSecUseAuthenticationContext as String: discoveryContext,
       ]
       var rawResult: CFTypeRef?
       let status = SecItemCopyMatching(query as CFDictionary, &rawResult)
-      if status == errSecUserCanceled {
-        return .cancelled
+      guard status == errSecSuccess else {
+        return Self.outcome(forSecurityStatus: status)
       }
-      guard status == errSecSuccess, let entries = rawResult as? [[String: Any]], !entries.isEmpty
+      guard let entries = rawResult as? [[String: Any]], !entries.isEmpty else {
+        return .fallbackToApp
+      }
+      let collected = Self.collectCandidates(from: entries)
+      guard
+        case .selected(let index) = WebEidTokenSelector.select(
+          from: collected.candidates,
+          hasIndeterminateProviderRow: collected.hasIndeterminateProviderRow
+        ),
+        let chosen = collected.discovered[index]
       else {
         return .fallbackToApp
       }
+      return Self.resolveSelectedPrivateKey(chosen, authContext: authContext)
+    }
+
+    private static func collectCandidates(
+      from entries: [[String: Any]]
+    ) -> CollectedCandidates {
       var candidates: [WebEidTokenSelector.Candidate] = []
       var discovered: [DiscoveredCandidate?] = []
+      var hasIndeterminateProviderRow = false
       for entry in entries {
-        guard
-          let tokenID = entry[kSecAttrTokenID as String] as? String,
-          WebEidTokenSelector.isOwnedTokenID(tokenID)
-        else {
+        guard let tokenID = entry[kSecAttrTokenID as String] as? String else {
+          hasIndeterminateProviderRow = true
           continue
         }
-        let inspected = Self.inspectOwnedEntry(entry, tokenID: tokenID)
+        guard WebEidTokenSelector.isOwnedTokenID(tokenID) else {
+          continue
+        }
+        let inspected = Self.inspectOwnedCertificateEntry(entry, tokenID: tokenID)
         candidates.append(inspected.candidate)
         discovered.append(inspected.discovered)
       }
-      guard
-        case .selected(let index) = WebEidTokenSelector.select(from: candidates),
-        let chosen = discovered[index],
-        let profile = chosen.profile
-      else {
-        return .fallbackToApp
-      }
-      return Self.resolveSelectedPrivateKey(chosen, profile: profile)
+      return CollectedCandidates(
+        candidates: candidates,
+        discovered: discovered,
+        hasIndeterminateProviderRow: hasIndeterminateProviderRow
+      )
     }
 
-    private static func inspectOwnedEntry(
+    private static func inspectOwnedCertificateEntry(
       _ entry: [String: Any],
       tokenID: String
     ) -> (candidate: WebEidTokenSelector.Candidate, discovered: DiscoveredCandidate?) {
-      let slotName = Self.tokenWatcher.slotName(forTokenID: tokenID)
-      let isPhysicalReader =
-        slotName.map { slot in
-          CardTransport.transport(forSlotNamed: slot) == .reader
-        } ?? false
+      let slotTransport: WebEidTokenSelector.SlotTransport =
+        if let slotName = Self.tokenWatcher.slotName(forTokenID: tokenID) {
+          CardTransport.transport(forSlotNamed: slotName) == .reader ? .reader : .nonReader
+        } else {
+          .unknown
+        }
       guard
-        let identityRef = entry[kSecValueRef as String],
-        CFGetTypeID(identityRef as CFTypeRef) == SecIdentityGetTypeID()
-      else {
-        return (Self.unresolvedCandidate(tokenID: tokenID, isPhysicalReader: isPhysicalReader), nil)
-      }
-      let secIdentity = unsafeDowncast(identityRef as AnyObject, to: SecIdentity.self)
-      var certificate: SecCertificate?
-      guard SecIdentityCopyCertificate(secIdentity, &certificate) == errSecSuccess, let certificate
-      else {
-        return (Self.unresolvedCandidate(tokenID: tokenID, isPhysicalReader: isPhysicalReader), nil)
-      }
-      let certDER = SecCertificateCopyData(certificate) as Data
-      guard let facts = CertificateFacts(der: certDER),
+        let certDER = entry[kSecValueData as String] as? Data,
+        let facts = CertificateFacts(der: certDER),
+        !facts.hasMalformedAuthenticationProfile,
+        let certificate = SecCertificateCreateWithData(nil, certDER as CFData),
         let publicKey = SecCertificateCopyKey(certificate)
       else {
-        return (Self.unresolvedCandidate(tokenID: tokenID, isPhysicalReader: isPhysicalReader), nil)
+        return (Self.unresolvedCandidate(tokenID: tokenID, slotTransport: slotTransport), nil)
       }
-      let profile = CardKeyProfile.resolve(fromPublicKey: publicKey)
-      let isAuth = facts.isAuthenticationLeaf && profile != nil
+      guard facts.isAuthenticationLeaf else {
+        return (
+          WebEidTokenSelector.Candidate(
+            tokenID: tokenID,
+            slotTransport: slotTransport,
+            isAuthenticationIdentity: false
+          ),
+          nil
+        )
+      }
+      guard
+        let profile = CardKeyProfile.resolve(fromPublicKey: publicKey),
+        let publicKeyHash = entry[kSecAttrPublicKeyHash as String] as? Data
+      else {
+        return (Self.unresolvedCandidate(tokenID: tokenID, slotTransport: slotTransport), nil)
+      }
       return (
         WebEidTokenSelector.Candidate(
           tokenID: tokenID,
-          hasPhysicalReaderSlot: isPhysicalReader,
-          isAuthenticationIdentity: isAuth,
-          isUnresolved: false
+          slotTransport: slotTransport,
+          isAuthenticationIdentity: true
         ),
-        DiscoveredCandidate(identity: secIdentity, certificateDER: certDER, profile: profile)
+        DiscoveredCandidate(
+          tokenID: tokenID,
+          publicKeyHash: publicKeyHash,
+          certificateDER: certDER,
+          profile: profile
+        )
       )
     }
 
     private static func unresolvedCandidate(
       tokenID: String,
-      isPhysicalReader: Bool
+      slotTransport: WebEidTokenSelector.SlotTransport
     ) -> WebEidTokenSelector.Candidate {
       WebEidTokenSelector.Candidate(
         tokenID: tokenID,
-        hasPhysicalReaderSlot: isPhysicalReader,
+        slotTransport: slotTransport,
         isAuthenticationIdentity: false,
         isUnresolved: true
       )
@@ -150,23 +187,50 @@
 
     private static func resolveSelectedPrivateKey(
       _ chosen: DiscoveredCandidate,
-      profile: CardKeyProfile
+      authContext: LAContext
     ) -> IdentityDiscoveryOutcome {
-      var privateKey: SecKey?
-      let keyStatus = SecIdentityCopyPrivateKey(chosen.identity, &privateKey)
-      if keyStatus == errSecUserCanceled {
-        return .cancelled
+      let query: [String: Any] = [
+        kSecClass as String: kSecClassKey,
+        kSecAttrAccessGroup as String: kSecAttrAccessGroupToken as String,
+        kSecAttrTokenID as String: chosen.tokenID,
+        kSecAttrApplicationLabel as String: chosen.publicKeyHash,
+        kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
+        kSecMatchLimit as String: kSecMatchLimitOne,
+        kSecReturnRef as String: true,
+        kSecUseAuthenticationContext as String: authContext,
+      ]
+      var rawKey: CFTypeRef?
+      let status = SecItemCopyMatching(query as CFDictionary, &rawKey)
+      guard status == errSecSuccess else {
+        return Self.outcome(forSecurityStatus: status)
       }
-      guard keyStatus == errSecSuccess, let privateKey else {
+      guard let rawKey, CFGetTypeID(rawKey) == SecKeyGetTypeID() else {
         return .fallbackToApp
       }
+      let privateKey = unsafeDowncast(rawKey as AnyObject, to: SecKey.self)
       return .selected(
         ResolvedTokenIdentity(
           certificateDER: chosen.certificateDER,
-          profile: profile,
+          profile: chosen.profile,
           privateKey: privateKey
         )
       )
+    }
+
+    private static func outcome(forSecurityStatus status: OSStatus) -> IdentityDiscoveryOutcome {
+      switch WebEidTokenErrorDisposition.classify(
+        domain: NSOSStatusErrorDomain,
+        code: Int(status)
+      ) {
+      case .userCancelled:
+        .cancelled
+
+      case .fallbackToApp:
+        .fallbackToApp
+
+      case .nativeFatal:
+        .nativeFatal
+      }
     }
   }
 

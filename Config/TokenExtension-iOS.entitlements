@@ -19,10 +19,15 @@
      writer's entitlement, so reordering that array silently moves every
      write out of this extension's reach.
 
-     Nothing else is granted. The minting and signing path itself was
-     proven with no entitlements here, and this adds no capability beyond
-     reading what the app already stored on this same device. -->
+     Nothing else is granted beyond the shared App Group used to verify
+     per-request Web eID fresh-PIN leases (`WebEidFreshPinLeaseStore`) and
+     contactless card-kind selection (`ContactlessCardKindStore`). All card
+     secrets stay exclusively in `$(AppIdentifierPrefix)fi.refineid.ReFineID`. -->
 <dict>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.fi.refineid.RefineID</string>
+	</array>
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)fi.refineid.ReFineID</string>

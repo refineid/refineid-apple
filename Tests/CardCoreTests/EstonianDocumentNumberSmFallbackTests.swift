@@ -114,12 +114,17 @@ internal struct EstonianDocumentNumberSmFallbackTests {
   }
 
   @Test
-  internal func estonian2025DocumentNumberAcceptsEmpty6282And6B00And9000EofProbes() throws {
-    for eofStatus in [Self.endOfFileStatus, Self.wrongOffsetStatus, Self.successStatus] {
+  internal func estonian2025DocumentNumberAcceptsEmpty6282And6B00EofProbesOnly() throws {
+    for eofStatus in [Self.endOfFileStatus, Self.wrongOffsetStatus] {
       let channel = try Self.makeFallbackChannel(trailingResponse: eofStatus)
       let operations = CardOperations(channel: channel, numbering: .estonian2025)
       let number = try operations.readEstonian2025DocumentNumber()
       #expect(number.value == EstonianEidTestFixture.syntheticDocNumber2025)
+    }
+    let emptySuccessChannel = try Self.makeFallbackChannel(trailingResponse: Self.successStatus)
+    let emptySuccessOps = CardOperations(channel: emptySuccessChannel, numbering: .estonian2025)
+    #expect(throws: CardOperationError.tokenInfoMalformed) {
+      _ = try emptySuccessOps.readEstonian2025DocumentNumber()
     }
   }
 

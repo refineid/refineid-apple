@@ -49,14 +49,14 @@ extension WebEidCrypto {
   private static let ecdsaP384CoordinateOctets = 48
 
   /// Returns the `SecKeyAlgorithm` derived from `parameters` so outer hashing
-  /// and signature padding stay locked to ``authParameters(for:)``.
+  /// and signature padding stay locked to ``authParameters(for:)``, or `nil`
+  /// if `parameters.cardAlgorithm.hash` disagrees with `parameters.hashFunction`.
   public static func secKeyAuthenticationAlgorithm(
     for parameters: AuthParameters
-  ) -> SecKeyAlgorithm {
-    precondition(
-      parameters.cardAlgorithm.hash == parameters.hashFunction.signingHash,
-      "AuthParameters cardAlgorithm hash must match WebEidHashFunction"
-    )
+  ) -> SecKeyAlgorithm? {
+    guard parameters.cardAlgorithm.hash == parameters.hashFunction.signingHash else {
+      return nil
+    }
     switch parameters.cardAlgorithm.scheme {
     case .ecdsa:
       return Self.ecdsaMessageAlgorithm(for: parameters.hashFunction)
@@ -120,7 +120,7 @@ extension WebEidCrypto {
   /// Returns the `SecKeyAlgorithm` matching ``authParameters(for:)`` for `profile`.
   public static func secKeyAuthenticationAlgorithm(
     for profile: CardKeyProfile
-  ) -> SecKeyAlgorithm {
+  ) -> SecKeyAlgorithm? {
     secKeyAuthenticationAlgorithm(for: authParameters(for: profile))
   }
 

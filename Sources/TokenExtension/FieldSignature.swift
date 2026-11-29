@@ -60,6 +60,7 @@ internal struct FieldSignature {
   internal func perform(
     pin1: consuming Pin1,
     origin: AuthorizedPin1.Origin,
+    allowCachedPin1: Bool,
     request: SignRequest
   ) throws -> Data {
     // Claim the channel for this powered field, preparing it if the hold was
@@ -70,11 +71,15 @@ internal struct FieldSignature {
         prefersEstonian2018: token.cardNumbering == .estonian2018
       )
       defer { _ = lease.channel }
+      let operations = CardOperations(
+        channel: lease.channel,
+        numbering: lease.cardNumbering ?? token.cardNumbering
+      )
       return try sign(
-        in: lease.channel,
-        numbering: lease.cardNumbering ?? token.cardNumbering,
+        using: operations,
         pin1: pin1,
         origin: origin,
+        allowCachedPin1: allowCachedPin1,
         request: request
       )
     } catch PaceEstablishment.Failure.authenticationTokenMismatch {
@@ -89,48 +94,39 @@ internal struct FieldSignature {
   /// The PIN1 retry floor, VERIFY PIN1 and the on-card signature, inside
   /// the PACE channel.
   private func sign(
-    in channel: SecureMessagingChannel,
-    numbering: CredentialReferenceSet?,
+    using operations: CardOperations,
     pin1: consuming Pin1,
     origin: AuthorizedPin1.Origin,
+    allowCachedPin1: Bool,
     request: SignRequest
   ) throws -> Data {
-    let operations = CardOperations(channel: channel, numbering: numbering)
     let serial = token.chipSerial
     let fingerprint = pin1.fingerprint(boundTo: serial)
     if CredentialMemory.rejectedPins.isKnownRejected(fingerprint) {
       throw TokenError.pinAlreadyRejected
     }
     let probe = try admit(operations, origin: origin)
-    let acceptance = Pin1Memory.shared.acceptance(
-      of: pin1,
-      serial: serial,
-      after: probe,
-      pristineAllowance: operations.pristineRetryAllowance,
-      owner: token.pin1Owner
+    let acceptance: Pin1Memory.Acceptance? =
+      allowCachedPin1
+      ? Pin1Memory.shared.acceptance(
+        of: pin1,
+        serial: serial,
+        after: probe,
+        pristineAllowance: operations.pristineRetryAllowance,
+        owner: token.pin1Owner
+      )
+      : nil
+    try verifyFieldPin1(
+      operations: operations,
+      pin1: pin1,
+      fingerprint: fingerprint,
+      allowCachedPin1: allowCachedPin1
     )
-    do {
-      try operations.verifyPin1(pin1.consumeForSingleTransmission())
-    } catch CardOperationError.pinRejected {
-      token.forgetPinAfterRefusal(fingerprint: fingerprint)
-      throw TokenError.pinRejected
-    } catch CardOperationError.pinBlocked {
-      token.forgetPinAfterRefusal(fingerprint: fingerprint)
-      throw TokenError.signRefused
-    } catch CardOperationError.credentialInvalidated {
-      TokenLog.error("sign: PIN1 invalidated")
-      throw TokenError.signRefused
-    } catch {
-      // Ambiguous transport or communication failure during or after
-      // VERIFY: an unverified candidate is dropped, an accepted value kept.
-      Pin1Memory.shared.clearCandidate(serial: serial)
-      throw error
-    }
-    // The card verified the PIN: it is held as accepted when the probe
-    // permits holding, and otherwise the candidate is dropped.
+    // The card verified the PIN: it is held as accepted when allowed and
+    // permitted by the probe, and otherwise any unleased candidate is dropped.
     if let acceptance {
       Pin1Memory.shared.commit(acceptance)
-    } else {
+    } else if allowCachedPin1 {
       Pin1Memory.shared.clearCandidate(serial: serial)
     }
     let raw = try operations.computeAuthenticationSignature(
@@ -145,5 +141,30 @@ internal struct FieldSignature {
       throw TokenError.signatureMalformed
     }
     return signature
+  }
+
+  private func verifyFieldPin1(
+    operations: CardOperations,
+    pin1: consuming Pin1,
+    fingerprint: PinFingerprint,
+    allowCachedPin1: Bool
+  ) throws {
+    do {
+      try operations.verifyPin1(pin1.consumeForSingleTransmission())
+    } catch CardOperationError.pinRejected {
+      token.forgetPinAfterRefusal(fingerprint: fingerprint)
+      throw TokenError.pinRejected
+    } catch CardOperationError.pinBlocked {
+      token.forgetPinAfterRefusal(fingerprint: fingerprint)
+      throw TokenError.signRefused
+    } catch CardOperationError.credentialInvalidated {
+      TokenLog.error("sign: PIN1 invalidated")
+      throw TokenError.signRefused
+    } catch {
+      if allowCachedPin1 {
+        Pin1Memory.shared.clearCandidate(serial: token.chipSerial)
+      }
+      throw error
+    }
   }
 }
