@@ -17,9 +17,9 @@
     internal final class ModalGuard {
       internal var didTimeOut = false
       internal var didRemoveCard = false
-      private weak var window: NSWindow?
-      private weak var field: NSSecureTextField?
-      private weak var confirmButton: NSButton?
+      private weak let window: NSWindow?
+      private weak let field: NSSecureTextField?
+      private weak let confirmButton: NSButton?
       private var retryTimer: Timer?
 
       internal init(window: NSWindow, field: NSSecureTextField?, confirmButton: NSButton?) {

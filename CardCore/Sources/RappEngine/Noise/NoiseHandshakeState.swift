@@ -70,10 +70,13 @@ internal struct NoiseHandshakeState {
       .publicKey.rawRepresentation
   }
 
+  @diagnose(StrictMemorySafety, as: ignored)
   private static func agree(privateKey: Data, publicKey: Data) throws -> Data {
     let local = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: privateKey)
     let remote = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: publicKey)
-    return try local.sharedSecretFromKeyAgreement(with: remote).withUnsafeBytes { Data($0) }
+    return unsafe try local.sharedSecretFromKeyAgreement(with: remote).withUnsafeBytes { bytes in
+      unsafe Data(bytes)
+    }
   }
 
   private mutating func mixDiffieHellman(_ token: NoiseToken) throws {

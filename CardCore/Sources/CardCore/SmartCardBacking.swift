@@ -19,18 +19,18 @@
     var allowedProtocols: TKSmartCardProtocol { get set }
 
     /// Requests an exclusive session on the card.
-    func beginSession(reply: @escaping @Sendable (Bool, (any Error)?) -> Void)
+    func beginSession(reply: @escaping @Sendable (Bool, any Error?) -> Void)
 
     /// Ends one reference-counted exclusive session on the card.
     func endSession()
 
     /// Sends one raw command APDU to the card.
-    func transmit(_ request: Data, reply: @escaping @Sendable (Data?, (any Error)?) -> Void)
+    func transmit(_ request: Data, reply: @escaping @Sendable (Data?, any Error?) -> Void)
 
     /// Sends one structured Case-4 APDU through CryptoTokenKit continuation.
     func sendStructured(
       _ command: CommandApdu.StructuredCase4,
-      reply: @escaping @Sendable (Data?, UInt16, (any Error)?) -> Void
+      reply: @escaping @Sendable (Data?, UInt16, any Error?) -> Void
     )
   }
 #endif

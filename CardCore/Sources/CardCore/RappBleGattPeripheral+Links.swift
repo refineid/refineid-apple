@@ -55,7 +55,7 @@ import Foundation
       onEvent(.trace(.servicePublished(restored: true)))
     }
 
-    internal func added(error: (any Error)?) {
+    internal func added(error: any Error?) {
       guard error == nil else {
         published = false
         channel = nil
@@ -66,7 +66,7 @@ import Foundation
       advertise()
     }
 
-    internal func advertisingStarted(error: (any Error)?) {
+    internal func advertisingStarted(error: any Error?) {
       onEvent(.trace(error == nil ? .advertisingStarted : .advertisingFailed))
     }
 

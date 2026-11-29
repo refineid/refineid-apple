@@ -19,6 +19,7 @@ public protocol PaceCurve: Sendable {
   static var parameters: CurveDomainParameters { get }
 }
 
+@diagnose(StrictMemorySafety, as: error)
 extension PaceCurve {
   /// `A` as a field element.
   internal static var coefficientA: CurveFieldElement<Self> {
@@ -53,6 +54,9 @@ extension PaceCurve {
   /// converted back to the public affine representation.
   ///
   /// A zero scalar gives the point at infinity.
+  @specialized(where Self == BrainpoolP384r1)
+  @specialized(where Self == NistP384)
+  @specialized(where Self == NistP256)
   public static func multiply(_ point: CurvePoint<Self>, by scalar: U384) -> CurvePoint<Self> {
     guard let highestBit = scalar.highestSetBitIndex, !point.isInfinity else {
       return .infinity
@@ -68,6 +72,9 @@ extension PaceCurve {
   }
 
   /// `scalar * G`, the public point of a private scalar.
+  @specialized(where Self == BrainpoolP384r1)
+  @specialized(where Self == NistP384)
+  @specialized(where Self == NistP256)
   public static func multiplyGenerator(by scalar: U384) -> CurvePoint<Self> {
     multiply(Self.generator, by: scalar)
   }

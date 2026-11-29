@@ -1,6 +1,6 @@
 // Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
 
-// swift-tools-version: 6.3
+// swift-tools-version: 6.4
 
 // PKCS11Bridge: a PKCS#11 v2.40 module over CryptoTokenKit and
 // Security.framework. It never touches the card: identities come from
@@ -30,7 +30,7 @@ private let package = Package(
       cSettings: [
         .unsafeFlags(["-Werror"])
       ]),
-    // The implemented entry points, exported with C names via @_cdecl.
+    // The implemented entry points, exported with C names via @c.
     .target(
       name: "PKCS11Bridge",
       dependencies: ["CCryptoki"],

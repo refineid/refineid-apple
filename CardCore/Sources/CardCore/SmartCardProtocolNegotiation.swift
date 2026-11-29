@@ -33,7 +33,7 @@
 
     /// Whether a refused session is the negotiation failure for which a
     /// narrower protocol offer is safe.
-    public static func retries(after failure: (any Error)?) -> Bool {
+    public static func retries(after failure: any Error?) -> Bool {
       guard let failure else { return false }
       let error = failure as NSError
       return error.domain == TKErrorDomain

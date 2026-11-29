@@ -43,7 +43,7 @@ internal enum TokenLog {
       .appendingPathComponent("refineid-token-extension.log")
   #endif
 
-  @inline(__always)
+  @inline(always)
   internal static func info(_ message: @autoclosure () -> String) {
     #if DEBUG
       // Evaluated once into a local: os.Logger's own interpolation
@@ -58,7 +58,7 @@ internal enum TokenLog {
   /// Notice level persists to the on-device log store, so a trace of the
   /// load-bearing control flow (supports/sign/beginAuth) survives long
   /// enough to be collected after a Safari attempt; `info` is memory-only.
-  @inline(__always)
+  @inline(always)
   internal static func notice(_ message: @autoclosure () -> String) {
     #if DEBUG
       // Evaluated once into a local: os.Logger's own interpolation
@@ -70,7 +70,7 @@ internal enum TokenLog {
     #endif
   }
 
-  @inline(__always)
+  @inline(always)
   internal static func error(_ message: @autoclosure () -> String) {
     #if DEBUG
       // Evaluated once into a local: os.Logger's own interpolation
@@ -91,7 +91,7 @@ internal enum TokenLog {
   /// only touches memory. They reach the shared item at the next ordinary
   /// log line, which on every path here is the one that ends the
   /// operation.
-  @inline(__always)
+  @inline(always)
   internal static func trace(_ message: @autoclosure () -> String) {
     #if DEBUG
       ExtensionTrace.record(message())
@@ -102,7 +102,7 @@ internal enum TokenLog {
   ///
   /// Called where an operation ends without a log line of its own, so a
   /// trace is never left stranded in a process ctkd is about to reap.
-  @inline(__always)
+  @inline(always)
   internal static func flush() {
     #if DEBUG
       ExtensionTrace.flush()

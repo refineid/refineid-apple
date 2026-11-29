@@ -17,9 +17,13 @@ internal enum PairKeys {
   internal static let discoveryInfo = Data("rapp-discovery-hint".utf8)
   internal static let withdrawalInfo = Data("rapp-withdrawal".utf8)
 
+  private static let uint64ByteWidth = 8
+  private static let bitsPerByte = 8
+
   /// `HKDF-SHA-256(salt = pair_id, IKM = X25519(local static private,
   /// peer static public), info, L = 32)`, or `nil` when the agreement is
   /// the identity point.
+  @diagnose(StrictMemorySafety, as: ignored)
   internal static func derive(
     pairIdentifier: Data,
     localStaticPrivate: Data,
@@ -31,7 +35,8 @@ internal enum PairKeys {
       let remote = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: remoteStaticPublic),
       let agreement = try? local.sharedSecretFromKeyAgreement(with: remote)
     else { return nil }
-    let degenerate = agreement.withUnsafeBytes { bytes in bytes.allSatisfy { $0 == 0 } }
+    let degenerate = unsafe agreement.withUnsafeBytes { bytes in unsafe bytes.allSatisfy { $0 == 0 }
+    }
     guard !degenerate else { return nil }
     return agreement.hkdfDerivedSymmetricKey(
       using: SHA256.self, salt: pairIdentifier, sharedInfo: info, outputByteCount: size)
@@ -48,7 +53,12 @@ internal enum PairKeys {
 
   /// The big-endian octets of `value`.
   internal static func bigEndian(_ value: UInt64) -> Data {
-    withUnsafeBytes(of: value.bigEndian) { Data($0) }
+    var encoded = Data(capacity: uint64ByteWidth)
+    for offset in 0..<uint64ByteWidth {
+      let shift = bitsPerByte * (uint64ByteWidth - 1 - offset)
+      encoded.append(UInt8(truncatingIfNeeded: value >> shift))
+    }
+    return encoded
   }
 
   /// Whether `left` and `right` hold the same octets, in time independent

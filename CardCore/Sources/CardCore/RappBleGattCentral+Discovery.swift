@@ -119,7 +119,7 @@ import Foundation
       onEvent(.trace(.indicationsRequested))
     }
 
-    internal func notificationEnabled(_ found: CBPeripheral, error: (any Error)?) {
+    internal func notificationEnabled(_ found: CBPeripheral, error: any Error?) {
       guard !finished, !routed else { return }
       guard error == nil, channel?.isNotifying == true else {
         finish(.unreachable)

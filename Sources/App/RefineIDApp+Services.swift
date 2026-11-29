@@ -15,9 +15,9 @@ import Foundation
 #endif
 
 extension RefineIDApp {
-  private static var pairingsChangeObserver: (any NSObjectProtocol)?
-  private static var activationObserver: (any NSObjectProtocol)?
-  private static var timestampSweepObserver: (any NSObjectProtocol)?
+  private static var pairingsChangeObserver: any NSObjectProtocol?
+  private static var activationObserver: any NSObjectProtocol?
+  private static var timestampSweepObserver: any NSObjectProtocol?
 
   #if os(macOS)
     private static let becameActive = NSApplication.didBecomeActiveNotification

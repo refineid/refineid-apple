@@ -99,7 +99,7 @@
     /// Shared coordination state for one in-flight APDU transmission.
     private struct PendingTransmit: @unchecked Sendable {
       let reply = Box<Data?>(nil)
-      let transportError = Box<(any Error)?>(nil)
+      let transportError = Box<any Error?>(nil)
       let semaphore = DispatchSemaphore(value: 0)
       let progress = CardExchangeProgress()
     }
@@ -129,7 +129,7 @@
         self.smartCard = smartCard
       }
 
-      func beginSession(reply: @escaping @Sendable (Bool, (any Error)?) -> Void) {
+      func beginSession(reply: @escaping @Sendable (Bool, any Error?) -> Void) {
         smartCard.beginSession(reply: reply)
       }
 
@@ -137,13 +137,13 @@
         smartCard.endSession()
       }
 
-      func transmit(_ request: Data, reply: @escaping @Sendable (Data?, (any Error)?) -> Void) {
+      func transmit(_ request: Data, reply: @escaping @Sendable (Data?, any Error?) -> Void) {
         smartCard.transmit(request, reply: reply)
       }
 
       func sendStructured(
         _ command: CommandApdu.StructuredCase4,
-        reply: @escaping @Sendable (Data?, UInt16, (any Error)?) -> Void
+        reply: @escaping @Sendable (Data?, UInt16, any Error?) -> Void
       ) {
         let previousClass = smartCard.cla
         smartCard.cla = command.cla
@@ -274,7 +274,7 @@
     private func completeTransmit(
       _ pending: PendingTransmit,
       response: Data?,
-      error: (any Error)?
+      error: any Error?
     ) {
       let late = pending.progress.completed()
       #if DEBUG

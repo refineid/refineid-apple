@@ -10,7 +10,7 @@
 /// first and read by everything after it - including the signing chain,
 /// which must pick the organization form without adding a probe of its
 /// own.
-internal final class CredentialReferenceMemo {
+internal final class CredentialReferenceMemo: ~Sendable {
   /// The numbering the card confirmed, or nil before the first probe.
   internal var resolved: CredentialReferenceSet?
 

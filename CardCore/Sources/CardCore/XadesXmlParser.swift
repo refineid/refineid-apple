@@ -7,7 +7,7 @@ import Foundation
 /// Matches every XML-DSig and XAdES element by `(namespaceURI, localName)`
 /// and enforces XML-DSig / XAdES schema cardinality on `ds:Signature`,
 /// `ds:SignedInfo`, `ds:Reference`, and `xades:QualifyingProperties`.
-internal final class XadesXmlParser {
+internal final class XadesXmlParser: ~Sendable {
   /// Attribute names read from XML-DSig and XAdES elements.
   internal enum Attribute {
     internal static let algorithm = "Algorithm"

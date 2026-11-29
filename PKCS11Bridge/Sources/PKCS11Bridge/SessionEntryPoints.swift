@@ -130,7 +130,7 @@ internal enum SessionEntryPoints {
 ///
 /// The application pointer and notification callback are accepted and
 /// unused: the bridge never issues notifications.
-@_cdecl("C_OpenSession")
+@c(C_OpenSession)
 internal func cryptokiOpenSession(
   _ slotID: CK_SLOT_ID,
   _ flags: CK_FLAGS,
@@ -142,19 +142,19 @@ internal func cryptokiOpenSession(
 }
 
 /// Exported C_CloseSession; see SessionEntryPoints.close.
-@_cdecl("C_CloseSession")
+@c(C_CloseSession)
 internal func cryptokiCloseSession(_ handle: CK_SESSION_HANDLE) -> CK_RV {
   SessionEntryPoints.close(handle: handle)
 }
 
 /// Exported C_CloseAllSessions; see SessionEntryPoints.closeAll.
-@_cdecl("C_CloseAllSessions")
+@c(C_CloseAllSessions)
 internal func cryptokiCloseAllSessions(_ slotID: CK_SLOT_ID) -> CK_RV {
   SessionEntryPoints.closeAll(slotID: slotID)
 }
 
 /// Exported C_GetSessionInfo; see SessionEntryPoints.info.
-@_cdecl("C_GetSessionInfo")
+@c(C_GetSessionInfo)
 internal func cryptokiGetSessionInfo(
   _ handle: CK_SESSION_HANDLE, _ pointer: CK_SESSION_INFO_PTR?
 ) -> CK_RV {
@@ -162,7 +162,7 @@ internal func cryptokiGetSessionInfo(
 }
 
 /// Exported C_Login; see SessionEntryPoints.login.
-@_cdecl("C_Login")
+@c(C_Login)
 internal func cryptokiLogin(
   _ handle: CK_SESSION_HANDLE,
   _ userType: CK_USER_TYPE,
@@ -174,7 +174,7 @@ internal func cryptokiLogin(
 }
 
 /// Exported C_Logout; see SessionEntryPoints.logout.
-@_cdecl("C_Logout")
+@c(C_Logout)
 internal func cryptokiLogout(_ handle: CK_SESSION_HANDLE) -> CK_RV {
   SessionEntryPoints.logout(handle: handle)
 }

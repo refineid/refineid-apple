@@ -77,7 +77,7 @@ extension RappDeviceVault {
   #if os(macOS)
     private func deleteStrays() throws -> Int {
       var deleted = 0
-      var firstError: (any Error)?
+      var firstError: any Error?
       for coordinate in try fileKeychainStrayCoordinates() {
         do {
           try deleteNamespacedItem(
@@ -219,7 +219,7 @@ extension RappDeviceVault {
     excludingRevocationNotices: Bool
   ) throws -> Int {
     var deleted = 0
-    var firstError: (any Error)?
+    var firstError: any Error?
     for dataProtection in Self.dataProtectionKeychains {
       let coordinates: [(service: String, account: String)]
       do {

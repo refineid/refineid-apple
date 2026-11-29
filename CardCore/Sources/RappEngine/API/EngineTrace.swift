@@ -16,13 +16,19 @@
 
     private static let started = Date()
 
+    private static let millisecondPrecision = 3
+
     // MARK: Static Functions
 
     /// Writes one line, stamped with the seconds since the process began.
+    @diagnose(StrictMemorySafety, as: ignored)
     internal static func say(_ line: String) {
       let elapsed = Date().timeIntervalSince(started)
-      print(String(format: "[rapp-engine %7.3f] %@", elapsed, line))
-      fflush(stdout)
+      let stamped = elapsed.formatted(
+        .number.precision(.fractionLength(millisecondPrecision))
+      )
+      print("[rapp-engine \(stamped)] \(line)")
+      _ = unsafe fflush(unsafe stdout)
     }
   }
 

@@ -1,6 +1,6 @@
 // Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
 
-// swift-tools-version: 6.3
+// swift-tools-version: 6.4
 
 // CardCore: the refined FINEID protocol model and card operations.
 // Platform-independent Swift with no UI and no CryptoTokenKit; the app and
@@ -9,6 +9,11 @@ import PackageDescription
 
 private let warningsAsErrors: [SwiftSetting] = [
   .treatAllWarnings(as: .error)
+]
+
+private let strictSafeSwiftSettings: [SwiftSetting] = [
+  .strictMemorySafety(),
+  .treatAllWarnings(as: .error),
 ]
 
 private let package = Package(
@@ -32,7 +37,7 @@ private let package = Package(
     .target(
       name: "RappEngine",
       path: "Sources/RappEngine",
-      swiftSettings: warningsAsErrors),
+      swiftSettings: strictSafeSwiftSettings),
     // What the requester decides it shows: the identity row's line, the
     // phone's card request, and what the row knows. Decisions only - no
     // views, no strings, no platform API - so both platforms build it and
@@ -41,7 +46,7 @@ private let package = Package(
       name: "RappRequester",
       dependencies: ["RappEngine"],
       path: "Sources/RappRequester",
-      swiftSettings: warningsAsErrors),
+      swiftSettings: strictSafeSwiftSettings),
     // Tests live in the Xcode project's Tests/CardCoreTests bundle target
     // so one scheme runs them locally and in Xcode Cloud.
     // They exercise the public API only.

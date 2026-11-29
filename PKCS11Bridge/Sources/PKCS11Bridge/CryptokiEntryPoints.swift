@@ -114,25 +114,25 @@ internal enum CryptokiEntryPoints {
 }
 
 /// Exported C_Initialize; see CryptokiEntryPoints.initialize.
-@_cdecl("C_Initialize")
+@c(C_Initialize)
 internal func cryptokiInitialize(_ arguments: CK_VOID_PTR?) -> CK_RV {
   CryptokiEntryPoints.initialize(arguments: arguments)
 }
 
 /// Exported C_Finalize; see CryptokiEntryPoints.finalize.
-@_cdecl("C_Finalize")
+@c(C_Finalize)
 internal func cryptokiFinalize(_ reserved: CK_VOID_PTR?) -> CK_RV {
   CryptokiEntryPoints.finalize(reserved: reserved)
 }
 
 /// Exported C_GetInfo; see CryptokiEntryPoints.info.
-@_cdecl("C_GetInfo")
+@c(C_GetInfo)
 internal func cryptokiGetInfo(_ pointer: CK_INFO_PTR?) -> CK_RV {
   CryptokiEntryPoints.info(into: pointer)
 }
 
 /// Exported C_GetSlotList; see SlotTokenEntryPoints.slotList.
-@_cdecl("C_GetSlotList")
+@c(C_GetSlotList)
 internal func cryptokiGetSlotList(
   _ tokenPresent: CK_BBOOL,
   _ slots: CK_SLOT_ID_PTR?,

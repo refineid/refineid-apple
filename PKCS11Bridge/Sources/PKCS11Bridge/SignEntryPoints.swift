@@ -259,7 +259,7 @@ internal enum SignEntryPoints {
 }
 
 /// Exported C_SignInit; see SignEntryPoints.signInit.
-@_cdecl("C_SignInit")
+@c(C_SignInit)
 internal func cryptokiSignInit(
   _ handle: CK_SESSION_HANDLE, _ mechanism: CK_MECHANISM_PTR?, _ key: CK_OBJECT_HANDLE
 ) -> CK_RV {
@@ -267,7 +267,7 @@ internal func cryptokiSignInit(
 }
 
 /// Exported C_Sign; see SignEntryPoints.sign.
-@_cdecl("C_Sign")
+@c(C_Sign)
 internal func cryptokiSign(
   _ handle: CK_SESSION_HANDLE,
   _ data: CK_BYTE_PTR?,

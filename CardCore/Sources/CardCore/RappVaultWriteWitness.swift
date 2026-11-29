@@ -15,7 +15,7 @@
   internal final class RappVaultWriteWitness: RappPairVault, @unchecked Sendable {
     private let vault: RappDeviceVault
     private let lock = NSLock()
-    private var refusal: (any Error)?
+    private var refusal: any Error?
 
     /// Why the pairing ends after the engine refused to store it.
     internal var closeReason: RappPairingCoordinator.CloseReason {

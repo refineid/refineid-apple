@@ -9,11 +9,11 @@
   /// Deterministic in-memory ``SmartCardBacking`` wrapping ``StatefulSmartCardMock``.
   internal final class MockSmartCardBacking: SmartCardBacking, @unchecked Sendable {
     internal typealias BeginHandler =
-      (TKSmartCardProtocol, @escaping @Sendable (Bool, (any Error)?) -> Void) -> Void
+      (TKSmartCardProtocol, @escaping @Sendable (Bool, any Error?) -> Void) -> Void
     internal typealias TransmitHandler =
-      (Data, StatefulSmartCardMock, @escaping @Sendable (Data?, (any Error)?) -> Void) -> Void
+      (Data, StatefulSmartCardMock, @escaping @Sendable (Data?, any Error?) -> Void) -> Void
     internal typealias StructuredHandler =
-      (CommandApdu.StructuredCase4, @escaping @Sendable (Data?, UInt16, (any Error)?) -> Void) ->
+      (CommandApdu.StructuredCase4, @escaping @Sendable (Data?, UInt16, any Error?) -> Void) ->
       Void
 
     private let lock = NSLock()
@@ -120,7 +120,7 @@
       // In-memory smart-card transport backing for unit tests.
     }
 
-    internal func beginSession(reply: @escaping @Sendable (Bool, (any Error)?) -> Void) {
+    internal func beginSession(reply: @escaping @Sendable (Bool, any Error?) -> Void) {
       let protocols: TKSmartCardProtocol
       let custom: BeginHandler?
       lock.lock()
@@ -144,7 +144,7 @@
 
     internal func transmit(
       _ request: Data,
-      reply: @escaping @Sendable (Data?, (any Error)?) -> Void
+      reply: @escaping @Sendable (Data?, any Error?) -> Void
     ) {
       let custom: TransmitHandler?
       lock.lock()
@@ -160,7 +160,7 @@
 
     internal func sendStructured(
       _ command: CommandApdu.StructuredCase4,
-      reply: @escaping @Sendable (Data?, UInt16, (any Error)?) -> Void
+      reply: @escaping @Sendable (Data?, UInt16, any Error?) -> Void
     ) {
       let custom: StructuredHandler?
       lock.lock()

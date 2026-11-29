@@ -38,7 +38,7 @@ import Foundation
     public func centralManager(
       _: CBCentralManager,
       didFailToConnect _: CBPeripheral,
-      error _: (any Error)?
+      error _: any Error?
     ) {
       finish(with: .unreachable)
     }
@@ -46,7 +46,7 @@ import Foundation
     // MARK: - CBPeripheralDelegate
 
     /// Handles service discovery on a connected peripheral.
-    public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices _: (any Error)?) {
+    public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices _: any Error?) {
       handleDiscoveredServices(peripheral)
     }
 
@@ -54,7 +54,7 @@ import Foundation
     public func peripheral(
       _ peripheral: CBPeripheral,
       didDiscoverCharacteristicsFor service: CBService,
-      error _: (any Error)?
+      error _: any Error?
     ) {
       handleDiscoveredCharacteristics(peripheral, service: service)
     }
@@ -63,7 +63,7 @@ import Foundation
     public func peripheral(
       _ peripheral: CBPeripheral,
       didUpdateValueFor characteristic: CBCharacteristic,
-      error _: (any Error)?
+      error _: any Error?
     ) {
       handleCharacteristicValue(characteristic, peripheral: peripheral)
     }
@@ -72,7 +72,7 @@ import Foundation
     public func peripheral(
       _: CBPeripheral,
       didOpen channel: CBL2CAPChannel?,
-      error: (any Error)?
+      error: any Error?
     ) {
       handleOpenedChannel(channel, error: error)
     }
@@ -88,7 +88,7 @@ import Foundation
     public func peripheralManager(
       _: CBPeripheralManager,
       didPublishL2CAPChannel psm: CBL2CAPPSM,
-      error: (any Error)?
+      error: any Error?
     ) {
       handlePublishedL2CAPChannel(psm: psm, error: error)
     }
@@ -97,7 +97,7 @@ import Foundation
     public func peripheralManager(
       _: CBPeripheralManager,
       didOpen channel: CBL2CAPChannel?,
-      error: (any Error)?
+      error: any Error?
     ) {
       handleOpenedChannel(channel, error: error)
     }
@@ -175,7 +175,7 @@ import Foundation
       }
     }
 
-    private func handleOpenedChannel(_ channel: CBL2CAPChannel?, error: (any Error)?) {
+    private func handleOpenedChannel(_ channel: CBL2CAPChannel?, error: any Error?) {
       guard error == nil, let channel else {
         finish(with: .unreachable)
         return
@@ -217,7 +217,7 @@ import Foundation
       }
     }
 
-    private func handlePublishedL2CAPChannel(psm: CBL2CAPPSM, error: (any Error)?) {
+    private func handlePublishedL2CAPChannel(psm: CBL2CAPPSM, error: any Error?) {
       guard error == nil else {
         finish(with: .unreachable)
         return
