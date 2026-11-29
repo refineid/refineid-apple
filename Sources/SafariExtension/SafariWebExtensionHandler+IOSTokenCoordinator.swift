@@ -37,7 +37,8 @@
       internal let deadline: ContinuousClock.Instant
       internal let extensionContext: NSExtensionContext
       internal let finished = OSAllocatedUnfairLock(initialState: false)
-      private let timeoutHandle = OSAllocatedUnfairLock<DispatchWorkItem?>(initialState: nil)
+      private let timeoutLock = NSLock()
+      private var timeoutWork: DispatchWorkItem?
 
       internal var isFinished: Bool {
         finished.withLock { $0 }
@@ -64,11 +65,12 @@
         onTimeout: @escaping @Sendable () -> Void
       ) {
         let work = DispatchWorkItem(block: onTimeout)
-        let shouldSchedule = timeoutHandle.withLock { slot -> Bool in
-          guard !isFinished else { return false }
-          slot = work
-          return true
+        timeoutLock.lock()
+        let shouldSchedule = !isFinished
+        if shouldSchedule {
+          timeoutWork = work
         }
+        timeoutLock.unlock()
         guard shouldSchedule else { return }
         DispatchQueue.global(qos: .userInitiated).asyncAfter(
           deadline: .now() + seconds,
@@ -77,12 +79,11 @@
       }
 
       internal func cancelTimeout() {
-        let work = timeoutHandle.withLock { slot -> DispatchWorkItem? in
-          let existing = slot
-          slot = nil
-          return existing
-        }
-        work?.cancel()
+        timeoutLock.lock()
+        let existing = timeoutWork
+        timeoutWork = nil
+        timeoutLock.unlock()
+        existing?.cancel()
       }
 
       internal func claimCompletion() -> Bool {

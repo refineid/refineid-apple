@@ -6,7 +6,6 @@
   import CryptoTokenKit
   import Foundation
   import LocalAuthentication
-  import os
   import Security
 
   /// Keychain identity discovery for native iOS in-Safari Web eID authentication.
@@ -19,12 +18,13 @@
     /// Serializes all access to the shared `TKTokenWatcher` under a lock so it
     /// is safely shared across Swift 6 concurrency domains.
     private final class LockedTokenWatcher: @unchecked Sendable {
-      private let watcher = OSAllocatedUnfairLock(initialState: TKTokenWatcher())
+      private let lock = NSLock()
+      private let watcher = TKTokenWatcher()
 
       func slotName(forTokenID tokenID: String) -> String? {
-        watcher.withLock { current in
-          current.tokenInfo(forTokenID: tokenID)?.slotName
-        }
+        lock.lock()
+        defer { lock.unlock() }
+        return watcher.tokenInfo(forTokenID: tokenID)?.slotName
       }
     }
 
