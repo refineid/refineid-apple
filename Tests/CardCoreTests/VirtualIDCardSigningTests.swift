@@ -128,4 +128,60 @@ internal final class VirtualIDCardSigningTests {
       expectState(!latest.device.pendingSigningRequest, sourceLocation: #_sourceLocation)
     }
   }
+
+  @Test
+  internal func testEstonianInitialPin2BlocksSigningUntilChangedOrReset() async {
+    let card = VirtualIDCard(scenario: .estonianInitialPIN2NearField)
+    let initial = await card.inspect()
+    #expect(initial.card.profile == .estonian2025)
+    #expect(initial.card.profile.pristineAllowance == 3)
+    #expect(initial.card.pin2RequiresChangeBeforeSigning == true)
+
+    // Signing is refused before spending an attempt while initial PIN 2 is unchanged.
+    let blocked = await card.authorizeQualifiedSignature(pin2: "12345")
+    #expect(blocked == .pin2ChangeRequired)
+    let afterBlocked = await card.inspect()
+    #expect(afterBlocked.card.pin2.attemptsRemaining == 3)
+
+    // Changing PIN 2 accepts 5-digit Estonian PINs, clears the flag, and enables signing.
+    let changed = await card.changePIN2(current: "12345", new: "54321")
+    #expect(changed.outcome == .success)
+    #expect(changed.snapshot.card.pin2RequiresChangeBeforeSigning == false)
+    #expect(changed.snapshot.card.pin2.attemptsRemaining == 3)
+
+    let signed = await card.authorizeQualifiedSignature(pin2: "54321")
+    #expect(signed == .success)
+    let afterSigned = await card.inspect()
+    #expect(afterSigned.card.pin2.attemptsRemaining == 3)
+  }
+
+  @Test
+  internal func testEstonianResetPin2ClearsInitialPin2AndProfileSwitchAdaptsState() async {
+    let card = VirtualIDCard(scenario: .estonianInitialPIN2Reader)
+    let reset = await card.resetPIN2(puk: "12345678", new: "54321")
+    #expect(reset.outcome == .success)
+    #expect(reset.snapshot.card.pin2RequiresChangeBeforeSigning == false)
+    #expect(reset.snapshot.card.pin2.attemptsRemaining == 3)
+    #expect(reset.snapshot.card.puk.attemptsRemaining == 3)
+
+    let recoveryCard = VirtualIDCard(scenario: .estonianPIN2RecoveryReader)
+    let refused = await recoveryCard.authorizeQualifiedSignature(pin2: "12345")
+    #expect(refused == .refusedLowAttempts(remaining: 1))
+
+    var state = VirtualIDCard.Scenario.activatedReader.snapshot.card
+    state.pin1.attemptsRemaining = 4
+    state.switchProfile(to: .estonian2025)
+    #expect(state.profile == .estonian2025)
+    #expect(state.pin1.attemptsRemaining == 3)
+    #expect(state.pin2.attemptsRemaining == 3)
+    #expect(state.puk.attemptsRemaining == 3)
+    state.pin2RequiresChangeBeforeSigning = true
+    state.pin2.value = "12345"
+
+    state.switchProfile(to: .finnishCitizen)
+    #expect(state.profile == .finnishCitizen)
+    #expect(state.pin2RequiresChangeBeforeSigning == false)
+    #expect(state.pin1.attemptsRemaining == 5)
+    #expect(state.pin2.value.count >= 6)
+  }
 }

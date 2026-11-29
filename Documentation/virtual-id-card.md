@@ -40,8 +40,9 @@ Card state and device state are separate.
 
 Card state contains:
 
+- Card profile: Finnish citizen ID card (FINEID S1 v4.2, 5-try allowance, 6-12 digit PIN 2) or Estonian 2025 ID card (Thales MultiApp v5.1, 3-try allowance, 5-12 digit PIN 2, initial PIN 2 change-required state).
 - Transport, reader connection, and card presence.
-- Activation scheme (FINEID S4-1 §4.6.1 or §4.6.2).
+- Activation scheme (FINEID S4-1 §4.6.1 or §4.6.2) for Finnish cards, or the initial Signature PIN 2 change-required flag (`DF 2F == 00`) for Estonian 2025 cards.
 - CAN and activation entry.
 - PIN 1, PIN 2, and PUK values and independent retry counters.
 - Independent PIN 1 and PIN 2 factory flags.

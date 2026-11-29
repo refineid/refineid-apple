@@ -92,7 +92,7 @@
           .accessibilityIdentifier("\(spec.identifier)Value")
         Stepper(
           value: attempts,
-          in: Self.minimumAttempts...Int(RetryCount.pristineAllowance)
+          in: Self.minimumAttempts...Int(draft.card.profile.pristineAllowance)
         ) {
           LabeledContent(spec.attemptsLabel) {
             Text(String(attempts.wrappedValue))

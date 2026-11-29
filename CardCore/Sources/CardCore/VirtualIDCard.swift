@@ -11,7 +11,8 @@ public actor VirtualIDCard {
   internal var current: Snapshot
 
   internal var activationRequired: Bool {
-    current.card.pin1.isFactoryValue || current.card.pin2.isFactoryValue
+    current.card.profile.supportsFactoryActivation
+      && (current.card.pin1.isFactoryValue || current.card.pin2.isFactoryValue)
   }
 
   internal var activationEntryDigitCount: Int {

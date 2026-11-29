@@ -10,12 +10,28 @@
     @Binding internal var draft: VirtualIDCard.Snapshot
 
     internal var body: some View {
-      Section(
-        virtualCardLocalized("section.activation", defaultValue: "Activation")
-      ) {
-        activationSchemePicker
-        activationEntryField
-        activationFactoryToggles
+      if draft.card.profile.isEstonian {
+        Section(
+          virtualCardLocalized(
+            "section.estonianPin2",
+            defaultValue: "Estonian card state")
+        ) {
+          Toggle(
+            virtualCardLocalized(
+              "estonian.pin2RequiresChange",
+              defaultValue: "Initial Signature PIN 2 must be changed before signing"),
+            isOn: $draft.card.pin2RequiresChangeBeforeSigning
+          )
+          .accessibilityIdentifier("virtualCardEstonianPIN2ChangeRequired")
+        }
+      } else {
+        Section(
+          virtualCardLocalized("section.activation", defaultValue: "Activation")
+        ) {
+          activationSchemePicker
+          activationEntryField
+          activationFactoryToggles
+        }
       }
     }
 

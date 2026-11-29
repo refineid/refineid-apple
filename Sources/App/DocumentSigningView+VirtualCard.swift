@@ -15,8 +15,20 @@
         finishSuccessfully()
 
       case .invalidEntry:
+        if DemoMode.shared.state.card.profile.isEstonian {
+          showFailure(
+            text(
+              "error.pin2FormatEstonian",
+              "Signature PIN 2 must contain 5 to 12 digits."))
+        } else {
+          showFailure(
+            text("error.pin2Format", "Signature PIN 2 must contain 6 to 12 digits."))
+        }
+
+      case .pin2ChangeRequired:
+        CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
         showFailure(
-          text("error.pin2Format", "Signature PIN 2 must contain 6 to 12 digits."))
+          String(localized: "Change PIN 2 so you can sign documents."))
 
       case .blocked:
         showFailure(

@@ -3,6 +3,45 @@
 /// What the simulated card and its device hold: the credentials, the
 /// certificates, and the snapshot that pairs them.
 extension VirtualIDCard {
+  /// Which national eID card profile the virtual card emulates.
+  public enum CardProfile: String, CaseIterable, Sendable {
+    /// Finnish citizen ID card (FINEID S1 v4.2, 5-try allowance, 6-12 digit PIN 2).
+    case finnishCitizen = "finnishCitizen"
+    /// Estonian 2025 ID card (Thales MultiApp v5.1, 3-try allowance, 5-12 digit PIN 2).
+    case estonian2025 = "estonian2025"
+
+    /// Credential reference numbering for this card profile.
+    public var credentialNumbering: CredentialReferenceSet {
+      switch self {
+      case .finnishCitizen:
+        .citizen
+
+      case .estonian2025:
+        .estonian2025
+      }
+    }
+
+    /// Full retry allowance of untouched credentials on this card.
+    public var pristineAllowance: UInt8 {
+      credentialNumbering.pristineRetryAllowance
+    }
+
+    /// Accepted PIN 1, PIN 2, and PUK digit lengths for this card.
+    public var pinLengths: CardPinLengths {
+      CardPinLengths.notListed(numbering: credentialNumbering)
+    }
+
+    /// Whether this profile emulates an Estonian eID card.
+    public var isEstonian: Bool {
+      credentialNumbering.isEstonian
+    }
+
+    /// Whether this profile uses FINEID factory activation before first use.
+    public var supportsFactoryActivation: Bool {
+      !isEstonian
+    }
+  }
+
   /// How the simulated device reaches the card.
   public enum Transport: String, CaseIterable, Sendable {
     case nearField = "nearField"
@@ -41,6 +80,8 @@ extension VirtualIDCard {
 
   /// The card-side state: what a physical card itself stores and reports.
   public struct CardState: Equatable, Sendable {
+    /// Which national eID card profile this card emulates.
+    public var profile: CardProfile
     /// The transport this card connects over.
     public var transport: Transport
     /// True when a contact reader is attached.
@@ -60,6 +101,9 @@ extension VirtualIDCard {
     public var pin2: CredentialState
     /// The PUK that recovers blocked PINs.
     public var puk: CredentialState
+    /// True when an EstEID 2025 card still holds its initial Signature PIN 2
+    /// and must change it before document signing is permitted (`DF 2F == 00`).
+    public var pin2RequiresChangeBeforeSigning: Bool
     /// The holder's name as printed on the card.
     public var holderName: String
     /// The identifier that names the holder in electronic services.
@@ -92,8 +136,11 @@ extension VirtualIDCard {
       electronicClientIdentifier: String,
       chipSerialText: String,
       authenticationCertificate: CertificateState,
-      signatureCertificate: CertificateState
+      signatureCertificate: CertificateState,
+      profile: CardProfile = .finnishCitizen,
+      pin2RequiresChangeBeforeSigning: Bool = false
     ) {
+      self.profile = profile
       self.transport = transport
       self.readerConnected = readerConnected
       self.cardPresent = cardPresent
@@ -103,11 +150,45 @@ extension VirtualIDCard {
       self.pin1 = pin1
       self.pin2 = pin2
       self.puk = puk
+      self.pin2RequiresChangeBeforeSigning = pin2RequiresChangeBeforeSigning
       self.holderName = holderName
       self.electronicClientIdentifier = electronicClientIdentifier
       self.chipSerialText = chipSerialText
       self.authenticationCertificate = authenticationCertificate
       self.signatureCertificate = signatureCertificate
+    }
+
+    /// Switches the emulated card profile while adapting retry ceilings,
+    /// profile-specific PIN 2 flags, and minimum PIN 2 digit length.
+    public mutating func switchProfile(to newProfile: CardProfile) {
+      guard newProfile != profile else { return }
+      let previousAllowance = profile.pristineAllowance
+      let nextAllowance = newProfile.pristineAllowance
+      profile = newProfile
+
+      func adapt(_ credential: inout CredentialState) {
+        if credential.attemptsRemaining == previousAllowance {
+          credential.attemptsRemaining = nextAllowance
+        } else {
+          credential.attemptsRemaining = min(credential.attemptsRemaining, nextAllowance)
+        }
+      }
+      adapt(&pin1)
+      adapt(&pin2)
+      adapt(&puk)
+
+      if newProfile.isEstonian {
+        pin1.isFactoryValue = false
+        pin2.isFactoryValue = false
+        if pin2.value.count < EstonianEidValues.pin2MinimumDigitCount {
+          pin2.value = "12345"
+        }
+      } else {
+        pin2RequiresChangeBeforeSigning = false
+        if pin2.value.count < CardPinLengths.fineidPin2MinimumDigitCount {
+          pin2.value = "123456"
+        }
+      }
     }
   }
 

@@ -89,7 +89,10 @@
     }
 
     internal var activationNeeds: CardActivationNeeds {
-      CardActivationNeeds(
+      guard state.card.profile.supportsFactoryActivation else {
+        return CardActivationNeeds(pin1: false, pin2: false)
+      }
+      return CardActivationNeeds(
         pin1: state.card.pin1.isFactoryValue,
         pin2: state.card.pin2.isFactoryValue)
     }
@@ -110,6 +113,7 @@
       isActive = true
       state = scenario.snapshot
       card = VirtualIDCard(snapshot: state)
+      CredentialRetryHealth.shared.openedForCard = false
       publishState()
     }
 
@@ -138,12 +142,14 @@
     internal func replace(with snapshot: VirtualIDCard.Snapshot) {
       state = snapshot
       card = VirtualIDCard(snapshot: snapshot)
+      CredentialRetryHealth.shared.openedForCard = false
       publishState()
     }
 
     internal func reset(to scenario: VirtualIDCard.Scenario) {
       state = scenario.snapshot
       card = VirtualIDCard(snapshot: state)
+      CredentialRetryHealth.shared.openedForCard = false
       publishState()
     }
 
@@ -184,7 +190,11 @@
           report: CredentialProbeReport(
             pin1: .noInformation,
             pin2: .noInformation,
-            puk: .noInformation))
+            puk: .noInformation,
+            pristineAllowance: latest.card.profile.pristineAllowance,
+            pin2RequiresChangeBeforeSigning:
+              latest.card.profile.isEstonian && latest.card.pin2RequiresChangeBeforeSigning,
+            isEstonianCard: latest.card.profile.isEstonian))
 
       case .unavailable:
         return nil
@@ -193,16 +203,20 @@
 
     internal func credentialReport() async -> CredentialProbeReport? {
       let probe = await card.probeCredentials()
-      _ = await synchronizeFromCard()
+      let latest = await synchronizeFromCard()
       switch probe {
       case .report(let report):
-        return Self.report(from: report)
+        return Self.report(from: report, card: latest.card)
 
       case .unreadable:
         return CredentialProbeReport(
           pin1: .noInformation,
           pin2: .noInformation,
-          puk: .noInformation)
+          puk: .noInformation,
+          pristineAllowance: latest.card.profile.pristineAllowance,
+          pin2RequiresChangeBeforeSigning:
+            latest.card.profile.isEstonian && latest.card.pin2RequiresChangeBeforeSigning,
+          isEstonianCard: latest.card.profile.isEstonian)
 
       case .unavailable:
         return nil
@@ -211,7 +225,9 @@
 
     internal func readerActivation() -> CardMaintenance.ReaderActivation? {
       guard isReaderCardPresent else { return nil }
-      return CardMaintenance.ReaderActivation(activation: activation, pinLengths: Self.pinLengths)
+      return CardMaintenance.ReaderActivation(
+        activation: activation,
+        pinLengths: Self.pinLengths(for: state.card))
     }
 
     internal func changePIN1(
