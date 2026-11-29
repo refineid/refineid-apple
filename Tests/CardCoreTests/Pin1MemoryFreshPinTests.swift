@@ -36,6 +36,20 @@ internal struct Pin1MemoryFreshPinTests {
     return pin
   }
 
+  private static func makeAcceptance(
+    digits: String,
+    serial: ChipSerial,
+    in memory: Pin1Memory
+  ) throws -> Pin1Memory.Acceptance {
+    let acceptance = memory.acceptance(
+      of: Self.pin(digits),
+      serial: serial,
+      after: .verified,
+      owner: Pin1Memory.Owner()
+    )
+    return try #require(acceptance)
+  }
+
   private static func makeHarness() -> FenceHarness {
     let clock = OSAllocatedUnfairLock(initialState: ContinuousClock.now)
     let beginSignal = OSAllocatedUnfairLock<FreshPinFence.SignalCheck>(initialState: .clear)
@@ -81,34 +95,30 @@ internal struct Pin1MemoryFreshPinTests {
     let harness = Self.makeHarness()
     let existingCard = try Self.serial("SYNTHETIC-A")
     let otherCard = try Self.serial("SYNTHETIC-B")
-    let existingAcceptance = try #require(
-      harness.memory.acceptance(
-        of: Self.pin(Self.digits),
-        serial: existingCard,
-        after: .verified,
-        owner: Pin1Memory.Owner()
-      )
+    let existingAcceptance = try Self.makeAcceptance(
+      digits: Self.digits,
+      serial: existingCard,
+      in: harness.memory
     )
     harness.memory.commit(existingAcceptance)
     #expect(harness.memory.holdsAccepted(serial: existingCard))
 
     // Trigger begin, then let another session's commit observe it FIRST.
-    let concurrentAcceptance = try #require(
-      harness.memory.acceptance(
-        of: Self.pin(Self.otherDigits),
-        serial: otherCard,
-        after: .verified,
-        owner: Pin1Memory.Owner()
-      )
+    let concurrentAcceptance = try Self.makeAcceptance(
+      digits: Self.otherDigits,
+      serial: otherCard,
+      in: harness.memory
     )
     harness.beginSignal.withLock { $0 = .triggered }
     harness.memory.commit(concurrentAcceptance)
 
     // Existing accepted PIN must be gone and the concurrent commit must be suppressed.
     #expect(!harness.memory.holdsAccepted(serial: existingCard))
-    #expect(!present(harness.memory.checkoutAccepted(serial: existingCard)))
+    let existingCheckedOut = present(harness.memory.checkoutAccepted(serial: existingCard))
+    #expect(!existingCheckedOut)
     #expect(!harness.memory.holdsAccepted(serial: otherCard))
-    #expect(!present(harness.memory.checkoutAccepted(serial: otherCard)))
+    let otherCheckedOut = present(harness.memory.checkoutAccepted(serial: otherCard))
+    #expect(!otherCheckedOut)
   }
 
   @Test("Fence spans long ceremony, supports fresh NFC candidate, and clears on end")
@@ -130,13 +140,10 @@ internal struct Pin1MemoryFreshPinTests {
     #expect(!harness.memory.holdsAccepted(serial: card))
 
     // Committing after VERIFY during the fence drops the candidate instead of caching.
-    let acceptance = try #require(
-      harness.memory.acceptance(
-        of: Self.pin(Self.otherDigits),
-        serial: card,
-        after: .verified,
-        owner: Pin1Memory.Owner()
-      )
+    let acceptance = try Self.makeAcceptance(
+      digits: Self.otherDigits,
+      serial: card,
+      in: harness.memory
     )
     harness.memory.commit(acceptance)
     #expect(!harness.memory.holdsValue(serial: card))
@@ -159,13 +166,10 @@ internal struct Pin1MemoryFreshPinTests {
     #expect(harness.memory.syncFreshPinFence())
 
     harness.clock.withLock { $0 += .seconds(Self.pastDeadlineElapsedSeconds) }
-    let acceptance = try #require(
-      harness.memory.acceptance(
-        of: Self.pin(Self.digits),
-        serial: card,
-        after: .verified,
-        owner: Pin1Memory.Owner()
-      )
+    let acceptance = try Self.makeAcceptance(
+      digits: Self.digits,
+      serial: card,
+      in: harness.memory
     )
     harness.memory.commit(acceptance)
     #expect(harness.memory.holdsAccepted(serial: card))
@@ -176,19 +180,17 @@ internal struct Pin1MemoryFreshPinTests {
     let harness = Self.makeHarness()
     let acceptedCard = try Self.serial("SYNTHETIC-A")
     let nfcCard = try Self.serial("SYNTHETIC-B")
-    let acceptance = try #require(
-      harness.memory.acceptance(
-        of: Self.pin(Self.digits),
-        serial: acceptedCard,
-        after: .verified,
-        owner: Pin1Memory.Owner()
-      )
+    let acceptance = try Self.makeAcceptance(
+      digits: Self.digits,
+      serial: acceptedCard,
+      in: harness.memory
     )
     harness.memory.commit(acceptance)
     harness.beginSignal.withLock { $0 = .failed }
 
     #expect(!harness.memory.holdsAccepted(serial: acceptedCard))
-    #expect(!present(harness.memory.checkoutAccepted(serial: acceptedCard)))
+    let acceptedFound = present(harness.memory.checkoutAccepted(serial: acceptedCard))
+    #expect(!acceptedFound)
     // Freshly staged one-use candidate still works through the NFC field.
     let staged = harness.memory.stageCandidate(
       digits: Self.digits,
@@ -197,15 +199,13 @@ internal struct Pin1MemoryFreshPinTests {
     )
     #expect(staged)
     #expect(harness.memory.holdsCandidate(serial: nfcCard))
-    #expect(present(harness.memory.checkoutCandidate(serial: nfcCard)))
+    let candidateFound = present(harness.memory.checkoutCandidate(serial: nfcCard))
+    #expect(candidateFound)
     // Committing after VERIFY drops the candidate instead of caching accepted PIN.
-    let nfcAcceptance = try #require(
-      harness.memory.acceptance(
-        of: Self.pin(Self.digits),
-        serial: nfcCard,
-        after: .verified,
-        owner: Pin1Memory.Owner()
-      )
+    let nfcAcceptance = try Self.makeAcceptance(
+      digits: Self.digits,
+      serial: nfcCard,
+      in: harness.memory
     )
     harness.memory.commit(nfcAcceptance)
     #expect(!harness.memory.holdsValue(serial: nfcCard))

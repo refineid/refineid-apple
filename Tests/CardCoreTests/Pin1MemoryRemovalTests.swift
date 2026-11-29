@@ -22,6 +22,20 @@ internal struct Pin1MemoryRemovalTests {
     return pin
   }
 
+  private static func makeAcceptance(
+    digits: String,
+    serial: ChipSerial,
+    in memory: Pin1Memory
+  ) throws -> Pin1Memory.Acceptance {
+    let acceptance = memory.acceptance(
+      of: Self.pin(digits),
+      serial: serial,
+      after: .verified,
+      owner: Pin1Memory.Owner()
+    )
+    return try #require(acceptance)
+  }
+
   /// True when the optional carried a PIN (consuming it either way).
   private func present(_ candidate: consuming Pin1?) -> Bool {
     if let value = candidate {
@@ -36,17 +50,11 @@ internal struct Pin1MemoryRemovalTests {
     let memory = Pin1Memory()
     let card = try Self.serial("SYNTHETIC-A")
     let insertion = memory.recordReaderInsertion(serial: card)
-    let acceptance = try #require(
-      memory.acceptance(
-        of: Self.pin(Self.digits),
-        serial: card,
-        after: .verified,
-        owner: Pin1Memory.Owner()
-      )
-    )
+    let acceptance = try Self.makeAcceptance(digits: Self.digits, serial: card, in: memory)
     memory.commit(acceptance)
     memory.clear(serial: card, forReaderInsertion: insertion)
-    #expect(!present(memory.checkoutAccepted(serial: card)))
+    let remaining = present(memory.checkoutAccepted(serial: card))
+    #expect(!remaining)
     #expect(!memory.holdsValue(serial: card))
   }
 
@@ -60,20 +68,18 @@ internal struct Pin1MemoryRemovalTests {
 
     // Reinsert the same card and commit a fresh PIN under the second insertion.
     let secondInsertion = memory.recordReaderInsertion(serial: card)
-    let freshAcceptance = try #require(
-      memory.acceptance(
-        of: Self.pin(Self.otherDigits),
-        serial: card,
-        after: .verified,
-        owner: Pin1Memory.Owner()
-      )
+    let freshAcceptance = try Self.makeAcceptance(
+      digits: Self.otherDigits,
+      serial: card,
+      in: memory
     )
     memory.commit(freshAcceptance)
 
     // Delayed removal callback from the first insertion must not erase the new PIN.
     memory.clear(serial: card, forReaderInsertion: firstInsertion)
     #expect(memory.holdsAccepted(serial: card))
-    #expect(present(memory.checkoutAccepted(serial: card)))
+    let stillAccepted = present(memory.checkoutAccepted(serial: card))
+    #expect(stillAccepted)
 
     // Removal of the current insertion clears it cleanly.
     memory.clear(serial: card, forReaderInsertion: secondInsertion)
