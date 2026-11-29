@@ -1157,6 +1157,28 @@
         }
       }
     },
+    "After confirming, hold your ID card against the top of your iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After confirming, hold your ID card against the top of your iPhone."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vahvistuksen jälkeen pidä henkilökorttiasi iPhonen yläosaa vasten."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Efter bekräftelsen håller du ditt identitetskort mot toppen av din iPhone."
+          }
+        }
+      }
+    },
     "All credential attempts are available": {
       "extractionState": "manual",
       "localizations": {
@@ -3022,6 +3044,28 @@
         }
       }
     },
+    "Connection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yhteys"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anslutning"
+          }
+        }
+      }
+    },
     "Connection interrupted.": {
       "localizations": {
         "et": {
@@ -3154,6 +3198,28 @@
         }
       }
     },
+    "Could not complete the card operation.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not complete the card operation."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korttitoimintoa ei voitu suorittaa."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det gick inte att slutföra kortåtgärden."
+          }
+        }
+      }
+    },
     "Could not connect to the phone. Check that the phone and this Mac are on the same network and that RefineID is allowed to use the local network.": {
       "localizations": {
         "et": {
@@ -3194,6 +3260,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Det gick inte att ansluta till telefonen. Kontrollera att telefonen och den här enheten är anslutna till samma nätverk och att RefineID får använda det lokala nätverket."
+          }
+        }
+      }
+    },
+    "Could not deliver the response to Safari.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not deliver the response to Safari."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vastausta ei voitu toimittaa Safariin."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det gick inte att leverera svaret till Safari."
           }
         }
       }
@@ -3246,6 +3334,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kortet kunde inte läsas - ta ut kortet och sätt i det igen"
+          }
+        }
+      }
+    },
+    "Could not read the card over NFC. Check the 6-digit card access number and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the card over NFC. Check the 6-digit card access number and try again."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korttia ei voitu lukea NFC:llä. Tarkista 6-numeroinen kortin tunnistenumero (CAN) ja yritä uudelleen."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det gick inte att läsa kortet via NFC. Kontrollera det 6-siffriga kortåtkomstnumret (CAN) och försök igen."
           }
         }
       }
@@ -4082,6 +4192,28 @@
         }
       }
     },
+    "Enter the 6-digit number printed on the front of your card.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the 6-digit number printed on the front of your card."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syötä korttisi etupuolelle painettu 6-numeroinen numero."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ange det 6-siffriga numret på kortets framsida."
+          }
+        }
+      }
+    },
     "Enter the code shown on your other device to connect.": {
       "localizations": {
         "et": {
@@ -4399,6 +4531,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dölj %@"
+          }
+        }
+      }
+    },
+    "Hold the card selected for signing against your device.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold the card selected for signing against your device."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pidä allekirjoitukseen valittua korttia laitteesi lähellä."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Håll kortet som valts för underteckning mot din enhet."
           }
         }
       }
@@ -8036,6 +8190,28 @@
         }
       }
     },
+    "Return to Safari to continue.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to Safari to continue."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palaa Safariin jatkaaksesi."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Återgå till Safari för att fortsätta."
+          }
+        }
+      }
+    },
     "Safari login (CTK)": {
       "extractionState": "manual",
       "localizations": {
@@ -11252,6 +11428,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Väntar på telefonen"
+          }
+        }
+      }
+    },
+    "Website": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verkkosivusto"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webbplats"
           }
         }
       }

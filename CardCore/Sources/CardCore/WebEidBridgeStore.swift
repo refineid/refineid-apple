@@ -12,7 +12,9 @@ import Foundation
 public struct WebEidBridgeStore: Sendable {
   private static let requestSuffix = ".request.json"
   private static let responseSuffix = ".response.json"
-  private static let tempPrefix = ".tmp-"
+  internal static let cancelSuffix = ".cancel"
+  internal static let handoffSuffix = ".handoff.json"
+  internal static let tempPrefix = ".tmp-"
   private static let claimPrefix = ".claim-"
   private static let readChunkSize = 4_096
   private static let maximumBridgeFileBytes = 262_144
@@ -34,7 +36,7 @@ public struct WebEidBridgeStore: Sendable {
       .appendingPathComponent(WebEidValues.bridgeDirectoryName, isDirectory: true)
   }
 
-  private static func readRegularFileNoFollow(at url: URL) -> Data? {
+  internal static func readRegularFileNoFollow(at url: URL) -> Data? {
     let descriptor = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW)
     guard descriptor >= 0 else { return nil }
     defer { Darwin.close(descriptor) }
@@ -60,7 +62,7 @@ public struct WebEidBridgeStore: Sendable {
     return collected
   }
 
-  private static func writeSecureFile(_ data: Data, to tempURL: URL) -> Bool {
+  internal static func writeSecureFile(_ data: Data, to tempURL: URL) -> Bool {
     let mode = mode_t(WebEidValues.bridgeFilePermissions)
     let descriptor = Darwin.open(tempURL.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode)
     guard descriptor >= 0 else { return false }
@@ -120,6 +122,17 @@ public struct WebEidBridgeStore: Sendable {
       return true
     }
     return false
+  }
+
+  /// Atomically claims and deletes the unexpired pending request identified by
+  /// `nonce`, or returns nil if missing, malformed, or expired.
+  public func takePendingRequest(nonce: UUID, now: Date = Date()) -> WebEidBridgeRequest? {
+    sweepStaleFiles(now: now)
+    guard let directory else { return nil }
+    let fileURL = directory.appendingPathComponent(nonce.uuidString + Self.requestSuffix)
+    guard let request = claimAndDecodeRequest(at: fileURL, in: directory) else { return nil }
+    guard request.expiresAt > now else { return nil }
+    return request
   }
 
   /// Atomically claims and deletes the oldest unexpired pending request, or
@@ -219,7 +232,7 @@ public struct WebEidBridgeStore: Sendable {
     return request
   }
 
-  private func ensureDirectory() -> URL? {
+  internal func ensureDirectory() -> URL? {
     guard let directory else { return nil }
     do {
       try FileManager.default.createDirectory(
@@ -233,7 +246,7 @@ public struct WebEidBridgeStore: Sendable {
     }
   }
 
-  private func writeAtomically<Value: Encodable>(
+  internal func writeAtomically<Value: Encodable>(
     _ value: Value,
     to destination: URL,
     in folder: URL

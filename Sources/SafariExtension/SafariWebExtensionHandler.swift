@@ -1,39 +1,75 @@
 // Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
 
-#if os(macOS)
+import CardCore
+import Foundation
+import SafariServices
 
-  import AppKit
-  import CardCore
-  import Foundation
+#if canImport(Darwin)
   import notify
   import os
-  import SafariServices
+#endif
 
-  /// Native messaging handler for the RefineID Safari Web Extension.
-  ///
-  /// Answers `status` immediately with the Web eID v2.x compatible version and
-  /// bridges interactive card commands (`authenticate`, `get-signing-certificate`,
-  /// `sign`) to the containing `RefineID.app` over the shared App Group container.
-  internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
-    private final class CarriedCompletion: @unchecked Sendable {
-      let context: NSExtensionContext
-      let item: NSExtensionItem
+#if os(macOS)
+  import AppKit
+#endif
 
-      init(context: NSExtensionContext, item: NSExtensionItem) {
-        self.context = context
-        self.item = item
-      }
+/// Native messaging handler for the RefineID Safari Web Extension.
+///
+/// Answers `status` immediately with the Web eID v2.x compatible version and
+/// bridges interactive card commands (`authenticate`, `get-signing-certificate`,
+/// `sign`) to the containing `RefineID.app` over the shared App Group container.
+internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
+  private final class CarriedCompletion: @unchecked Sendable {
+    let context: NSExtensionContext
+    let item: NSExtensionItem
+
+    init(context: NSExtensionContext, item: NSExtensionItem) {
+      self.context = context
+      self.item = item
     }
+  }
 
-    private static let logger = Logger(
-      subsystem: "fi.refineid.ReFineID",
-      category: "safari-web-eid"
-    )
+  internal static let logger = Logger(
+    subsystem: "fi.refineid.ReFineID",
+    category: "safari-web-eid"
+  )
+
+  #if os(macOS)
     private static let pollIntervalMilliseconds = 150
     private static let containingAppAncestorDepth = 3
     private static let bridgeQueue = DispatchQueue(label: "fi.refineid.webeid.safari-bridge")
     nonisolated(unsafe) private static var activeWaits: [UUID: WebEidBridgeWaitCoordinator] = [:]
+  #endif
 
+  internal static func complete(_ context: NSExtensionContext, dictionary: [String: Any]) {
+    let response = NSExtensionItem()
+    response.userInfo = [SFExtensionMessageKey: dictionary]
+    if Thread.isMainThread {
+      context.completeRequest(returningItems: [response], completionHandler: nil)
+    } else {
+      let carried = CarriedCompletion(context: context, item: response)
+      DispatchQueue.main.async {
+        carried.context.completeRequest(returningItems: [carried.item], completionHandler: nil)
+      }
+    }
+  }
+
+  private static func clampedTimeout(from message: [String: Any]) -> TimeInterval {
+    guard
+      let milliseconds = message["timeout"] as? Double,
+      milliseconds.isFinite,
+      milliseconds > 0
+    else {
+      return WebEidValues.defaultUserInteractionTimeoutSeconds
+    }
+    let seconds = milliseconds / WebEidValues.millisecondsPerSecond
+    return min(
+      max(seconds, WebEidValues.minimumBridgeTimeoutSeconds),
+      WebEidValues.maximumBridgeTimeoutSeconds
+    )
+  }
+
+  #if os(macOS)
     private static func containingAppURL() -> URL? {
       var candidate = Bundle.main.bundleURL
       for _ in 0..<Self.containingAppAncestorDepth {
@@ -42,77 +78,66 @@
       guard candidate.pathExtension == "app" else { return nil }
       return candidate
     }
+  #endif
 
-    private static func clampedTimeout(from message: [String: Any]) -> TimeInterval {
-      guard
-        let milliseconds = message["timeout"] as? Double,
-        milliseconds.isFinite,
-        milliseconds > 0
-      else {
-        return WebEidValues.defaultUserInteractionTimeoutSeconds
-      }
-      let seconds = milliseconds / WebEidValues.millisecondsPerSecond
-      return min(
-        max(seconds, WebEidValues.minimumBridgeTimeoutSeconds),
-        WebEidValues.maximumBridgeTimeoutSeconds
+  internal func beginRequest(with context: NSExtensionContext) {
+    let item = context.inputItems.first as? NSExtensionItem
+    guard let message = item?.userInfo?[SFExtensionMessageKey] as? [String: Any] else {
+      Self.complete(
+        context,
+        dictionary: WebEidError(
+          code: .nativeInvalidArgument,
+          message: "Missing Web eID native message payload"
+        ).responseDictionary()
       )
+      return
     }
 
-    private static func complete(_ context: NSExtensionContext, dictionary: [String: Any]) {
-      let response = NSExtensionItem()
-      response.userInfo = [SFExtensionMessageKey: dictionary]
-      if Thread.isMainThread {
-        context.completeRequest(returningItems: [response], completionHandler: nil)
-      } else {
-        let carried = CarriedCompletion(context: context, item: response)
-        DispatchQueue.main.async {
-          carried.context.completeRequest(returningItems: [carried.item], completionHandler: nil)
-        }
+    #if os(iOS)
+      if handleIOSControlCommand(message, context: context) {
+        return
       }
+    #endif
+
+    let command: WebEidCommand
+    do {
+      command = try WebEidCommand.parse(dictionary: message)
+    } catch let error as WebEidError {
+      Self.complete(context, dictionary: error.responseDictionary())
+      return
+    } catch {
+      Self.complete(
+        context,
+        dictionary: WebEidError(
+          code: .nativeInvalidArgument,
+          message: "Invalid Web eID native request"
+        ).responseDictionary()
+      )
+      return
     }
 
-    internal func beginRequest(with context: NSExtensionContext) {
-      let item = context.inputItems.first as? NSExtensionItem
-      guard let message = item?.userInfo?[SFExtensionMessageKey] as? [String: Any] else {
-        Self.complete(
-          context,
-          dictionary: WebEidError(
-            code: .nativeInvalidArgument,
-            message: "Missing Web eID native message payload"
-          ).responseDictionary()
-        )
-        return
-      }
+    if case .status = command {
+      let payload = WebEidResponsePayload.status(
+        version: WebEidValues.compatibleProtocolVersion
+      )
+      Self.complete(context, dictionary: payload.toDictionary())
+      return
+    }
 
-      let command: WebEidCommand
-      do {
-        command = try WebEidCommand.parse(dictionary: message)
-      } catch let error as WebEidError {
-        Self.complete(context, dictionary: error.responseDictionary())
-        return
-      } catch {
-        Self.complete(
-          context,
-          dictionary: WebEidError(
-            code: .nativeInvalidArgument,
-            message: "Invalid Web eID native request"
-          ).responseDictionary()
-        )
-        return
-      }
-
-      if case .status = command {
-        let payload = WebEidResponsePayload.status(
-          version: WebEidValues.compatibleProtocolVersion
-        )
-        Self.complete(context, dictionary: payload.toDictionary())
-        return
-      }
-
-      let timeoutSeconds = Self.clampedTimeout(from: message)
+    let timeoutSeconds = Self.clampedTimeout(from: message)
+    #if os(iOS)
+      forwardToContainingApp(
+        command: command,
+        timeoutSeconds: timeoutSeconds,
+        tabId: message["tabId"] as? Int,
+        context: context
+      )
+    #else
       forwardToContainingApp(command: command, timeoutSeconds: timeoutSeconds, context: context)
-    }
+    #endif
+  }
 
+  #if os(macOS)
     private func forwardToContainingApp(
       command: WebEidCommand,
       timeoutSeconds: TimeInterval,
@@ -183,6 +208,5 @@
         }
       }
     }
-  }
-
-#endif
+  #endif
+}

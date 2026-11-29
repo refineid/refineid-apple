@@ -35,6 +35,10 @@ public enum WebEidValues {
   /// Age after which orphaned bridge files are swept from the App Group folder.
   public static let staleBridgeFileAgeSeconds: TimeInterval = 300
 
+  /// Extra retention window after a request's interaction deadline during which
+  /// an already-completed or terminal response may still be written for Safari.
+  public static let responseDeliveryGraceSeconds: TimeInterval = 30
+
   /// Milliseconds per second for converting JS `userInteractionTimeout`.
   public static let millisecondsPerSecond: TimeInterval = 1_000
 
@@ -51,6 +55,20 @@ public enum WebEidValues {
   /// the main status window stays suppressed.
   public static let webEidLaunchArgument = "--web-eid-bridge"
 
+  /// Custom URL scheme used on iOS to hand off a pending Web eID request from
+  /// Mobile Safari to RefineID.
+  public static let iosLaunchURLScheme = "refineid"
+
+  /// Host component of the iOS Web eID handoff URL (`refineid://web-eid?nonce=...`).
+  public static let iosLaunchURLHost = "web-eid"
+
+  /// Query parameter name carrying the opaque request UUID on iOS handoff URLs.
+  public static let iosLaunchNonceQueryItem = "nonce"
+
+  /// Native reply marker telling `background.js` and `content.js` to switch to
+  /// RefineID via the iOS URL scheme and poll for the completed response.
+  public static let iosHandoffKind = "ios-app"
+
   /// Subdirectory name inside the App Group container for Web eID IPC files.
   public static let bridgeDirectoryName = "WebEidBridge"
 
@@ -59,6 +77,9 @@ public enum WebEidValues {
 
   /// Darwin notification posted when a Web eID response is written.
   public static let responseNotification = "fi.refineid.webeid.response"
+
+  /// Darwin notification posted when Safari cancels a pending iOS Web eID request.
+  public static let cancelNotification = "fi.refineid.webeid.cancel"
 
   /// POSIX mode `0700` for the private Web eID IPC directory.
   public static let bridgeDirectoryPermissions = 0o700
@@ -86,4 +107,48 @@ public enum WebEidValues {
 
   /// Web eID `paddingScheme` identifier for RSASSA-PKCS1-v1_5 signatures.
   public static let paddingSchemePkcs1 = "PKCS1.5"
+
+  /// Builds the iOS handoff URL (`refineid://web-eid?nonce=<UUID>`) for `nonce`.
+  public static func iosLaunchURL(nonce: UUID) -> URL {
+    var components = URLComponents()
+    components.scheme = iosLaunchURLScheme
+    components.host = iosLaunchURLHost
+    components.queryItems = [
+      URLQueryItem(name: iosLaunchNonceQueryItem, value: nonce.uuidString)
+    ]
+    guard let url = components.url else {
+      preconditionFailure("Valid Web eID iOS handoff URL components must produce a URL")
+    }
+    return url
+  }
+
+  /// Extracts the opaque request UUID from a valid `refineid://web-eid?nonce=<UUID>`
+  /// handoff URL, rejecting every other scheme, host, path, or query shape.
+  public static func nonce(fromIOSLaunchURL url: URL) -> UUID? {
+    guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+      return nil
+    }
+    guard
+      components.scheme?.lowercased() == iosLaunchURLScheme,
+      components.host?.lowercased() == iosLaunchURLHost,
+      components.user == nil,
+      components.password == nil,
+      components.port == nil,
+      components.fragment == nil,
+      components.path.isEmpty || components.path == "/"
+    else {
+      return nil
+    }
+    let queryItems = components.queryItems ?? []
+    guard
+      queryItems.count == 1,
+      let item = queryItems.first,
+      item.name == iosLaunchNonceQueryItem,
+      let rawValue = item.value,
+      let nonce = UUID(uuidString: rawValue)
+    else {
+      return nil
+    }
+    return nonce
+  }
 }

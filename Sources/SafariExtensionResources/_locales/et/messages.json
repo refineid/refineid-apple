@@ -6,5 +6,17 @@
   "extension_description": {
     "message": "Logi sisse ja allkirjasta dokumente Web eID veebilehtedel oma ID-kaardiga RefineID abil.",
     "description": "Safari laienduse kirjeldus"
+  },
+  "handoff_title": {
+    "message": "Jätka rakenduses RefineID",
+    "description": "iOS Safari üleminekukaardi pealkiri"
+  },
+  "handoff_open_button": {
+    "message": "Ava RefineID",
+    "description": "Peamine nupp RefineID avamiseks iOS Safarist"
+  },
+  "handoff_cancel_button": {
+    "message": "Loobu",
+    "description": "Tühista nupp iOS Safari üleminekukaardil"
   }
 }

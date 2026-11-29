@@ -8,6 +8,19 @@
 		<string>fi</string>
 		<string>sv</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>fi.refineid.ReFineID.web-eid</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>refineid</string>
+			</array>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NFCReaderUsageDescription</key>

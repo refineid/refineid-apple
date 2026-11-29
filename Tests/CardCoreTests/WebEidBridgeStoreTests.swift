@@ -104,4 +104,112 @@ internal struct WebEidBridgeStoreTests {
     store.sweepStaleFiles(now: futureNow)
     #expect(store.takeOldestPendingRequest(now: futureNow) == nil)
   }
+
+  @Test("Bridge claims a specific unexpired nonce without touching other requests")
+  internal func takePendingRequestByNonce() throws {
+    let tempDir = try Self.makeTempBridgeDirectory()
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+
+    let store = WebEidBridgeStore(directory: tempDir)
+    let now = Date()
+    let expiresAt = now.addingTimeInterval(Fixtures.activeLifetimeSeconds)
+    let first = WebEidBridgeRequest(
+      nonce: UUID(),
+      createdAt: now.addingTimeInterval(Fixtures.olderRequestOffsetSeconds),
+      expiresAt: expiresAt,
+      command: .status
+    )
+    let second = WebEidBridgeRequest(
+      nonce: UUID(),
+      createdAt: now.addingTimeInterval(Fixtures.newerRequestOffsetSeconds),
+      expiresAt: expiresAt,
+      command: .status
+    )
+    let expired = WebEidBridgeRequest(
+      nonce: UUID(),
+      createdAt: now.addingTimeInterval(Fixtures.olderRequestOffsetSeconds),
+      expiresAt: now.addingTimeInterval(Fixtures.expiredOffsetSeconds),
+      command: .status
+    )
+
+    #expect(store.writeRequest(first))
+    #expect(store.writeRequest(second))
+    #expect(store.writeRequest(expired))
+
+    #expect(store.takePendingRequest(nonce: second.nonce, now: now) == second)
+    #expect(store.takePendingRequest(nonce: second.nonce, now: now) == nil)
+    #expect(store.takePendingRequest(nonce: expired.nonce, now: now) == nil)
+    #expect(store.takePendingRequest(nonce: first.nonce, now: now) == first)
+    #expect(store.takeOldestPendingRequest(now: now) == nil)
+  }
+
+  @Test("iOS handoff URL encodes and strictly validates the opaque request nonce")
+  internal func iosHandoffURLRoundTripAndValidation() throws {
+    let nonce = UUID()
+    let url = WebEidValues.iosLaunchURL(nonce: nonce)
+    #expect(url.absoluteString == "refineid://web-eid?nonce=\(nonce.uuidString)")
+    #expect(WebEidValues.nonce(fromIOSLaunchURL: url) == nonce)
+
+    let rejected = [
+      "https://web-eid?nonce=\(nonce.uuidString)",
+      "refineid://other-host?nonce=\(nonce.uuidString)",
+      "refineid://web-eid/extra?nonce=\(nonce.uuidString)",
+      "refineid://user@web-eid?nonce=\(nonce.uuidString)",
+      "refineid://web-eid:443?nonce=\(nonce.uuidString)",
+      "refineid://web-eid?nonce=\(nonce.uuidString)#frag",
+      "refineid://web-eid?nonce=not-a-uuid",
+      "refineid://web-eid?nonce=\(nonce.uuidString)&origin=https://evil.example",
+      "refineid://web-eid",
+    ]
+    for candidate in rejected {
+      let parsed = try #require(URL(string: candidate))
+      #expect(WebEidValues.nonce(fromIOSLaunchURL: parsed) == nil)
+    }
+  }
+
+  @Test("Bridge records, checks, and clears cancellation markers per nonce")
+  internal func cancellationMarkersRoundTrip() throws {
+    let tempDir = try Self.makeTempBridgeDirectory()
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+
+    let store = WebEidBridgeStore(directory: tempDir)
+    let nonce = UUID()
+    let other = UUID()
+
+    #expect(!store.isCancelled(nonce: nonce))
+    #expect(store.writeCancellation(nonce: nonce))
+    #expect(store.isCancelled(nonce: nonce))
+    #expect(!store.isCancelled(nonce: other))
+
+    store.removeCancellation(nonce: nonce)
+    #expect(!store.isCancelled(nonce: nonce))
+  }
+
+  @Test("Handoff bindings persist across restarts and stale auxiliary files are swept")
+  internal func handoffBindingsAndStaleCleanup() throws {
+    let tempDir = try Self.makeTempBridgeDirectory()
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+
+    let store = WebEidBridgeStore(directory: tempDir)
+    let now = Date()
+    let nonce = UUID()
+    let binding = WebEidHandoffBinding(
+      nonce: nonce,
+      origin: "https://tara.ria.ee",
+      action: "web-eid:authenticate",
+      tabId: 7,
+      expiresAt: now.addingTimeInterval(Fixtures.activeLifetimeSeconds)
+    )
+
+    #expect(store.writeHandoffBinding(binding))
+    #expect(store.readHandoffBinding(nonce: nonce) == binding)
+    #expect(store.writeCancellation(nonce: nonce))
+
+    let futureNow = now.addingTimeInterval(
+      WebEidValues.staleBridgeFileAgeSeconds + Fixtures.staleMarginSeconds
+    )
+    store.sweepStaleFiles(now: futureNow)
+    #expect(store.readHandoffBinding(nonce: nonce) == nil)
+    #expect(!store.isCancelled(nonce: nonce))
+  }
 }
