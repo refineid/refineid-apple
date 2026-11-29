@@ -47,7 +47,10 @@ extension VirtualIDCardTests {
   }
 
   internal static func changedPin2(from current: String) throws -> String {
-    let entry = changedEntry(from: current, digitCount: Pin2.minimumDigitCount)
+    let minDigits =
+      CardPinLengths.notListed(numbering: .citizen).pin2.accepted?.minimum
+      ?? Pin2.minimumDigitCount
+    let entry = changedEntry(from: current, digitCount: minDigits)
     guard Pin2(digits: entry) != nil else { throw FixtureFailure.invalidGeneratedEntry }
     return entry
   }
