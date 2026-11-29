@@ -55,7 +55,30 @@
         virtualCardLocalized("section.scenario", defaultValue: "Scenario")
       ) {
         scenarioMenu
+        cardProfileMenu
       }
+    }
+
+    @ViewBuilder private var cardProfileMenu: some View {
+      Picker(
+        virtualCardLocalized(
+          "cardProfile.label",
+          defaultValue: "Card type"),
+        selection: Binding(
+          get: { draft.card.profile },
+          set: { draft.card.switchProfile(to: $0) })
+      ) {
+        ForEach(VirtualIDCard.CardProfile.allCases, id: \.self) { profile in
+          Text(VirtualIDCardOverlayLocalization.cardProfileName(profile))
+            .tag(profile)
+            .accessibilityIdentifier(
+              "virtualCardProfileOption.\(profile.rawValue)")
+        }
+      }
+      .pickerStyle(.menu)
+      .tint(.primary)
+      .virtualCardMenuControl()
+      .accessibilityIdentifier("virtualCardProfile")
     }
 
     @ViewBuilder private var scenarioMenu: some View {

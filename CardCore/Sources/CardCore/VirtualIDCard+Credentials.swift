@@ -44,9 +44,12 @@ extension VirtualIDCard {
         : .rejected(remaining: credential.attemptsRemaining)
     } else {
       credential.value = new
-      credential.attemptsRemaining = RetryCount.pristineAllowance
+      credential.attemptsRemaining = current.card.profile.pristineAllowance
       credential.isFactoryValue = false
       setCredential(credential, for: role)
+      if role == .pin2 {
+        current.card.pin2RequiresChangeBeforeSigning = false
+      }
       outcome = .success
     }
     if let fault = consumeFault(for: operation, phase: .afterCardExecution) {
@@ -96,10 +99,13 @@ extension VirtualIDCard {
     } else {
       var target = credential(for: role)
       target.value = new
-      target.attemptsRemaining = RetryCount.pristineAllowance
+      target.attemptsRemaining = current.card.profile.pristineAllowance
       target.isFactoryValue = false
       setCredential(target, for: role)
-      current.card.puk.attemptsRemaining = RetryCount.pristineAllowance
+      if role == .pin2 {
+        current.card.pin2RequiresChangeBeforeSigning = false
+      }
+      current.card.puk.attemptsRemaining = current.card.profile.pristineAllowance
       outcome = .success
     }
     if let fault = consumeFault(for: operation, phase: .afterCardExecution) {
@@ -140,11 +146,11 @@ extension VirtualIDCard {
     }
     var target = credential(for: role)
     target.value = new
-    target.attemptsRemaining = RetryCount.pristineAllowance
+    target.attemptsRemaining = current.card.profile.pristineAllowance
     target.isFactoryValue = false
     setCredential(target, for: role)
     if checkedRole == .puk {
-      current.card.puk.attemptsRemaining = RetryCount.pristineAllowance
+      current.card.puk.attemptsRemaining = current.card.profile.pristineAllowance
     }
     if let fault = consumeFault(for: operation, phase: .afterCardExecution) {
       return .transportFailure(fault)
@@ -170,22 +176,10 @@ extension VirtualIDCard {
     _ digits: String,
     for role: CredentialRole
   ) -> Bool {
-    switch role {
-    case .pin1:
-      digitsAreValid(
-        digits,
-        within: Pin1.minimumDigitCount...Pin1.maximumDigitCount)
-
-    case .pin2:
-      digitsAreValid(
-        digits,
-        within: Pin2.minimumDigitCount...Pin2.maximumDigitCount)
-
-    case .puk:
-      digitsAreValid(
-        digits,
-        within: Puk.minimumDigitCount...Puk.maximumDigitCount)
+    guard let accepted = current.card.profile.pinLengths.lengths(for: role).accepted else {
+      return false
     }
+    return digitsAreValid(digits, within: accepted.minimum...accepted.maximum)
   }
 
   internal func digitsAreValid(

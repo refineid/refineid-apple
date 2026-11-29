@@ -114,6 +114,7 @@ extension VirtualIDCard {
     case blocked
     case rejected(remaining: UInt8)
     case refusedLowAttempts(remaining: UInt8)
+    case pin2ChangeRequired
     case certificateUnavailable
     case transportFailure(FaultEffect)
   }

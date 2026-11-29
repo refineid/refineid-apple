@@ -26,8 +26,37 @@
         .pukRecoveryRefusedReader: (
           "scenario.pukRecoveryRefusedReader", "PUK recovery refused with reader"
         ),
+        .estonianInitialPIN2NearField: (
+          "scenario.estonianInitialPIN2NearField", "Estonian NFC card (initial PIN 2)"
+        ),
+        .estonianReadyNearField: (
+          "scenario.estonianReadyNearField", "Estonian NFC card (ready)"
+        ),
+        .estonianInitialPIN2Reader: (
+          "scenario.estonianInitialPIN2Reader", "Estonian reader card (initial PIN 2)"
+        ),
+        .estonianReadyReader: (
+          "scenario.estonianReadyReader", "Estonian reader card (ready)"
+        ),
+        .estonianPIN2RecoveryReader: (
+          "scenario.estonianPIN2RecoveryReader", "Estonian PIN 2 recovery with reader"
+        ),
         .absent: ("scenario.absent", "No card"),
       ]
+
+    internal static func cardProfileName(_ profile: VirtualIDCard.CardProfile) -> String {
+      switch profile {
+      case .finnishCitizen:
+        localizedText(
+          "cardProfile.finnishCitizen",
+          defaultValue: "Finnish ID card")
+
+      case .estonian2025:
+        localizedText(
+          "cardProfile.estonian2025",
+          defaultValue: "Estonian ID card (2025)")
+      }
+    }
 
     internal static func localizedText(
       _ key: StaticString,

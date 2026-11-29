@@ -15,6 +15,11 @@ extension VirtualIDCard {
     case pin1RecoveryReader = "pin1-recovery-reader"
     case pin2RecoveryReader = "pin2-recovery-reader"
     case pukRecoveryRefusedReader = "puk-recovery-refused-reader"
+    case estonianInitialPIN2NearField = "estonian-initial-pin2-nfc"
+    case estonianReadyNearField = "estonian-ready-nfc"
+    case estonianInitialPIN2Reader = "estonian-initial-pin2-reader"
+    case estonianReadyReader = "estonian-ready-reader"
+    case estonianPIN2RecoveryReader = "estonian-pin2-recovery-reader"
     case absent = "absent"
 
     /// Whether the scenario connects over the near-field transport.
@@ -24,7 +29,9 @@ extension VirtualIDCard {
         .legacyFactoryFreshNearField,
         .partialActivationNearField,
         .activatedNearField,
-        .registeredNearField:
+        .registeredNearField,
+        .estonianInitialPIN2NearField,
+        .estonianReadyNearField:
         true
 
       case .factoryFreshReader,
@@ -32,6 +39,9 @@ extension VirtualIDCard {
         .pin1RecoveryReader,
         .pin2RecoveryReader,
         .pukRecoveryRefusedReader,
+        .estonianInitialPIN2Reader,
+        .estonianReadyReader,
+        .estonianPIN2RecoveryReader,
         .absent:
         false
       }
@@ -39,6 +49,71 @@ extension VirtualIDCard {
 
     /// The card and device state this scenario begins with.
     public var snapshot: Snapshot {
+      if let estonian = estonianSnapshot {
+        return estonian
+      }
+      return finnishSnapshot
+    }
+
+    private var estonianSnapshot: Snapshot? {
+      let accessNumber = "123456"
+      let allowance = CardProfile.estonian2025.pristineAllowance
+      var card = CardState(
+        transport: .nearField,
+        readerConnected: false,
+        cardPresent: true,
+        activationScheme: .presetActivationPin,
+        cardAccessNumber: accessNumber,
+        activationEntry: "1234567",
+        pin1: CredentialState(value: "1234", attemptsRemaining: allowance),
+        pin2: CredentialState(value: "12345", attemptsRemaining: allowance),
+        puk: CredentialState(value: "12345678", attemptsRemaining: allowance),
+        holderName: "TAMM MARI",
+        electronicClientIdentifier: "48001010001",
+        chipSerialText: "AA1234567",
+        authenticationCertificate: .valid,
+        signatureCertificate: .valid,
+        profile: .estonian2025,
+        pin2RequiresChangeBeforeSigning: false)
+      var device = DeviceState()
+
+      switch self {
+      case .estonianInitialPIN2NearField:
+        card.pin2RequiresChangeBeforeSigning = true
+        device = DeviceState(
+          storedCardAccessNumber: accessNumber,
+          connectedCardAccessNumber: accessNumber,
+          cachedIdentity: true,
+          tokenRegistered: true)
+
+      case .estonianReadyNearField:
+        device = DeviceState(
+          storedCardAccessNumber: accessNumber,
+          connectedCardAccessNumber: accessNumber,
+          cachedIdentity: true,
+          tokenRegistered: true)
+
+      case .estonianInitialPIN2Reader:
+        card.transport = .reader
+        card.readerConnected = true
+        card.pin2RequiresChangeBeforeSigning = true
+
+      case .estonianReadyReader:
+        card.transport = .reader
+        card.readerConnected = true
+
+      case .estonianPIN2RecoveryReader:
+        card.transport = .reader
+        card.readerConnected = true
+        card.pin2.attemptsRemaining = RetryCount.lowAttemptCeiling
+
+      default:
+        return nil
+      }
+      return Snapshot(card: card, device: device)
+    }
+
+    private var finnishSnapshot: Snapshot {
       let accessNumber = "123456"
       let activationPIN = "1234567"
       let defaultPIN1 = "1234"
@@ -64,7 +139,8 @@ extension VirtualIDCard {
         electronicClientIdentifier: "12345678N",
         chipSerialText: "XA1234567",
         authenticationCertificate: .valid,
-        signatureCertificate: .valid)
+        signatureCertificate: .valid,
+        profile: .finnishCitizen)
       var device = DeviceState()
 
       switch self {
@@ -140,6 +216,13 @@ extension VirtualIDCard {
 
       case .absent:
         card.cardPresent = false
+
+      case .estonianInitialPIN2NearField,
+        .estonianReadyNearField,
+        .estonianInitialPIN2Reader,
+        .estonianReadyReader,
+        .estonianPIN2RecoveryReader:
+        break
       }
       return Snapshot(card: card, device: device)
     }

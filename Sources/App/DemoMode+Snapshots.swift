@@ -7,28 +7,36 @@
   extension DemoMode {
     // MARK: Static Properties
 
-    /// The virtual card lists no lengths, so every credential takes its
-    /// FINEID bounds.
+    /// Default FINEID citizen bounds when no card profile is supplied.
     internal static let pinLengths = CardPinLengths.notListed(numbering: .citizen)
 
     // MARK: Static Functions
+
+    internal static func pinLengths(for card: VirtualIDCard.CardState) -> CardPinLengths {
+      card.profile.pinLengths
+    }
 
     internal static func maintenanceSnapshot(
       from snapshot: VirtualIDCard.Snapshot,
       retryReport: VirtualIDCard.RetryReport?,
       report suppliedReport: CredentialProbeReport?
     ) -> CardMaintenance.Snapshot {
+      let card = snapshot.card
       let report =
         suppliedReport
-        ?? retryReport.map(Self.report(from:))
-        ?? Self.report(from: snapshot.card)
+        ?? retryReport.map { Self.report(from: $0, card: card) }
+        ?? Self.report(from: card)
+      let activationNeeds =
+        card.profile.supportsFactoryActivation
+        ? CardActivationNeeds(
+          pin1: card.pin1.isFactoryValue,
+          pin2: card.pin2.isFactoryValue)
+        : CardActivationNeeds(pin1: false, pin2: false)
       return CardMaintenance.Snapshot(
         report: report,
-        activationNeeds: CardActivationNeeds(
-          pin1: snapshot.card.pin1.isFactoryValue,
-          pin2: snapshot.card.pin2.isFactoryValue),
-        activation: .citizen(snapshot.card.activationScheme),
-        pinLengths: pinLengths)
+        activationNeeds: activationNeeds,
+        activation: .citizen(card.activationScheme),
+        pinLengths: Self.pinLengths(for: card))
     }
 
     internal static func report(
@@ -37,16 +45,25 @@
       CredentialProbeReport(
         pin1: retryOutcome(card.pin1.attemptsRemaining),
         pin2: retryOutcome(card.pin2.attemptsRemaining),
-        puk: retryOutcome(card.puk.attemptsRemaining))
+        puk: retryOutcome(card.puk.attemptsRemaining),
+        pristineAllowance: card.profile.pristineAllowance,
+        pin2RequiresChangeBeforeSigning:
+          card.profile.isEstonian && card.pin2RequiresChangeBeforeSigning,
+        isEstonianCard: card.profile.isEstonian)
     }
 
     internal static func report(
-      from report: VirtualIDCard.RetryReport
+      from report: VirtualIDCard.RetryReport,
+      card: VirtualIDCard.CardState
     ) -> CredentialProbeReport {
       CredentialProbeReport(
         pin1: retryOutcome(report.pin1),
         pin2: retryOutcome(report.pin2),
-        puk: retryOutcome(report.puk))
+        puk: retryOutcome(report.puk),
+        pristineAllowance: card.profile.pristineAllowance,
+        pin2RequiresChangeBeforeSigning:
+          card.profile.isEstonian && card.pin2RequiresChangeBeforeSigning,
+        isEstonianCard: card.profile.isEstonian)
     }
 
     internal static func retryOutcome(_ attempts: UInt8) -> RetryProbeOutcome {

@@ -93,52 +93,6 @@
         }
       }
     },
-    "header.subtitle" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Simulated card and token state for testing"
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Simuloitu kortin ja tunnisteen tila testausta varten"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Simulerat kort- och tokentillstånd för testning"
-          }
-        }
-      }
-    },
-    "activation.scheme" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activation scheme"
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktivointitapa"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktiveringssätt"
-          }
-        }
-      }
-    },
     "activation.pin" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -204,6 +158,144 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Signaturkod 2 har fabriksinställning"
+          }
+        }
+      }
+    },
+    "activation.scheme" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activation scheme"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivointitapa"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiveringssätt"
+          }
+        }
+      }
+    },
+    "activationScheme.activationCodeIsPuk" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activation PIN is PUK"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivointitunnusluku on PUK"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiveringskoden är PUK"
+          }
+        }
+      }
+    },
+    "activationScheme.presetActivationPin" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separate activation PIN"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erillinen aktivointitunnusluku"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separat aktiveringskod"
+          }
+        }
+      }
+    },
+    "cardProfile.estonian2025" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estonian ID card (2025)"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virolainen henkilökortti (2025)"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estniskt identitetskort (2025)"
+          }
+        }
+      }
+    },
+    "cardProfile.finnishCitizen" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finnish ID card"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suomalainen henkilökortti"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finländskt identitetskort"
+          }
+        }
+      }
+    },
+    "cardProfile.label" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Card type"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korttityyppi"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korttyp"
           }
         }
       }
@@ -852,6 +944,29 @@
         }
       }
     },
+    "estonian.pin2RequiresChange" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Initial Signature PIN 2 must be changed before signing"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alkuperäinen allekirjoitustunnusluku 2 on vaihdettava ennen allekirjoitusta"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ursprunglig signaturkod 2 måste bytas före signering"
+          }
+        }
+      }
+    },
     "fault.cardRemovedDuringPINChange" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1105,48 +1220,48 @@
         }
       }
     },
-    "activationScheme.activationCodeIsPuk" : {
+    "header.subtitle" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activation PIN is PUK"
+            "value" : "Simulated card and token state for testing"
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktivointitunnusluku on PUK"
+            "value" : "Simuloitu kortin ja tunnisteen tila testausta varten"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktiveringskoden är PUK"
+            "value" : "Simulerat kort- och tokentillstånd för testning"
           }
         }
       }
     },
-    "activationScheme.presetActivationPin" : {
+    "identity.chipSerial" : {
       "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Separate activation PIN"
+            "value" : "Chip serial"
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erillinen aktivointitunnusluku"
+            "value" : "Sirun sarjanumero"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Separat aktiveringskod"
+            "value" : "Chipets serienummer"
           }
         }
       }
@@ -1193,29 +1308,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Namn"
-          }
-        }
-      }
-    },
-    "identity.chipSerial" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chip serial"
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sirun sarjanumero"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chipets serienummer"
           }
         }
       }
@@ -1331,6 +1423,121 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktiverat kort i kortläsare"
+          }
+        }
+      }
+    },
+    "scenario.estonianInitialPIN2NearField" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estonian NFC card (initial PIN 2)"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virolainen NFC-kortti (alkuperäinen PIN 2)"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estniskt NFC-kort (ursprunglig PIN 2)"
+          }
+        }
+      }
+    },
+    "scenario.estonianInitialPIN2Reader" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estonian reader card (initial PIN 2)"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virolainen lukijakortti (alkuperäinen PIN 2)"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estniskt läsarkort (ursprunglig PIN 2)"
+          }
+        }
+      }
+    },
+    "scenario.estonianPIN2RecoveryReader" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estonian PIN 2 recovery with reader"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virolainen PIN 2 -palautus lukijalla"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estnisk återställning av PIN 2 med läsare"
+          }
+        }
+      }
+    },
+    "scenario.estonianReadyNearField" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estonian NFC card (ready)"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virolainen NFC-kortti (valmis)"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estniskt NFC-kort (redo)"
+          }
+        }
+      }
+    },
+    "scenario.estonianReadyReader" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estonian reader card (ready)"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virolainen lukijakortti (valmis)"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estniskt läsarkort (redo)"
           }
         }
       }
@@ -1630,6 +1837,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enhetens status"
+          }
+        }
+      }
+    },
+    "section.estonianPin2" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estonian card state"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Virolaisen kortin tila"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estniskt korttillstånd"
           }
         }
       }

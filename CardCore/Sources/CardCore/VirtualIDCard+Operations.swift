@@ -8,8 +8,9 @@ extension VirtualIDCard {
   /// PIN 1 is activated first and PIN 2 only after PIN 1 succeeds; on
   /// the activation-code scheme the PUK's retry counter guards the entry.
   public func activate(_ request: ActivationRequest) -> ActivationResult {
-    let needsPIN1 = current.card.pin1.isFactoryValue
-    let needsPIN2 = current.card.pin2.isFactoryValue
+    let supportsActivation = current.card.profile.supportsFactoryActivation
+    let needsPIN1 = supportsActivation && current.card.pin1.isFactoryValue
+    let needsPIN2 = supportsActivation && current.card.pin2.isFactoryValue
     if let rejection = activationRejection(
       for: request, needsPIN1: needsPIN1, needsPIN2: needsPIN2)
     {
@@ -19,46 +20,24 @@ extension VirtualIDCard {
     var pin1Outcome: CredentialOutcome = .alreadyActivated
     if needsPIN1, let newPIN1 = request.newPIN1 {
       pin1Outcome = activateCredential(
-        role: .pin1,
-        operation: .activatePIN1,
-        entry: request.entry,
-        new: newPIN1)
+        role: .pin1, operation: .activatePIN1, entry: request.entry, new: newPIN1)
       guard pin1Outcome == .success else {
-        return ActivationResult(
-          pin1: pin1Outcome,
-          pin2: nil,
-          snapshot: current)
+        return ActivationResult(pin1: pin1Outcome, pin2: nil, snapshot: current)
       }
     }
 
     var pin2Outcome: CredentialOutcome? = .alreadyActivated
     if needsPIN2, let newPIN2 = request.newPIN2 {
       pin2Outcome = activateCredential(
-        role: .pin2,
-        operation: .activatePIN2,
-        entry: request.entry,
-        new: newPIN2)
+        role: .pin2, operation: .activatePIN2, entry: request.entry, new: newPIN2)
     }
-    let pin1Completed =
-      pin1Outcome == .success
-      || pin1Outcome == .alreadyActivated
-    let pin2Completed =
-      pin2Outcome.map { outcome in
-        outcome == .success || outcome == .alreadyActivated
-      } ?? true
-    if current.card.transport == .nearField,
-      !activationRequired,
-      pin1Completed,
-      pin2Completed
-    {
+    let pin1Completed = pin1Outcome == .success || pin1Outcome == .alreadyActivated
+    let pin2Completed = pin2Outcome.map { $0 == .success || $0 == .alreadyActivated } ?? true
+    if current.card.transport == .nearField, !activationRequired, pin1Completed, pin2Completed {
       current.device.storedCardAccessNumber =
-        current.device.connectedCardAccessNumber
-        ?? current.card.cardAccessNumber
+        current.device.connectedCardAccessNumber ?? current.card.cardAccessNumber
     }
-    return ActivationResult(
-      pin1: pin1Outcome,
-      pin2: pin2Outcome,
-      snapshot: current)
+    return ActivationResult(pin1: pin1Outcome, pin2: pin2Outcome, snapshot: current)
   }
 
   /// The result an activation request earns before any credential changes,
@@ -163,13 +142,16 @@ extension VirtualIDCard {
     default:
       break
     }
+    if current.card.profile.isEstonian, current.card.pin2RequiresChangeBeforeSigning {
+      return finishSignature(.pin2ChangeRequired)
+    }
     if pin2 != current.card.pin2.value {
       current.card.pin2.attemptsRemaining -= 1
       let remaining = current.card.pin2.attemptsRemaining
       return finishSignature(
         remaining == 0 ? .blocked : .rejected(remaining: remaining))
     }
-    current.card.pin2.attemptsRemaining = RetryCount.pristineAllowance
+    current.card.pin2.attemptsRemaining = current.card.profile.pristineAllowance
     if let fault = consumeFault(
       for: .qualifiedSignature,
       phase: .afterCardExecution)

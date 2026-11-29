@@ -2,6 +2,7 @@
 
 #if os(macOS)
 
+  import CardCore
   import Foundation
 
   extension SignDocumentModel {
@@ -16,58 +17,52 @@
     ) async -> SignedDocument? {
       let result = await DemoMode.shared.authorizeQualifiedSignature(pin2: pin2)
       guard appearance == cardAppearance else { return nil }
-      switch result {
-      case .success:
+      if result == .success {
         let sourceData =
           (try? Data(contentsOf: source))
           ?? Data("%PDF-1.4\n% Virtual demonstration document\n%%EOF".utf8)
         return SignedDocument(untimestamped: sourceData, clock: Date())
+      }
+      if let message = failureMessage(for: result) {
+        fail(message: message)
+      }
+      return nil
+    }
+
+    private func failureMessage(for result: VirtualIDCard.SignatureResult) -> String? {
+      switch result {
+      case .success:
+        return nil
 
       case .invalidEntry:
-        fail(
-          message: signingText(
-            "error.pin2Format", "Signature PIN 2 must contain 6 to 12 digits."))
-        return nil
+        if DemoMode.shared.state.card.profile.isEstonian {
+          return signingText(
+            "error.pin2FormatEstonian", "Signature PIN 2 must contain 5 to 12 digits.")
+        }
+        return signingText("error.pin2Format", "Signature PIN 2 must contain 6 to 12 digits.")
+
+      case .pin2ChangeRequired:
+        return String(localized: "Change PIN 2 so you can sign documents.")
 
       case .blocked:
-        fail(
-          message: signingText(
-            "error.pin2Blocked", "Signature PIN 2 is blocked. Reset it in PIN settings."))
-        return nil
+        return signingText(
+          "error.pin2Blocked", "Signature PIN 2 is blocked. Reset it in PIN settings.")
 
       case .rejected(let remaining):
-        fail(
-          message: signingText("error.pin2Incorrect", "Signature PIN 2 is incorrect.")
-            + "\n"
-            + String(
-              format: String(localized: "You have %d attempts remaining."),
-              Int(remaining)
-            )
-        )
-        return nil
+        return signingText("error.pin2Incorrect", "Signature PIN 2 is incorrect.")
+          + "\n"
+          + String(format: String(localized: "You have %d attempts remaining."), Int(remaining))
 
       case .refusedLowAttempts(let remaining):
-        fail(
-          message: String(localized: "Operation refused.")
-            + "\n"
-            + String(
-              format: String(localized: "You have %d attempts remaining."),
-              Int(remaining)
-            )
-        )
-        return nil
+        return String(localized: "Operation refused.")
+          + "\n"
+          + String(format: String(localized: "You have %d attempts remaining."), Int(remaining))
 
       case .certificateUnavailable:
-        fail(
-          message: String(
-            localized: "The signature certificate is unavailable."
-          )
-        )
-        return nil
+        return String(localized: "The signature certificate is unavailable.")
 
       case .transportFailure:
-        fail(message: String(localized: "The card connection was lost."))
-        return nil
+        return String(localized: "The card connection was lost.")
       }
     }
 
