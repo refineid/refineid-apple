@@ -49,9 +49,21 @@
       var report = ["=== RefineID diagnostics ==="]
       report += Self.versionLines()
       report += DiagnosticsSnapshot.collect().text.components(separatedBy: Self.newline)
+      report += Self.webEidBridgeTraceLines()
       report += Self.cardLines(Self.capturedSnapshot())
       report.append("=== end ===")
       return report
+    }
+
+    private static func webEidBridgeTraceLines() -> [String] {
+      let entries = WebEidBridgeStore.shared.readDebugTrace()
+      var lines = ["", "== Web eID bridge trace (\(entries.count)) =="]
+      if entries.isEmpty {
+        lines.append("(none)")
+      } else {
+        lines.append(contentsOf: entries)
+      }
+      return lines
     }
 
     /// What is actually bundled, so a stale install is visible at once.

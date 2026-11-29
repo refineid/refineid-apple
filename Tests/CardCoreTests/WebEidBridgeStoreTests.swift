@@ -212,4 +212,35 @@ internal struct WebEidBridgeStoreTests {
     #expect(store.readHandoffBinding(nonce: nonce) == nil)
     #expect(!store.isCancelled(nonce: nonce))
   }
+
+  @Test("Debug bridge trace appends sanitized bounded entries with 0600 permissions")
+  internal func debugBridgeTraceAppendsAndBounds() throws {
+    let tempDir = try Self.makeTempBridgeDirectory()
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+
+    let store = WebEidBridgeStore(directory: tempDir)
+    store.appendDebugTrace(.statusOK)
+    store.appendDebugTrace(.iosHandoff(action: .authenticate))
+
+    let lines = store.readDebugTrace()
+    #expect(lines.count == 2)
+    #expect(lines[0].hasSuffix(" status -> ok"))
+    #expect(lines[1].hasSuffix(" web-eid:authenticate -> ios-handoff"))
+
+    let traceFile = tempDir.appendingPathComponent("debug-trace.log")
+    let attributes = try FileManager.default.attributesOfItem(atPath: traceFile.path)
+    let mode = try #require(attributes[.posixPermissions] as? Int)
+    #expect((mode & Fixtures.permissionsMask) == WebEidValues.bridgeFilePermissions)
+
+    let overflowEntryCount = 120
+    let maximumTraceBytes = 4_096
+    for _ in 0..<overflowEntryCount {
+      store.appendDebugTrace(.pollDelivered(action: .authenticate, errorCode: nil))
+    }
+    let boundedData = try Data(contentsOf: traceFile)
+    #expect(boundedData.count <= maximumTraceBytes)
+    let boundedLines = store.readDebugTrace()
+    #expect(!boundedLines.isEmpty)
+    #expect(boundedLines.allSatisfy { $0.contains("poll(web-eid:authenticate) -> ok") })
+  }
 }

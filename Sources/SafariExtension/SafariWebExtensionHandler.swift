@@ -41,6 +41,21 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
     nonisolated(unsafe) private static var activeWaits: [UUID: WebEidBridgeWaitCoordinator] = [:]
   #endif
 
+  internal static func traceDebug(_ event: WebEidDebugTraceEvent) {
+    #if DEBUG
+      WebEidBridgeStore.shared.appendDebugTrace(event)
+    #endif
+  }
+
+  internal static func completeError(
+    _ context: NSExtensionContext,
+    code: WebEidErrorCode,
+    message: String
+  ) {
+    let payload = WebEidError(code: code, message: message).responseDictionary()
+    Self.complete(context, dictionary: payload)
+  }
+
   internal static func complete(_ context: NSExtensionContext, dictionary: [String: Any]) {
     let response = NSExtensionItem()
     response.userInfo = [SFExtensionMessageKey: dictionary]
@@ -83,47 +98,41 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
   internal func beginRequest(with context: NSExtensionContext) {
     let item = context.inputItems.first as? NSExtensionItem
     guard let message = item?.userInfo?[SFExtensionMessageKey] as? [String: Any] else {
-      Self.complete(
+      Self.traceDebug(.missingPayload)
+      Self.completeError(
         context,
-        dictionary: WebEidError(
-          code: .nativeInvalidArgument,
-          message: "Missing Web eID native message payload"
-        ).responseDictionary()
+        code: .nativeInvalidArgument,
+        message: "Missing Web eID native message payload"
       )
       return
     }
-
     #if os(iOS)
       if handleIOSControlCommand(message, context: context) {
         return
       }
     #endif
-
     let command: WebEidCommand
     do {
       command = try WebEidCommand.parse(dictionary: message)
     } catch let error as WebEidError {
+      Self.traceDebug(.parseFailed(code: error.code))
       Self.complete(context, dictionary: error.responseDictionary())
       return
     } catch {
-      Self.complete(
+      Self.traceDebug(.parseFailed(code: nil))
+      Self.completeError(
         context,
-        dictionary: WebEidError(
-          code: .nativeInvalidArgument,
-          message: "Invalid Web eID native request"
-        ).responseDictionary()
+        code: .nativeInvalidArgument,
+        message: "Invalid Web eID native request"
       )
       return
     }
-
     if case .status = command {
-      let payload = WebEidResponsePayload.status(
-        version: WebEidValues.compatibleProtocolVersion
-      )
+      Self.traceDebug(.statusOK)
+      let payload = WebEidResponsePayload.status(version: WebEidValues.compatibleProtocolVersion)
       Self.complete(context, dictionary: payload.toDictionary())
       return
     }
-
     let timeoutSeconds = Self.clampedTimeout(from: message)
     #if os(iOS)
       forwardToContainingApp(

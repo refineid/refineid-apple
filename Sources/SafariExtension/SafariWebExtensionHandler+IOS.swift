@@ -14,17 +14,17 @@
     private static let cancelCommandName = "cancel"
 
     private static func handoffMetadata(for command: WebEidCommand) -> (
-      origin: String, action: String
+      origin: String, action: WebEidDebugTraceEvent.Action
     )? {
       switch command {
       case .authenticate(let origin, _, _):
-        (origin.value, "web-eid:authenticate")
+        (origin.value, .authenticate)
 
       case .getSigningCertificate(let origin, _):
-        (origin.value, "web-eid:get-signing-certificate")
+        (origin.value, .getSigningCertificate)
 
       case .sign(let request):
-        (request.origin.value, "web-eid:sign")
+        (request.origin.value, .sign)
 
       case .status:
         nil
@@ -86,12 +86,10 @@
       context: NSExtensionContext
     ) {
       guard let metadata = Self.handoffMetadata(for: command) else {
-        Self.complete(
+        Self.completeError(
           context,
-          dictionary: WebEidError(
-            code: .nativeInvalidArgument,
-            message: "Unsupported interactive Web eID command"
-          ).responseDictionary()
+          code: .nativeInvalidArgument,
+          message: "Unsupported interactive Web eID command"
         )
         return
       }
@@ -108,21 +106,23 @@
       let binding = WebEidHandoffBinding(
         nonce: nonce,
         origin: metadata.origin,
-        action: metadata.action,
+        action: metadata.action.rawValue,
         tabId: tabId,
         expiresAt: expiresAt
       )
       guard store.writeHandoffBinding(binding), store.writeRequest(request) else {
         store.removeHandoffBinding(nonce: nonce)
         store.removeRequest(nonce: nonce)
+        Self.traceDebug(.bridgeWriteFailed(action: metadata.action))
         Self.logger.error("web-eid: App Group container unavailable")
-        let error = WebEidError(
+        Self.completeError(
+          context,
           code: .nativeFatal,
           message: "RefineID App Group container is unavailable"
         )
-        Self.complete(context, dictionary: error.responseDictionary())
         return
       }
+      Self.traceDebug(.iosHandoff(action: metadata.action))
       let expiresAtMs = Int(
         (expiresAt.timeIntervalSince1970 * WebEidValues.millisecondsPerSecond).rounded()
       )
@@ -158,6 +158,9 @@
       }
       if let response = store.takeResponse(nonce: nonce) {
         store.removeHandoffBinding(nonce: nonce)
+        if let action = WebEidDebugTraceEvent.Action(actionString: binding.action) {
+          Self.traceDebug(.pollDelivered(action: action, errorCode: response.error?.code))
+        }
         var payload = response.toExtensionDictionary()
         payload["handoffAction"] = binding.action
         Self.complete(context, dictionary: payload)

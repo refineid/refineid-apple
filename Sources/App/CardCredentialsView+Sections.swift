@@ -35,6 +35,50 @@ extension CardCredentialsView {
       .accessibilityIdentifier("signDocuments")
     }
 
+    internal var safariExtensionStatus: SafariWebEidExtensionStatus {
+      SafariWebEidExtensionStatus.shared
+    }
+
+    internal var isEstonianLocalCard: Bool {
+      if hasReaderIdentity {
+        return retryHealth.isEstonianCard
+      }
+      return hasIdentity && hasPrimedEstonianCard
+    }
+
+    internal var isSafariExtensionGuideEligible: Bool {
+      SafariWebEidExtensionStatus.isEligible(
+        isDemoMode: isDemonstration,
+        hasLocalIdentity: hasIdentity || hasReaderIdentity,
+        isEstonianCard: isEstonianLocalCard
+      )
+    }
+
+    internal var showsSafariExtensionNotice: Bool {
+      SafariWebEidExtensionStatus.shouldShowGuide(
+        isDemoMode: isDemonstration,
+        hasLocalIdentity: hasIdentity || hasReaderIdentity,
+        isEstonianCard: isEstonianLocalCard,
+        extensionState: safariExtensionStatus.state
+      )
+    }
+
+    internal var safariExtensionSection: some View {
+      Section {
+        VStack(alignment: .leading, spacing: Self.holderActionSpacing) {
+          Text(
+            "Enable the RefineID Web eID extension in Safari to log in with an Estonian ID card."
+          )
+          .foregroundStyle(.orange)
+          Button("Open Safari Settings…") {
+            safariExtensionStatus.openPreferences()
+          }
+          .accessibilityIdentifier("openSafariExtensionSettings")
+        }
+        .accessibilityIdentifier("safariExtensionDisabledNotice")
+      }
+    }
+
     internal var signingSection: some View {
       Section {
         #if FEATURE_DOCUMENT_VERIFICATION

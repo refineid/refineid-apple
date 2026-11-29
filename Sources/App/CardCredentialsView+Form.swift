@@ -59,6 +59,9 @@ extension CardCredentialsView {
 
     /// The screen's mode content: the regular sections.
     @ViewBuilder internal var navigationModeContent: some View {
+      if showsSafariExtensionNotice {
+        safariExtensionSection
+      }
       #if FEATURE_DOCUMENT_VERIFICATION
         signingSection
       #else
@@ -161,6 +164,12 @@ extension CardCredentialsView {
         .task(id: readerHolderReadKey) {
           readerHolders = await readerModel?.holderNames() ?? []
         }
+        .modifier(
+          SafariWebEidExtensionStatus.Observer(
+            eligible: isSafariExtensionGuideEligible,
+            status: safariExtensionStatus
+          )
+        )
       #endif
       .onValueChange(of: hasIdentity) { registered in
         if registered {

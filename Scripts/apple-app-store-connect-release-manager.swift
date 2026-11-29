@@ -403,11 +403,38 @@ private func releaseTeamIdentifier(of url: URL) -> String {
   releaseFail("could not read the team identifier from \(url.path)")
 }
 
-private func releaseDeclaresAID(_ plistURL: URL) -> Bool {
+private func releaseHasAIDKey(_ plistURL: URL) -> Bool {
   let plist = releasePlist(at: plistURL)
   let extensionDictionary = plist["NSExtension"] as? [String: Any]
   let attributes = extensionDictionary?["NSExtensionAttributes"] as? [String: Any]
   return attributes?["com.apple.ctk.aid"] != nil
+}
+
+private func releaseIsValidAidHex(_ value: String) -> Bool {
+  guard (10...32).contains(value.count), value.count.isMultiple(of: 2) else {
+    return false
+  }
+  return value.unicodeScalars.allSatisfy { scalar in
+    ("0"..."9").contains(scalar)
+      || ("A"..."F").contains(scalar)
+      || ("a"..."f").contains(scalar)
+  }
+}
+
+private func releaseDiscoveryAIDs(_ plistURL: URL) -> [String]? {
+  let plist = releasePlist(at: plistURL)
+  let extensionDictionary = plist["NSExtension"] as? [String: Any]
+  let attributes = extensionDictionary?["NSExtensionAttributes"] as? [String: Any]
+  if let aid = attributes?["com.apple.ctk.aid"] as? String {
+    return releaseIsValidAidHex(aid) ? [aid] : nil
+  }
+  if let aids = attributes?["com.apple.ctk.aid"] as? [String],
+    !aids.isEmpty,
+    aids.allSatisfy(releaseIsValidAidHex)
+  {
+    return aids
+  }
+  return nil
 }
 
 private func releaseExtensionConfiguration(
@@ -985,16 +1012,29 @@ private func inspectReleaseArchive(_ archive: URL) {
   }
 
   if layout.hasDiscovery {
-    guard releaseDeclaresAID(layout.discoveryPlist) else {
+    guard let discoveryAIDs = releaseDiscoveryAIDs(layout.discoveryPlist) else {
       releaseFail(
-        "discovery extension declares no com.apple.ctk.aid; no card is ever polled"
+        "discovery extension declares no valid com.apple.ctk.aid; no card is ever polled"
       )
     }
+    if layout.platform == "iOS" {
+      let selectIdentifiers = Set(
+        (appPlist["com.apple.developer.nfc.readersession.iso7816.select-identifiers"] as? [String])
+          ?? []
+      )
+      let missing = discoveryAIDs.filter { !selectIdentifiers.contains($0) }
+      guard missing.isEmpty else {
+        releaseFail(
+          "iOS Info.plist missing NFC select-identifiers for discovery AIDs: "
+            + missing.joined(separator: ", ")
+        )
+      }
+    }
   }
-  guard !releaseDeclaresAID(layout.tokenPlist) else {
+  guard !releaseHasAIDKey(layout.tokenPlist) else {
     releaseFail("token extension declares com.apple.ctk.aid; the token will never be minted")
   }
-  if layout.hasRapp, releaseDeclaresAID(layout.rappPlist) {
+  if layout.hasRapp, releaseHasAIDKey(layout.rappPlist) {
     releaseFail("RAPP persistent-token extension must not declare a card AID")
   }
   if layout.hasDiscovery {

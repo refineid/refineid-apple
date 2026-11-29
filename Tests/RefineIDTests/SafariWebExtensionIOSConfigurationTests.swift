@@ -70,4 +70,29 @@ internal struct SafariWebExtensionIOSConfigurationTests {
     let schemes = urlTypes.flatMap { ($0["CFBundleURLSchemes"] as? [String]) ?? [] }
     #expect(schemes.contains(WebEidValues.iosLaunchURLScheme))
   }
+
+  @Test("iOS NFC discovery and select-identifiers include FINEID and Estonian pre-PACE AIDs")
+  internal func iosNfcDiscoveryIncludesEstonianAndFinnishAids() throws {
+    let requiredAids = [
+      "A0000002471001",
+      "A0000000181002030000000000000001",
+      "A000000077010800070000FE00000100",
+      "A000000077030C60000000FE00000500",
+    ]
+    let discoveryInfo = try Self.plist("Config/DiscoveryExtension-Info.plist")
+    let extensionDict = try #require(discoveryInfo["NSExtension"] as? [String: Any])
+    let attributes = try #require(extensionDict["NSExtensionAttributes"] as? [String: Any])
+    let discoveryAids = try #require(attributes["com.apple.ctk.aid"] as? [String])
+    for aid in requiredAids {
+      #expect(discoveryAids.contains(aid), "DiscoveryExtension missing AID \(aid)")
+    }
+
+    let iosInfo = try Self.plist("Config/RefineID-iOS-Info.plist")
+    let selectIdentifiers = try #require(
+      iosInfo["com.apple.developer.nfc.readersession.iso7816.select-identifiers"] as? [String]
+    )
+    for aid in requiredAids {
+      #expect(selectIdentifiers.contains(aid), "RefineID-iOS-Info missing select-identifier \(aid)")
+    }
+  }
 }
