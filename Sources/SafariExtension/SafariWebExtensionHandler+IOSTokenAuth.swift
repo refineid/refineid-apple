@@ -56,13 +56,13 @@
       guard Self.admitOrCompleteImmediately(active: active, request: request) else {
         return
       }
-      let timeoutWork = Self.scheduleAuthenticationTimeout(
-        active: active,
-        timeoutSeconds: request.timeoutSeconds
-      )
+      active.armTimeout(seconds: request.timeoutSeconds) {
+        Self.releaseActiveSlot(authID: active.authID)
+        Self.completeTimeoutIfUnclaimed(active)
+      }
       Self.secKeyQueue.async {
         defer {
-          timeoutWork.cancel()
+          active.cancelTimeout()
           Self.finishWorker(authID: active.authID)
         }
         Self.runNativeAuthentication(active: active, request: request)
@@ -201,21 +201,6 @@
         return
       }
       Self.handleSecKeyFailure(signatureError, active: active, request: request)
-    }
-
-    private static func scheduleAuthenticationTimeout(
-      active: ActiveNativeAuth,
-      timeoutSeconds: TimeInterval
-    ) -> DispatchWorkItem {
-      let timeoutWork = DispatchWorkItem {
-        Self.releaseActiveSlot(authID: active.authID)
-        Self.completeTimeoutIfUnclaimed(active)
-      }
-      DispatchQueue.global(qos: .userInitiated).asyncAfter(
-        deadline: .now() + timeoutSeconds,
-        execute: timeoutWork
-      )
-      return timeoutWork
     }
 
     private static func completeTimeoutIfUnclaimed(_ active: ActiveNativeAuth) {

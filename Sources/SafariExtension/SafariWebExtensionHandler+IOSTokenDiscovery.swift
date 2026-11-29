@@ -6,6 +6,7 @@
   import CryptoTokenKit
   import Foundation
   import LocalAuthentication
+  import os
   import Security
 
   /// Keychain identity discovery for native iOS in-Safari Web eID authentication.
@@ -15,6 +16,18 @@
   /// leaf KeyUsage (excluding non-repudiation/QES and CA certificates), and
   /// resolves the private key only for the single winning local card identity.
   extension SafariWebExtensionHandler {
+    /// Serializes all access to the shared `TKTokenWatcher` under a lock so it
+    /// is safely shared across Swift 6 concurrency domains.
+    private final class LockedTokenWatcher: @unchecked Sendable {
+      private let watcher = OSAllocatedUnfairLock(initialState: TKTokenWatcher())
+
+      func slotName(forTokenID tokenID: String) -> String? {
+        watcher.withLock { current in
+          current.tokenInfo(forTokenID: tokenID)?.slotName
+        }
+      }
+    }
+
     private struct DiscoveredCandidate {
       let identity: SecIdentity
       let certificateDER: Data
@@ -34,7 +47,7 @@
       internal let privateKey: SecKey
     }
 
-    private static let tokenWatcher = TKTokenWatcher()
+    private static let tokenWatcher = LockedTokenWatcher()
 
     internal static func warmTokenWatcher() {
       _ = Self.tokenWatcher
@@ -87,7 +100,7 @@
       _ entry: [String: Any],
       tokenID: String
     ) -> (candidate: WebEidTokenSelector.Candidate, discovered: DiscoveredCandidate?) {
-      let slotName = Self.tokenWatcher.tokenInfo(forTokenID: tokenID)?.slotName
+      let slotName = Self.tokenWatcher.slotName(forTokenID: tokenID)
       let isPhysicalReader =
         slotName.map { slot in
           CardTransport.transport(forSlotNamed: slot) == .reader

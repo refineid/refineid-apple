@@ -23,8 +23,9 @@
       var earlyCancelled: [String: ContinuousClock.Instant] = [:]
     }
 
-    /// Mutable completion state is guarded by `finished`; `LAContext.invalidate()`
-    /// is thread-safe; `NSExtensionContext` is completed at most once on main.
+    /// Mutable completion state and timeout work are guarded by locks;
+    /// `LAContext.invalidate()` is thread-safe; `NSExtensionContext` is
+    /// completed at most once on main.
     internal final class ActiveNativeAuth: @unchecked Sendable {
       private static let attosecondsPerSecond = 1e18
 
@@ -36,6 +37,7 @@
       internal let deadline: ContinuousClock.Instant
       internal let extensionContext: NSExtensionContext
       internal let finished = OSAllocatedUnfairLock(initialState: false)
+      private let timeoutHandle = OSAllocatedUnfairLock<DispatchWorkItem?>(initialState: nil)
 
       internal var isFinished: Bool {
         finished.withLock { $0 }
@@ -57,12 +59,42 @@
         self.extensionContext = extensionContext
       }
 
+      internal func armTimeout(
+        seconds: TimeInterval,
+        onTimeout: @escaping @Sendable () -> Void
+      ) {
+        let work = DispatchWorkItem(block: onTimeout)
+        let shouldSchedule = timeoutHandle.withLock { slot -> Bool in
+          guard !isFinished else { return false }
+          slot = work
+          return true
+        }
+        guard shouldSchedule else { return }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(
+          deadline: .now() + seconds,
+          execute: work
+        )
+      }
+
+      internal func cancelTimeout() {
+        let work = timeoutHandle.withLock { slot -> DispatchWorkItem? in
+          let existing = slot
+          slot = nil
+          return existing
+        }
+        work?.cancel()
+      }
+
       internal func claimCompletion() -> Bool {
-        finished.withLock { already -> Bool in
+        let claimed = finished.withLock { already -> Bool in
           guard !already else { return false }
           already = true
           return true
         }
+        if claimed {
+          cancelTimeout()
+        }
+        return claimed
       }
 
       internal func remainingTimeoutSeconds() -> TimeInterval {
