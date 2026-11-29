@@ -94,7 +94,8 @@ public final class WebEidNativeAuthCoordinator<Handle: Sendable>: Sendable {
         state.active = nil
         return existing.handle
       }
-      if state.earlyCancelled.count >= self.maxEarlyCancelEntries,
+      if state.earlyCancelled[key] == nil,
+        state.earlyCancelled.count >= self.maxEarlyCancelEntries,
         let oldest = state.earlyCancelled.min(by: { lhs, rhs in lhs.value < rhs.value })?.key
       {
         state.earlyCancelled.removeValue(forKey: oldest)

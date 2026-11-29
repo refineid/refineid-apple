@@ -26,11 +26,20 @@ extension OrganizationCardOpening {
     /// The token an accepted value is held for.
     public let owner: Pin1Memory.Owner
 
-    /// Records over `memory`, `rejected` and `owner`.
-    public init(memory: Pin1Memory, rejected: RejectedPinMemory, owner: Pin1Memory.Owner) {
+    /// Originating reader insertion generation, or `nil` for contactless tokens.
+    public let readerInsertion: Pin1Memory.ReaderInsertion?
+
+    /// Records over `memory`, `rejected`, `owner`, and optional `readerInsertion`.
+    public init(
+      memory: Pin1Memory,
+      rejected: RejectedPinMemory,
+      owner: Pin1Memory.Owner,
+      readerInsertion: Pin1Memory.ReaderInsertion? = nil
+    ) {
       self.memory = memory
       self.rejected = rejected
       self.owner = owner
+      self.readerInsertion = readerInsertion
     }
   }
 
@@ -78,7 +87,14 @@ extension OrganizationCardOpening {
     }
     let acceptance =
       spending == .entered
-      ? records.memory.acceptance(of: pin, serial: serial, owner: records.owner) : nil
+      ? records.memory.acceptance(
+        of: pin,
+        boundTo: Pin1Memory.AcceptanceTarget(
+          serial: serial,
+          owner: records.owner,
+          readerInsertion: records.readerInsertion
+        )
+      ) : nil
     let opened: Opened
     do {
       opened = try Self.opened(

@@ -48,16 +48,20 @@ public struct SignRequest {
     guard digest.count == algorithm.hash.digestByteCount else { return nil }
     let verification: SecKeyAlgorithm
     switch (profile, algorithm.scheme, algorithm.hash) {
-    case (.ecdsaP384, .ecdsa, .sha224):
+    case (.ecdsaP256, .ecdsa, .sha224),
+      (.ecdsaP384, .ecdsa, .sha224):
       verification = .ecdsaSignatureDigestX962SHA224
 
-    case (.ecdsaP384, .ecdsa, .sha256):
+    case (.ecdsaP256, .ecdsa, .sha256),
+      (.ecdsaP384, .ecdsa, .sha256):
       verification = .ecdsaSignatureDigestX962SHA256
 
-    case (.ecdsaP384, .ecdsa, .sha384):
+    case (.ecdsaP256, .ecdsa, .sha384),
+      (.ecdsaP384, .ecdsa, .sha384):
       verification = .ecdsaSignatureDigestX962SHA384
 
-    case (.ecdsaP384, .ecdsa, .sha512):
+    case (.ecdsaP256, .ecdsa, .sha512),
+      (.ecdsaP384, .ecdsa, .sha512):
       verification = .ecdsaSignatureDigestX962SHA512
 
     case (.rsa2048, .rsaPkcs1, .sha256),

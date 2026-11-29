@@ -6,15 +6,10 @@ import os
 /// PIN 1 held for each card in the token extension, keyed by the full
 /// ``ChipSerial``.
 ///
-/// Each card has at most one value, in one of two states. A candidate is a
-/// PIN the holder typed in the system sheet that the card has not verified
-/// yet: CryptoTokenKit collects it before the field opens, and it is kept
-/// across field loss and token recreation until VERIFY is attempted, its
-/// sheet is cancelled, or the card is forgotten. Only one candidate exists
-/// at a time; staging or asking about one card drops a candidate held for
-/// any other. An accepted value is a PIN the card verified, held for silent
-/// reuse only while ``Pin1Retention`` permits it (RAPP v26.11.8 section 11
-/// item 2, FINEID S1 v4.2 section 3.5).
+/// Unleased mTLS entries (`entries`) and Web eID leased NFC candidates
+/// (`leasedCandidates`) occupy separate storage so a leased Web eID ceremony
+/// never overwrites an accepted mTLS PIN for the same card, and unleased
+/// callers never observe or consume leased candidates.
 ///
 /// Values live only in zeroizing process memory and are never persisted.
 /// The CryptoTokenKit ``TokenInstanceID`` keys nothing here.
@@ -37,9 +32,28 @@ public final class Pin1Memory: Sendable {
     internal let generation: UInt64
   }
 
+  /// Originating card, token owner, and optional reader-insertion generation
+  /// bound to an ``Acceptance`` so commits after card removal are rejected.
+  public struct AcceptanceTarget: Equatable, Sendable {
+    /// Card chip serial the PIN belongs to.
+    public let serial: ChipSerial
+
+    /// Owning token instance.
+    public let owner: Owner
+
+    /// Originating physical reader insertion generation, or `nil` for contactless.
+    public let readerInsertion: ReaderInsertion?
+
+    /// Creates an acceptance binding target.
+    public init(serial: ChipSerial, owner: Owner, readerInsertion: ReaderInsertion? = nil) {
+      self.serial = serial
+      self.owner = owner
+      self.readerInsertion = readerInsertion
+    }
+  }
+
   /// A copy of a PIN taken before VERIFY consumes it, held as accepted
-  /// only when committed after the card verified it under the same reader
-  /// insertion generation.
+  /// only when committed under the originating reader-insertion generation.
   public struct Acceptance: Sendable {
     fileprivate let serial: ChipSerial
     fileprivate let digits: ZeroizingDigitStore
@@ -48,7 +62,7 @@ public final class Pin1Memory: Sendable {
   }
 
   internal enum State: Equatable {
-    case candidate(operationID: UUID, leaseID: UUID?)
+    case candidate(operationID: UUID)
     case accepted(owner: Owner)
   }
 
@@ -67,8 +81,15 @@ public final class Pin1Memory: Sendable {
     }
   }
 
+  internal struct LeasedEntry {
+    internal let serial: ChipSerial
+    internal let operationID: UUID
+    internal let digits: ZeroizingDigitStore
+  }
+
   internal struct Storage {
     internal var entries: [ChipSerial: Entry] = [:]
+    internal var leasedCandidates: [UUID: LeasedEntry] = [:]
     internal var readerGenerations: [ChipSerial: UInt64] = [:]
   }
 
@@ -104,11 +125,7 @@ public final class Pin1Memory: Sendable {
   public func holdsValue(serial: ChipSerial) -> Bool {
     storage.withLock { current in
       Self.dropCandidates(in: &current.entries, except: serial)
-      guard let entry = current.entries[serial] else { return false }
-      if case .candidate(_, let leaseID) = entry.state, leaseID != nil {
-        return false
-      }
-      return true
+      return current.entries[serial] != nil
     }
   }
 
@@ -121,17 +138,33 @@ public final class Pin1Memory: Sendable {
     serial: ChipSerial,
     operationID: UUID
   ) -> Bool {
-    stageCandidate(digits: digits, serial: serial, operationID: operationID, leaseID: nil)
+    guard
+      let store = CredentialDigits.validated(
+        digits,
+        minimumCount: Pin1.minimumDigitCount,
+        maximumCount: Pin1.maximumDigitCount
+      )
+    else {
+      return false
+    }
+    storage.withLock { current in
+      Self.dropCandidates(in: &current.entries, except: serial)
+      current.entries[serial] = Entry(digits: store, state: .candidate(operationID: operationID))
+    }
+    return true
   }
 
-  /// Drops the candidate the given sheet staged, if it is still held.
+  /// Drops any unleased or leased candidate the given sheet staged.
   public func cancelCandidate(operationID: UUID) {
     storage.withLock { current in
       current.entries = current.entries.filter { _, entry in
-        if case .candidate(let storedOpID, _) = entry.state {
+        if case .candidate(let storedOpID) = entry.state {
           return storedOpID != operationID
         }
         return true
+      }
+      current.leasedCandidates = current.leasedCandidates.filter { _, entry in
+        entry.operationID != operationID
       }
     }
   }
@@ -140,10 +173,7 @@ public final class Pin1Memory: Sendable {
   public func checkoutCandidate(serial: ChipSerial) -> Pin1? {
     let copy: ZeroizingDigitStore? = storage.withLock { current in
       Self.dropCandidates(in: &current.entries, except: serial)
-      guard
-        let entry = current.entries[serial],
-        case .candidate(_, nil) = entry.state
-      else {
+      guard let entry = current.entries[serial], entry.isCandidate else {
         return nil
       }
       return ZeroizingDigitStore(bytes: entry.digits.bytes)
@@ -152,7 +182,7 @@ public final class Pin1Memory: Sendable {
     return Pin1(owning: copy)
   }
 
-  /// Drops this card's value when it is a candidate.
+  /// Drops this card's unleased value when it is a candidate.
   public func clearCandidate(serial: ChipSerial) {
     storage.withLock { current in
       if current.entries[serial]?.isCandidate == true {
@@ -180,22 +210,12 @@ public final class Pin1Memory: Sendable {
     return Pin1(owning: copy)
   }
 
-  /// Applies ``Pin1Retention`` to the probe that precedes a PIN-bearing
-  /// command: drops this card's accepted value when the probe forbids
-  /// holding, and returns whether holding is permitted.
-  @discardableResult
-  public func retain(after probe: RetryProbeOutcome, serial: ChipSerial) -> Bool {
-    retain(after: probe, serial: serial, pristineAllowance: RetryCount.pristineAllowance)
-  }
-
-  /// Applies ``Pin1Retention`` under the card's `pristineAllowance`: drops
-  /// this card's accepted value when the probe forbids holding, and returns
-  /// whether holding is permitted.
+  /// Applies ``Pin1Retention`` to the probe that precedes a PIN-bearing command.
   @discardableResult
   public func retain(
     after probe: RetryProbeOutcome,
     serial: ChipSerial,
-    pristineAllowance: UInt8
+    pristineAllowance: UInt8 = RetryCount.pristineAllowance
   ) -> Bool {
     guard Pin1Retention.permitsHolding(after: probe, allowance: pristineAllowance) else {
       clearAccepted(serial: serial)
@@ -204,74 +224,45 @@ public final class Pin1Memory: Sendable {
     return true
   }
 
-  /// Copies `pin` for acceptance by `owner` after VERIFY, or nil when the
-  /// probe before it forbids holding (``Pin1Retention``).
+  /// Copies `pin` for acceptance bound explicitly to `target` (including its
+  /// originating `readerInsertion` generation), or nil when `probe` forbids holding.
   public func acceptance(
     of pin: borrowing Pin1,
-    serial: ChipSerial,
+    boundTo target: AcceptanceTarget,
     after probe: RetryProbeOutcome,
-    owner: Owner
-  ) -> Acceptance? {
-    acceptance(
-      of: pin,
-      serial: serial,
-      after: probe,
-      pristineAllowance: RetryCount.pristineAllowance,
-      owner: owner
-    )
-  }
-
-  /// Copies `pin` for acceptance by `owner` after VERIFY under the card's
-  /// `pristineAllowance`, or nil when the probe before it forbids holding.
-  public func acceptance(
-    of pin: borrowing Pin1,
-    serial: ChipSerial,
-    after probe: RetryProbeOutcome,
-    pristineAllowance: UInt8,
-    owner: Owner
+    pristineAllowance: UInt8 = RetryCount.pristineAllowance
   ) -> Acceptance? {
     guard Pin1Retention.permitsHolding(after: probe, allowance: pristineAllowance) else {
       return nil
     }
-    let generation = storage.withLock { $0.readerGenerations[serial] }
     return Acceptance(
-      serial: serial,
+      serial: target.serial,
       digits: pin.cachedCopy(),
-      owner: owner,
-      readerGeneration: generation
+      owner: target.owner,
+      readerGeneration: target.readerInsertion?.generation
     )
   }
 
-  /// Copies `pin` for acceptance by `owner` before a PIN-opened channel
-  /// consumes it; the state that decides holding is known only once the
-  /// card has answered (``commit(_:after:)``).
+  /// Copies `pin` for acceptance bound explicitly to `target` before a
+  /// PIN-opened channel consumes it.
   public func acceptance(
     of pin: borrowing Pin1,
-    serial: ChipSerial,
-    owner: Owner
+    boundTo target: AcceptanceTarget
   ) -> Acceptance {
-    let generation = storage.withLock { $0.readerGenerations[serial] }
-    return Acceptance(
-      serial: serial,
+    Acceptance(
+      serial: target.serial,
       digits: pin.cachedCopy(),
-      owner: owner,
-      readerGeneration: generation
+      owner: target.owner,
+      readerGeneration: target.readerInsertion?.generation
     )
   }
 
   /// Holds the value as accepted once the card accepted it, when `probe`
-  /// permits holding (``Pin1Retention``); otherwise drops this card's
-  /// candidate.
-  public func commit(_ acceptance: Acceptance, after probe: RetryProbeOutcome) {
-    commit(acceptance, after: probe, pristineAllowance: RetryCount.pristineAllowance)
-  }
-
-  /// Holds the value as accepted once the card accepted it under
-  /// `pristineAllowance`, or drops this card's candidate when holding is forbidden.
+  /// permits holding; otherwise drops this card's unleased candidate.
   public func commit(
     _ acceptance: Acceptance,
     after probe: RetryProbeOutcome,
-    pristineAllowance: UInt8
+    pristineAllowance: UInt8 = RetryCount.pristineAllowance
   ) {
     guard Pin1Retention.permitsHolding(after: probe, allowance: pristineAllowance) else {
       clearCandidate(serial: acceptance.serial)
@@ -281,8 +272,7 @@ public final class Pin1Memory: Sendable {
   }
 
   /// Holds the value as accepted once the card verified it, rejecting stale
-  /// acceptances whose reader-insertion generation was invalidated by removal
-  /// or reinsertion.
+  /// acceptances whose originating reader-insertion generation no longer matches.
   public func commit(_ acceptance: Acceptance) {
     storage.withLock { current in
       guard current.readerGenerations[acceptance.serial] == acceptance.readerGeneration else {
@@ -293,10 +283,13 @@ public final class Pin1Memory: Sendable {
     }
   }
 
-  /// Drops this card's value, whatever its state.
+  /// Drops this card's unleased value and any leased candidates for it.
   public func clear(serial: ChipSerial) {
     storage.withLock { current in
       current.entries[serial] = nil
+      current.leasedCandidates = current.leasedCandidates.filter { _, entry in
+        entry.serial != serial
+      }
     }
   }
 
@@ -309,10 +302,11 @@ public final class Pin1Memory: Sendable {
     }
   }
 
-  /// Drops every value.
+  /// Drops every unleased and leased value.
   public func clearAll() {
     storage.withLock { current in
       current.entries.removeAll()
+      current.leasedCandidates.removeAll()
     }
   }
 }

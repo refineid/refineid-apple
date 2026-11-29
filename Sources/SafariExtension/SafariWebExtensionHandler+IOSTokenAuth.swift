@@ -14,25 +14,13 @@
   /// When a single local RefineID authentication identity (or a uniquely active
   /// USB-C reader card) is registered in `com.apple.token`, signing directly
   /// invokes Apple's system PIN and NFC sheets on top of Safari with no app
-  /// switch. Before calling `SecKeyCreateSignature`, the handler writes a
-  /// synchronous, digest-bound ``WebEidFreshPinLease`` to the shared App Group
-  /// container so `RefineIDTokenExtension` forces a fresh origin-bearing PIN
-  /// sheet and never reuses cached `Pin1Memory` values or commits the entered
-  /// PIN for subsequent operations. Unprimed NFC cards, remote RAPP tokens,
-  /// unresolved identities, and ambiguous multi-card states fall back cleanly
-  /// to the RefineID app.
+  /// switch. Before calling `SecKeyCreateSignature`, the handler writes an
+  /// immutable per-ceremony, digest-bound ``WebEidFreshPinLease`` to the shared
+  /// App Group container, and refuses to release any returned signature unless
+  /// `RefineIDTokenExtension` writes a matching single-use
+  /// ``WebEidFreshPinReceipt`` attesting fresh-PIN authorization for that exact
+  /// ceremony, digest, signature, and certificate.
   extension SafariWebExtensionHandler {
-    /// Immutable per-request values; `NSExtensionContext` is completed at most once.
-    internal struct IOSTokenAuthRequest: @unchecked Sendable {
-      internal let command: WebEidCommand
-      internal let origin: WebEidOrigin
-      internal let challengeNonce: String
-      internal let timeoutSeconds: TimeInterval
-      internal let tabId: Int?
-      internal let requestId: String?
-      internal let extensionContext: NSExtensionContext
-    }
-
     private struct PreparedSigningInput {
       let signedPayload: Data
       let expectedDigest: Data
@@ -62,7 +50,7 @@
       guard Self.admitOrCompleteImmediately(active: active, request: request) else {
         return
       }
-      active.armTimeout(seconds: request.timeoutSeconds) {
+      active.armTimeout {
         Self.releaseActiveSlot(authID: active.authID)
         Self.completeTimeoutIfUnclaimed(active)
       }
@@ -201,20 +189,41 @@
         )
         return
       }
-      // Write a synchronous, digest-bound lease before signing so the token
-      // extension forces a fresh origin-bearing PIN prompt for this exact
-      // digest; fail closed to app handoff if the App Group write fails.
       let lease = WebEidFreshPinLease(
         leaseID: UUID(),
         signingDigest: prepared.expectedDigest,
-        expiresAt: Date().addingTimeInterval(remaining + WebEidValues.responseDeliveryGraceSeconds)
+        expiresAt: Date().addingTimeInterval(remaining)
       )
       guard WebEidFreshPinLeaseStore.shared.writeLease(lease) else {
         Self.handoffIfUnclaimed(active: active, request: request)
         return
       }
-      defer { WebEidFreshPinLeaseStore.shared.removeLease(leaseID: lease.leaseID) }
+      active.setActiveLeaseID(lease.leaseID)
+      defer {
+        active.clearActiveLeaseID(lease.leaseID)
+        WebEidFreshPinLeaseStore.shared.removeLease(leaseID: lease.leaseID)
+        WebEidFreshPinLeaseStore.shared.removeReceipt(leaseID: lease.leaseID)
+      }
+      guard !active.isFinished, active.remainingTimeoutSeconds() > 0 else {
+        Self.completeTimeoutIfUnclaimed(active)
+        return
+      }
+      Self.executeSecKeySignature(
+        prepared: prepared,
+        lease: lease,
+        identity: identity,
+        active: active,
+        request: request
+      )
+    }
 
+    private static func executeSecKeySignature(
+      prepared: PreparedSigningInput,
+      lease: WebEidFreshPinLease,
+      identity: ResolvedTokenIdentity,
+      active: ActiveNativeAuth,
+      request: IOSTokenAuthRequest
+    ) {
       var cfError: Unmanaged<CFError>?
       let signature = SecKeyCreateSignature(
         identity.privateKey,
@@ -224,10 +233,10 @@
       )
       // Consume retained error immediately so a winning timeout never leaks it.
       let signatureError = cfError?.takeRetainedValue()
-
       if let signatureData = signature as Data? {
         Self.verifyAndCompleteSignature(
           signatureData,
+          lease: lease,
           identity: identity,
           active: active,
           request: request
@@ -238,6 +247,7 @@
     }
 
     private static func deliverTimeout(_ active: ActiveNativeAuth) {
+      active.revokeActiveLease()
       active.authContext.invalidate()
       Self.traceDebug(.iosSecKeyAuth(errorCode: .userTimeout))
       Self.completeError(
@@ -248,7 +258,8 @@
     }
 
     private static func completeTimeoutIfUnclaimed(_ active: ActiveNativeAuth) {
-      guard active.claimTerminal() else { return }
+      active.revokeActiveLease()
+      guard active.claimTimeout() else { return }
       Self.deliverTimeout(active)
     }
 
@@ -294,10 +305,32 @@
 
     private static func verifyAndCompleteSignature(
       _ signatureData: Data,
+      lease: WebEidFreshPinLease,
       identity: ResolvedTokenIdentity,
       active: ActiveNativeAuth,
       request: IOSTokenAuthRequest
     ) {
+      // Require positive single-use confirmation from RefineIDTokenExtension
+      // before releasing any signature so a missed lease read or warm PIN cache
+      // can never produce silent Web eID authentication.
+      guard let receipt = WebEidFreshPinLeaseStore.shared.takeReceipt(leaseID: lease.leaseID) else {
+        Self.handoffIfUnclaimed(active: active, request: request)
+        return
+      }
+      guard
+        receipt.matches(
+          lease: lease,
+          signature: signatureData,
+          certificateDER: identity.certificateDER
+        )
+      else {
+        Self.completeErrorIfWithinDeadline(
+          active: active,
+          code: .nativeFatal,
+          message: "Fresh PIN confirmation did not match this Web eID ceremony"
+        )
+        return
+      }
       let result = WebEidCrypto.SecKeyAuthenticationResult(
         origin: request.origin,
         challengeNonce: request.challengeNonce,
@@ -335,10 +368,7 @@
     ) {
       let disposition: WebEidTokenErrorDisposition
       if let nsError = error as Error? as NSError? {
-        disposition = WebEidTokenErrorDisposition.classify(
-          domain: nsError.domain,
-          code: nsError.code
-        )
+        disposition = WebEidTokenErrorDisposition.classify(nsError)
       } else {
         disposition = .nativeFatal
       }

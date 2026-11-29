@@ -8,9 +8,9 @@ extension CertificateFacts {
   /// Evaluates an `extKeyUsage` extension for end-entity client authentication.
   ///
   /// Returns `nil` when `entry` is not `id-ce-extKeyUsage`. When present, the
-  /// extension must be well-formed and include `id-kp-clientAuth` or
-  /// `anyExtendedKeyUsage`; a purpose-restricted certificate (such as
-  /// timestamping-only or document-signing-only) returns `.incompatible`.
+  /// extension and every OID element in its sequence must be DER-valid and
+  /// include `id-kp-clientAuth` or `anyExtendedKeyUsage`; a valid
+  /// purpose-restricted certificate returns `.incompatible`.
   internal static func authenticationExtendedKeyUsage(
     of entry: DerReader.Element,
     in der: Data
@@ -63,7 +63,12 @@ extension CertificateFacts {
     var sawPurpose = false
     var permitsClientAuth = false
     while let purpose = list.next() {
-      guard purpose.tag == DerValues.tagObjectIdentifier else { return .invalid }
+      guard
+        purpose.tag == DerValues.tagObjectIdentifier,
+        Self.isValidDerObjectIdentifierContent(list.contentData(of: purpose))
+      else {
+        return .invalid
+      }
       sawPurpose = true
       let encodedOid = list.data(of: purpose)
       if encodedOid == clientAuth || encodedOid == anyUsage {
@@ -72,5 +77,21 @@ extension CertificateFacts {
     }
     guard sawPurpose, list.isAtEnd else { return .invalid }
     return permitsClientAuth ? .compatible : .incompatible
+  }
+
+  /// Validates X.690 §8.19 DER OID content octets (non-empty, terminated
+  /// base-128 subidentifiers, no non-minimal leading continuation octets).
+  private static func isValidDerObjectIdentifierContent(_ content: Data) -> Bool {
+    guard let last = content.last, last & DerValues.oidContinuationBit == 0 else {
+      return false
+    }
+    var startingSubidentifier = true
+    for byte in content {
+      if startingSubidentifier, byte == DerValues.oidContinuationBit {
+        return false
+      }
+      startingSubidentifier = (byte & DerValues.oidContinuationBit) == 0
+    }
+    return startingSubidentifier
   }
 }

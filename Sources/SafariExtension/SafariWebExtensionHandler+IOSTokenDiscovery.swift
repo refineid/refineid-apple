@@ -105,7 +105,10 @@
       var discovered: [DiscoveredCandidate?] = []
       var hasIndeterminateProviderRow = false
       for entry in entries {
-        guard let tokenID = entry[kSecAttrTokenID as String] as? String else {
+        guard
+          let tokenID = entry[kSecAttrTokenID as String] as? String,
+          !tokenID.isEmpty
+        else {
           hasIndeterminateProviderRow = true
           continue
         }
@@ -128,7 +131,7 @@
       tokenID: String
     ) -> (candidate: WebEidTokenSelector.Candidate, discovered: DiscoveredCandidate?) {
       let slotTransport: WebEidTokenSelector.SlotTransport =
-        if let slotName = Self.tokenWatcher.slotName(forTokenID: tokenID) {
+        if let slotName = Self.tokenWatcher.slotName(forTokenID: tokenID), !slotName.isEmpty {
           CardTransport.transport(forSlotNamed: slotName) == .reader ? .reader : .nonReader
         } else {
           .unknown

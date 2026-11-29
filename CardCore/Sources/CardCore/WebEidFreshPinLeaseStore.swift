@@ -6,16 +6,48 @@ import Foundation
   import Darwin
 #endif
 
-/// Synchronous, sandbox-authenticated App Group store for
-/// ``WebEidFreshPinLease`` records (`0700` directory, `0600` `O_NOFOLLOW`
-/// atomic temp-file + `rename`).
+/// Synchronous, sandbox-authenticated App Group store for immutable
+/// per-ceremony ``WebEidFreshPinLease`` and ``WebEidFreshPinReceipt`` files
+/// (`0700` directory, `0600` `O_NOFOLLOW` atomic temp-file + `fsync` + `rename`).
+///
+/// Each ceremony owns its own immutable filename so cleanup can never unlink a
+/// newer ceremony's lease, and token-side readers never unlink lease files.
 public final class WebEidFreshPinLeaseStore: Sendable {
+  /// Result of scanning active Web eID fresh-PIN lease files.
+  public struct ActiveLeaseSnapshot: Equatable, Sendable {
+    /// Empty snapshot when no lease files exist.
+    public static let empty = Self(
+      activeLeaseIDs: [],
+      hasUnreadableOrActiveLease: false,
+      matchedLease: nil
+    )
+
+    /// Fail-closed snapshot when the lease directory cannot be read.
+    public static let failClosed = Self(
+      activeLeaseIDs: [],
+      hasUnreadableOrActiveLease: true,
+      matchedLease: nil
+    )
+
+    /// Identifiers of all currently unexpired, valid leases on disk.
+    public let activeLeaseIDs: Set<UUID>
+
+    /// True when any unexpired lease exists, when any lease file is corrupt or
+    /// unreadable, or when the App Group directory cannot be inspected (fail closed).
+    public let hasUnreadableOrActiveLease: Bool
+
+    /// The single unexpired lease matching the requested signing digest, or `nil`
+    /// when none (or more than one ambiguous lease) matches.
+    public let matchedLease: WebEidFreshPinLease?
+  }
+
   /// Shared production store backed by `group.fi.refineid.RefineID`.
   public static let shared = WebEidFreshPinLeaseStore(
     directoryProvider: WebEidFreshPinLeaseStore.defaultDirectory
   )
 
-  private static let maxLeaseFileBytes = 4_096
+  internal static let maxLeaseFileBytes = 4_096
+  internal static let readBufferBytes = 1_024
 
   private let directoryProvider: @Sendable () -> URL?
 
@@ -34,136 +66,127 @@ public final class WebEidFreshPinLeaseStore: Sendable {
       .appendingPathComponent(WebEidValues.bridgeDirectoryName, isDirectory: true)
   }
 
-  private static func ensurePrivateDirectory(_ directory: URL) -> Bool {
-    let manager = FileManager.default
-    var isDirectory: ObjCBool = false
-    if manager.fileExists(atPath: directory.path, isDirectory: &isDirectory) {
-      guard isDirectory.boolValue else { return false }
-      return chmod(directory.path, mode_t(WebEidValues.bridgeDirectoryPermissions)) == 0
-    }
-    do {
-      try manager.createDirectory(
-        at: directory,
-        withIntermediateDirectories: true,
-        attributes: [.posixPermissions: WebEidValues.bridgeDirectoryPermissions]
-      )
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  private static func readPrivateData(at url: URL) -> Data? {
-    let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW)
-    guard descriptor >= 0 else { return nil }
-    defer { close(descriptor) }
-    var fileStat = stat()
-    guard
-      fstat(descriptor, &fileStat) == 0,
-      (fileStat.st_mode & S_IFMT) == S_IFREG,
-      fileStat.st_size > 0,
-      fileStat.st_size <= Self.maxLeaseFileBytes
-    else {
-      return nil
-    }
-    var buffer = Data(count: Int(fileStat.st_size))
-    let readCount = buffer.withUnsafeMutableBytes { raw -> Int in
-      guard let base = raw.baseAddress else { return -1 }
-      return read(descriptor, base, raw.count)
-    }
-    guard readCount == Int(fileStat.st_size) else { return nil }
-    return buffer
-  }
-
-  private static func writePrivateAtomic(_ data: Data, to destination: URL) -> Bool {
-    let tempURL = destination.deletingLastPathComponent()
-      .appendingPathComponent(".\(UUID().uuidString).tmp", isDirectory: false)
-    let descriptor = open(
-      tempURL.path,
-      O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW,
-      mode_t(WebEidValues.bridgeFilePermissions)
-    )
-    guard descriptor >= 0 else { return false }
-    let written = data.withUnsafeBytes { raw -> Bool in
-      guard let base = raw.baseAddress else { return false }
-      var offset = 0
-      while offset < raw.count {
-        let count = write(descriptor, base.advanced(by: offset), raw.count - offset)
-        if count <= 0 { return false }
-        offset += count
+  private static func evaluateLeaseFiles(
+    _ leaseFileNames: [String],
+    in directory: URL,
+    matchingDigest signingDigest: Data?,
+    now: Date
+  ) -> ActiveLeaseSnapshot {
+    var activeLeaseIDs: Set<UUID> = []
+    var hasUnreadableOrActiveLease = false
+    var matchingLeases: [WebEidFreshPinLease] = []
+    for name in leaseFileNames {
+      let url = directory.appendingPathComponent(name, isDirectory: false)
+      guard let lease = Self.decodeLease(at: url) else {
+        hasUnreadableOrActiveLease = true
+        continue
       }
-      return true
+      guard lease.expiresAt > now else { continue }
+      activeLeaseIDs.insert(lease.leaseID)
+      hasUnreadableOrActiveLease = true
+      if let signingDigest, lease.matches(signingDigest: signingDigest) {
+        matchingLeases.append(lease)
+      }
     }
-    let synced = written && fsync(descriptor) == 0
-    let closed = close(descriptor) == 0
-    guard synced, closed else {
-      unlink(tempURL.path)
-      return false
-    }
-    guard rename(tempURL.path, destination.path) == 0 else {
-      unlink(tempURL.path)
-      return false
-    }
-    return true
+    let matchedLease = matchingLeases.count == 1 ? matchingLeases.first : nil
+    return ActiveLeaseSnapshot(
+      activeLeaseIDs: activeLeaseIDs,
+      hasUnreadableOrActiveLease: hasUnreadableOrActiveLease,
+      matchedLease: matchedLease
+    )
   }
 
-  private static func decodeLease(at url: URL) -> WebEidFreshPinLease? {
-    guard let data = Self.readPrivateData(at: url) else { return nil }
-    return try? JSONDecoder().decode(WebEidFreshPinLease.self, from: data)
-  }
-
-  /// Atomically persists `lease` synchronously before `SecKeyCreateSignature`.
+  /// Atomically persists an immutable per-ceremony lease before `SecKeyCreateSignature`.
   @discardableResult
-  public func writeLease(_ lease: WebEidFreshPinLease) -> Bool {
+  public func writeLease(_ lease: WebEidFreshPinLease, now: Date = Date()) -> Bool {
     guard
       let directory = directoryProvider(),
       Self.ensurePrivateDirectory(directory)
     else {
       return false
     }
+    Self.sweepStaleFiles(in: directory, now: now)
     guard let encoded = try? JSONEncoder().encode(lease) else { return false }
-    let target = directory.appendingPathComponent(
-      WebEidValues.freshPinLeaseFileName,
-      isDirectory: false
-    )
+    let target = Self.leaseFileURL(in: directory, leaseID: lease.leaseID)
     return Self.writePrivateAtomic(encoded, to: target)
   }
 
-  /// Removes the persisted lease only when it still matches `leaseID`.
+  /// Removes only this ceremony's immutable lease file (never touching other leases).
   public func removeLease(leaseID: UUID) {
     guard let directory = directoryProvider() else { return }
-    let target = directory.appendingPathComponent(
-      WebEidValues.freshPinLeaseFileName,
-      isDirectory: false
-    )
-    guard let current = Self.decodeLease(at: target), current.leaseID == leaseID else {
-      return
-    }
-    unlink(target.path)
+    unlink(Self.leaseFileURL(in: directory, leaseID: leaseID).path)
   }
 
-  /// Returns the currently live lease, deleting any expired lease file.
-  public func activeLease(now: Date = Date()) -> WebEidFreshPinLease? {
+  /// Scans all per-ceremony lease files without unlinking any file.
+  ///
+  /// Fails closed (`hasUnreadableOrActiveLease == true`) whenever any unexpired
+  /// lease exists, any lease file is unreadable or corrupt, or the App Group
+  /// directory cannot be read.
+  public func inspectLeases(
+    matchingDigest signingDigest: Data? = nil,
+    now: Date = Date()
+  ) -> ActiveLeaseSnapshot {
+    guard let directory = directoryProvider() else {
+      return .failClosed
+    }
+    let names: [String]
+    do {
+      names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+    } catch let error as NSError
+      where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError
+    {
+      return .empty
+    } catch {
+      return .failClosed
+    }
+    return Self.evaluateLeaseFiles(
+      names.filter(Self.isLeaseFileName),
+      in: directory,
+      matchingDigest: signingDigest,
+      now: now
+    )
+  }
+
+  /// Whether the lease file for `leaseID` is present, unexpired, and digest-matched.
+  public func isLeaseActive(
+    leaseID: UUID,
+    matchingDigest signingDigest: Data,
+    now: Date = Date()
+  ) -> Bool {
+    guard let directory = directoryProvider() else { return false }
+    let target = Self.leaseFileURL(in: directory, leaseID: leaseID)
+    guard let lease = Self.decodeLease(at: target) else { return false }
+    return lease.leaseID == leaseID
+      && lease.expiresAt > now
+      && lease.matches(signingDigest: signingDigest)
+  }
+
+  /// Atomically writes the token extension's positive fresh-PIN confirmation receipt.
+  @discardableResult
+  public func writeReceipt(_ receipt: WebEidFreshPinReceipt) -> Bool {
+    guard
+      let directory = directoryProvider(),
+      Self.ensurePrivateDirectory(directory)
+    else {
+      return false
+    }
+    guard let encoded = try? JSONEncoder().encode(receipt) else { return false }
+    let target = Self.receiptFileURL(in: directory, leaseID: receipt.leaseID)
+    return Self.writePrivateAtomic(encoded, to: target)
+  }
+
+  /// Reads and unlinks the single-use confirmation receipt for `leaseID`.
+  public func takeReceipt(leaseID: UUID) -> WebEidFreshPinReceipt? {
     guard let directory = directoryProvider() else { return nil }
-    let target = directory.appendingPathComponent(
-      WebEidValues.freshPinLeaseFileName,
-      isDirectory: false
-    )
-    guard let lease = Self.decodeLease(at: target) else { return nil }
-    guard lease.expiresAt > now else {
-      unlink(target.path)
-      return nil
-    }
-    return lease
+    let target = Self.receiptFileURL(in: directory, leaseID: leaseID)
+    let receipt = Self.decodeReceipt(at: target)
+    unlink(target.path)
+    return receipt
   }
 
-  /// Returns the live lease when its SHA-256 digest binding matches `signingDigest`.
-  public func activeLease(matchingDigest signingDigest: Data, now: Date = Date())
-    -> WebEidFreshPinLease?
-  {
-    guard let lease = activeLease(now: now), lease.matches(signingDigest: signingDigest) else {
-      return nil
-    }
-    return lease
+  /// Removes any unconsumed confirmation receipt for `leaseID`.
+  public func removeReceipt(leaseID: UUID) {
+    guard let directory = directoryProvider() else { return }
+    unlink(Self.receiptFileURL(in: directory, leaseID: leaseID).path)
   }
 }

@@ -80,7 +80,7 @@ public struct CertificateFacts {
   public var isAuthenticationLeaf: Bool {
     self.authenticationKeyUsage == .compatible
       && self.authenticationExtendedKeyUsage.isAbsentOrCompatible
-      && self.basicConstraints.isPermittedTimestampSigner
+      && self.basicConstraints.isNonAuthority
   }
 
   /// Whether any authentication-relevant certificate extension (KeyUsage,
@@ -97,7 +97,7 @@ public struct CertificateFacts {
   /// Anchor selection must not relax these leaf rules.
   internal var isPermittedTimestampSigner: Bool {
     self.hasTimestampingExtendedKeyUsage
-      && self.basicConstraints.isPermittedTimestampSigner
+      && self.basicConstraints.isNonAuthority
       && self.timestampingKeyUsage.isAbsentOrCompatible
   }
 

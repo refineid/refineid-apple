@@ -33,6 +33,7 @@ internal struct WebEidCertificateProfileTests {
         keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
         keyUsageUnusedBitsOverride: nil,
         extendedKeyUsageOids: [SignOids.clientAuthentication],
+        rawExtraExtendedKeyUsageEntries: [],
         includeEmptyExtendedKeyUsage: false,
         criticalExtendedKeyUsage: true,
         duplicateExtendedKeyUsage: false
@@ -54,6 +55,7 @@ internal struct WebEidCertificateProfileTests {
         keyUsageByte: nil,
         keyUsageUnusedBitsOverride: nil,
         extendedKeyUsageOids: [SignOids.clientAuthentication],
+        rawExtraExtendedKeyUsageEntries: [],
         includeEmptyExtendedKeyUsage: false,
         criticalExtendedKeyUsage: false,
         duplicateExtendedKeyUsage: false
@@ -70,6 +72,7 @@ internal struct WebEidCertificateProfileTests {
         keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
         keyUsageUnusedBitsOverride: nil,
         extendedKeyUsageOids: [],
+        rawExtraExtendedKeyUsageEntries: [],
         includeEmptyExtendedKeyUsage: true,
         criticalExtendedKeyUsage: false,
         duplicateExtendedKeyUsage: false
@@ -86,6 +89,7 @@ internal struct WebEidCertificateProfileTests {
         keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
         keyUsageUnusedBitsOverride: nil,
         extendedKeyUsageOids: [SignOids.clientAuthentication],
+        rawExtraExtendedKeyUsageEntries: [],
         includeEmptyExtendedKeyUsage: false,
         criticalExtendedKeyUsage: false,
         duplicateExtendedKeyUsage: true
@@ -94,6 +98,34 @@ internal struct WebEidCertificateProfileTests {
     let duplicateFacts = try #require(CertificateFacts(der: duplicateEku))
     #expect(!duplicateFacts.isAuthenticationLeaf)
     #expect(duplicateFacts.hasMalformedAuthenticationProfile)
+  }
+
+  @Test("CertificateFacts flags malformed sibling EKU OIDs even alongside valid clientAuth")
+  internal func rejectsMalformedSiblingEkuPurposeOids() throws {
+    let key = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
+    let malformedOids = [
+      DerEncoder.tlv(DerValues.tagObjectIdentifier, Data()),
+      DerEncoder.tlv(DerValues.tagObjectIdentifier, Data([0x2A, 0x86])),
+      DerEncoder.tlv(DerValues.tagObjectIdentifier, Data([0x80, 0x01])),
+    ]
+    for badOid in malformedOids {
+      let cert = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
+        privateKey: key,
+        kind: .ecP256,
+        profile: WebEidTestCertificateFactory.ExtensionProfile(
+          keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
+          keyUsageUnusedBitsOverride: nil,
+          extendedKeyUsageOids: [SignOids.clientAuthentication],
+          rawExtraExtendedKeyUsageEntries: [badOid],
+          includeEmptyExtendedKeyUsage: false,
+          criticalExtendedKeyUsage: false,
+          duplicateExtendedKeyUsage: false
+        )
+      )
+      let facts = try #require(CertificateFacts(der: cert))
+      #expect(!facts.isAuthenticationLeaf)
+      #expect(facts.hasMalformedAuthenticationProfile)
+    }
   }
 
   @Test("CertificateFacts distinguishes invalid non-zero unused bits from zero-padded KeyUsage")
@@ -108,6 +140,7 @@ internal struct WebEidCertificateProfileTests {
         keyUsageByte: Self.nonZeroUnusedBitUsage,
         keyUsageUnusedBitsOverride: Self.sevenUnusedBits,
         extendedKeyUsageOids: [],
+        rawExtraExtendedKeyUsageEntries: [],
         includeEmptyExtendedKeyUsage: false,
         criticalExtendedKeyUsage: false,
         duplicateExtendedKeyUsage: false
@@ -126,6 +159,7 @@ internal struct WebEidCertificateProfileTests {
         keyUsageByte: WebEidTestCertificateFactory.digitalSignatureUsage,
         keyUsageUnusedBitsOverride: 0,
         extendedKeyUsageOids: [],
+        rawExtraExtendedKeyUsageEntries: [],
         includeEmptyExtendedKeyUsage: false,
         criticalExtendedKeyUsage: false,
         duplicateExtendedKeyUsage: false

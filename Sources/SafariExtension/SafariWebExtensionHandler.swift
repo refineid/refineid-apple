@@ -29,6 +29,8 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
     }
   }
 
+  internal static let cancelNativeCommandName = "cancel-native"
+
   internal static let logger = Logger(
     subsystem: "fi.refineid.ReFineID",
     category: "safari-web-eid"
@@ -118,7 +120,7 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
         return
       }
     #else
-      if (message["command"] as? String) == "cancel-native" {
+      if (message["command"] as? String) == Self.cancelNativeCommandName {
         Self.complete(context, dictionary: ["cancelled": false])
         return
       }

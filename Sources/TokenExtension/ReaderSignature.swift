@@ -304,10 +304,13 @@ internal enum ReaderSignature {
       let accepted = Pin1(digits: entered),
       let acceptance = Pin1Memory.shared.acceptance(
         of: accepted,
-        serial: token.chipSerial,
+        boundTo: Pin1Memory.AcceptanceTarget(
+          serial: token.chipSerial,
+          owner: token.pin1Owner,
+          readerInsertion: token.readerInsertion
+        ),
         after: probe,
-        pristineAllowance: pristineAllowance,
-        owner: token.pin1Owner
+        pristineAllowance: pristineAllowance
       )
     else {
       return

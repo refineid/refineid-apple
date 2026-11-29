@@ -287,13 +287,16 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
         + "issuer=\(material.identity.issuerDER?.count ?? -1)B "
         + "registration=\(match.isRegistrationField)"
     )
-    let activeLeaseID = activeWebEidLeaseID()
-    let isPendingSign = PendingSigningState.shared.isPendingSign(forLeaseID: activeLeaseID)
+    let leaseSnapshot = activeLeaseSnapshot()
+    let isPendingSign = PendingSigningState.shared.hasPendingSign(
+      for: match.chipSerial,
+      activeLeaseIDs: leaseSnapshot.activeLeaseIDs
+    )
     let needsSigningField = resolveSigningNeed(
       serial: match.chipSerial,
       isRegistrationField: match.isRegistrationField,
       isPendingSign: isPendingSign,
-      activeLeaseID: activeLeaseID
+      suppressCachedPin: leaseSnapshot.hasUnreadableOrActiveLease
     )
     TokenLog.trace(
       "mintFromPrime: signing field needed=\(needsSigningField) (pendingSign=\(isPendingSign))"
@@ -320,11 +323,11 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     }
   }
 
-  private func activeWebEidLeaseID() -> UUID? {
+  private func activeLeaseSnapshot() -> WebEidFreshPinLeaseStore.ActiveLeaseSnapshot {
     #if os(iOS)
-      WebEidFreshPinLeaseStore.shared.activeLease()?.leaseID
+      WebEidFreshPinLeaseStore.shared.inspectLeases()
     #else
-      nil
+      .empty
     #endif
   }
 
@@ -332,13 +335,12 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     serial: ChipSerial,
     isRegistrationField: Bool,
     isPendingSign: Bool,
-    activeLeaseID: UUID?
+    suppressCachedPin: Bool
   ) -> Bool {
     // A field is held for signing only once PIN1 is in memory for this
-    // card (outside an active Web eID fresh-PIN lease), or a signature
-    // waits for the next field; a registration field stays the app's.
-    let pinAvailable =
-      activeLeaseID == nil && Pin1Memory.shared.holdsAccepted(serial: serial)
+    // card (outside any active or unreadable Web eID fresh-PIN lease), or a
+    // signature waits for the next field; a registration field stays the app's.
+    let pinAvailable = !suppressCachedPin && Pin1Memory.shared.holdsAccepted(serial: serial)
     return isPendingSign || (!isRegistrationField && pinAvailable)
   }
 }

@@ -12,7 +12,6 @@
   extension SafariWebExtensionHandler {
     private static let pollCommandName = "poll"
     private static let cancelCommandName = "cancel"
-    private static let cancelNativeCommandName = "cancel-native"
 
     private static func handoffMetadata(for command: WebEidCommand) -> (
       origin: String, action: WebEidDebugTraceEvent.Action

@@ -6,25 +6,37 @@
   import Foundation
   import LocalAuthentication
 
-  /// Active-operation coordination, atomic deadline-vs-completion adjudication,
-  /// worker-in-flight drain tracking, and `(requestId, origin, tabId)`-bound
-  /// early/live cancellation for native iOS Web eID.
+  /// Active-operation coordination, single-clock monotonic deadline scheduling
+  /// and adjudication, worker-in-flight drain tracking, lease revocation, and
+  /// `(requestId, origin, tabId)`-bound early/live cancellation for native iOS Web eID.
   extension SafariWebExtensionHandler {
     internal typealias NativeAuthKey = WebEidNativeAuthCoordinator<ActiveNativeAuth>.Key
     internal typealias NativeAuthClaimOutcome =
       WebEidNativeAuthCoordinator<ActiveNativeAuth>.ClaimOutcome
 
-    /// Mutable timeout work is guarded by `timeoutLock`; `WebEidCompletionGate`
-    /// and `LAContext.invalidate()` are thread-safe; `NSExtensionContext` is
-    /// completed at most once on main.
+    /// Immutable per-request values; `NSExtensionContext` is completed at most once.
+    internal struct IOSTokenAuthRequest: @unchecked Sendable {
+      internal let command: WebEidCommand
+      internal let origin: WebEidOrigin
+      internal let challengeNonce: String
+      internal let timeoutSeconds: TimeInterval
+      internal let tabId: Int?
+      internal let requestId: String?
+      internal let extensionContext: NSExtensionContext
+    }
+
+    /// Mutable timeout task and active lease ID are guarded by `stateLock`;
+    /// `WebEidCompletionGate` and `LAContext.invalidate()` are thread-safe;
+    /// `NSExtensionContext` is completed at most once on main.
     internal final class ActiveNativeAuth: @unchecked Sendable {
       internal let authID = UUID()
       internal let key: NativeAuthKey?
       internal let authContext: LAContext
       internal let gate: WebEidCompletionGate
       internal let extensionContext: NSExtensionContext
-      private let timeoutLock = NSLock()
-      private var timeoutWork: DispatchWorkItem?
+      private let stateLock = NSLock()
+      private var timeoutTask: Task<Void, Never>?
+      private var activeLeaseID: UUID?
 
       internal var isFinished: Bool {
         gate.isFinished
@@ -46,30 +58,66 @@
         self.extensionContext = extensionContext
       }
 
-      internal func armTimeout(
-        seconds: TimeInterval,
-        onTimeout: @escaping @Sendable () -> Void
-      ) {
-        let work = DispatchWorkItem(block: onTimeout)
-        timeoutLock.lock()
-        let shouldSchedule = !gate.isFinished
-        if shouldSchedule {
-          timeoutWork = work
+      /// Schedules timeout on the exact same monotonic `ContinuousClock` and
+      /// absolute `gate.deadline` used for completion adjudication.
+      internal func armTimeout(onTimeout: @escaping @Sendable () -> Void) {
+        let deadline = gate.deadline
+        let task = Task.detached(priority: .userInitiated) {
+          do {
+            try await Task.sleep(until: deadline, clock: .continuous)
+          } catch {
+            return
+          }
+          guard !Task.isCancelled else { return }
+          onTimeout()
         }
-        timeoutLock.unlock()
-        guard shouldSchedule else { return }
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(
-          wallDeadline: .now() + seconds,
-          execute: work
-        )
+        stateLock.lock()
+        let shouldKeep = !gate.isFinished
+        if shouldKeep {
+          timeoutTask = task
+        }
+        stateLock.unlock()
+        if !shouldKeep {
+          task.cancel()
+        }
       }
 
       internal func cancelTimeout() {
-        timeoutLock.lock()
-        let existing = timeoutWork
-        timeoutWork = nil
-        timeoutLock.unlock()
+        stateLock.lock()
+        let existing = timeoutTask
+        timeoutTask = nil
+        stateLock.unlock()
         existing?.cancel()
+      }
+
+      internal func setActiveLeaseID(_ leaseID: UUID) {
+        stateLock.lock()
+        activeLeaseID = leaseID
+        let alreadyFinished = gate.isFinished
+        stateLock.unlock()
+        if alreadyFinished {
+          WebEidFreshPinLeaseStore.shared.removeLease(leaseID: leaseID)
+        }
+      }
+
+      internal func clearActiveLeaseID(_ leaseID: UUID) {
+        stateLock.lock()
+        if activeLeaseID == leaseID {
+          activeLeaseID = nil
+        }
+        stateLock.unlock()
+      }
+
+      /// Immediately removes any live lease file so the token extension aborts
+      /// before spending PIN 1 if Safari cancelled or timed out.
+      internal func revokeActiveLease() {
+        stateLock.lock()
+        let leaseID = activeLeaseID
+        activeLeaseID = nil
+        stateLock.unlock()
+        if let leaseID {
+          WebEidFreshPinLeaseStore.shared.removeLease(leaseID: leaseID)
+        }
       }
 
       internal func claimIfWithinDeadline() -> WebEidCompletionGate.Decision {
@@ -80,8 +128,16 @@
         return decision
       }
 
-      internal func claimTerminal() -> Bool {
-        let claimed = gate.claimTerminal()
+      internal func claimCancellation() -> WebEidCompletionGate.Decision {
+        let decision = gate.claimCancellation()
+        if decision != .alreadyClaimed {
+          cancelTimeout()
+        }
+        return decision
+      }
+
+      internal func claimTimeout() -> Bool {
+        let claimed = gate.claimTimeout()
         if claimed {
           cancelTimeout()
         }
@@ -101,20 +157,34 @@
       tabId: Int?
     ) -> Bool {
       let key = NativeAuthKey(requestId: requestId, origin: origin, tabId: tabId)
-      guard
-        let matched = Self.coordinator.cancel(key: key),
-        matched.claimTerminal()
-      else {
+      guard let matched = Self.coordinator.cancel(key: key) else {
         return false
       }
-      matched.authContext.invalidate()
-      Self.traceDebug(.iosSecKeyAuth(errorCode: .userCancelled))
-      Self.completeError(
-        matched.extensionContext,
-        code: .userCancelled,
-        message: "User cancelled the Web eID request"
-      )
-      return true
+      matched.revokeActiveLease()
+      switch matched.claimCancellation() {
+      case .alreadyClaimed:
+        return false
+
+      case .timedOut:
+        matched.authContext.invalidate()
+        Self.traceDebug(.iosSecKeyAuth(errorCode: .userTimeout))
+        Self.completeError(
+          matched.extensionContext,
+          code: .userTimeout,
+          message: "Timed out waiting for user confirmation"
+        )
+        return false
+
+      case .proceed:
+        matched.authContext.invalidate()
+        Self.traceDebug(.iosSecKeyAuth(errorCode: .userCancelled))
+        Self.completeError(
+          matched.extensionContext,
+          code: .userCancelled,
+          message: "User cancelled the Web eID request"
+        )
+        return true
+      }
     }
 
     internal static func claimCoordinatorSlot(

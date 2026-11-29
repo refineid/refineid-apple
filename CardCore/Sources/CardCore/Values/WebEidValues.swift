@@ -87,9 +87,17 @@ public enum WebEidValues {
   /// Darwin notification posted when Safari cancels a pending iOS Web eID request.
   public static let cancelNotification = "fi.refineid.webeid.cancel"
 
-  /// File name inside `WebEidBridge` carrying the active iOS native Web eID
-  /// fresh-PIN lease (digest-bound per-request proof between Safari and Token extensions).
-  public static let freshPinLeaseFileName = "fresh-pin-lease.json"
+  /// Filename prefix for per-ceremony iOS fresh-PIN lease files.
+  public static let freshPinLeaseFilePrefix = "fresh-pin-lease-"
+
+  /// Filename prefix for per-ceremony iOS token fresh-PIN confirmation receipts.
+  public static let freshPinReceiptFilePrefix = "fresh-pin-ack-"
+
+  /// Filename suffix for fresh-PIN lease and receipt files.
+  public static let freshPinFileSuffix = ".json"
+
+  /// Required SHA-256 digest byte length for fresh-PIN lease and receipt bindings.
+  public static let freshPinDigestByteCount = 32
 
   /// POSIX mode `0700` for the private Web eID IPC directory.
   public static let bridgeDirectoryPermissions = 0o700

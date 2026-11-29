@@ -10,49 +10,27 @@ import Security
 ///
 /// Advertises the certificate-selected client-authentication shapes the card
 /// can sign, prompts for PIN1 through the system UI, and performs a signature.
-///
-/// The two transports part company at the first line of `sign`, and
-/// deliberately so. The contact path is unchanged: a fresh exclusive
-/// session, a retry-floor check, VERIFY PIN1 (consumed once, rejection
-/// remembered), MSE:SET + PSO:CDS, and the raw card signature normalized
-/// for Security.framework. The contactless path has none of that room. It runs
-/// inside a field that lasts about two seconds after the mint, so it
-/// takes the PIN before it touches the card at all, works in the session
-/// the mint held open, reads nothing the prime already knows, and logs
-/// nothing - a single diagnostic APDU there was measured costing the
-/// whole handshake.
-///
-/// Provenance: the contactless order is the donor
-/// `platform/apple/RefineIDTokenExtension/TokenSession.swift`, whose
-/// transport was a Rust FFI relay; here it is CardCore's own PACE,
-/// secure messaging and card operations.
 internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelegate {
+  /// Synchronized session-local record of a PIN1 typed into this session's
+  /// system sheet, consumed atomically by the matching `sign` call.
+  internal struct CollectedPrompt {
+    internal let digits: String
+    internal let operationID: UUID
+  }
+
   private static let idPrefixLength = 8
 
-  /// PIN1 collected by the most recent `beginAuth`, consumed by the next
-  /// `sign` and cleared immediately after (one prompt = one signature =
-  /// one PIN use).
-  internal var collectedPin: String?
-
-  /// Web eID fresh-PIN lease identifier captured when `collectedPin` was
-  /// prompted, or `nil` for non-leased sessions.
-  internal var collectedPinLeaseID: UUID?
-
-  /// Identifier of the active `Pin1AuthOperation` that populated `collectedPin`.
-  internal var collectedPinOperationID: UUID?
+  internal let promptLock = NSLock()
+  internal var collectedPrompt: CollectedPrompt?
 
   /// PIN2 collected by a qualified `beginAuth`, consumed by the next
-  /// qualified `sign` whatever its outcome: PIN 2 is asked for every
-  /// signature and kept no longer (RAPP v26.11.8 §11 item 2).
+  /// qualified `sign` whatever its outcome (RAPP v26.11.8 §11 item 2).
   internal var collectedPin2: String?
 
   /// Ephemeral session identifier for logging correlation.
   internal let sessionID: String
 
   /// Installs this session as CryptoTokenKit's operation delegate.
-  ///
-  /// CryptoTokenKit dispatches key operations only through this weak
-  /// delegate. Conformance alone does not install it.
   override internal init(token: TKToken) {
     let sess = "sess-" + UUID().uuidString.prefix(Self.idPrefixLength)
     self.sessionID = String(sess)
@@ -88,9 +66,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
       throw TKError(.tokenNotFound)
     }
 
-    // The constraint names the credential: each published key carries
-    // its own, so the qualified key can never be satisfied by a PIN1
-    // flow or vice versa.
     switch constraint as? String {
     case Pin2AuthOperation.signDataConstraint:
       TokenLog.notice(
@@ -103,11 +78,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
       return beginPin1Auth(cardToken: cardToken, operation: operation)
 
     default:
-      // Each key names the credential it spends, and a constraint that
-      // names neither must not be answered by guessing. Falling through
-      // to PIN1 would collect whatever the holder typed for another
-      // credential and spend PIN1's attempts on it, which is how a
-      // sheet for one PIN blocks the other.
       TokenLog.error(
         "beginAuth: op=\(operation.rawValue) - unknown constraint "
           + "\(String(describing: constraint)); refusing"
@@ -121,50 +91,56 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     operation: TKTokenOperation
   ) -> TKTokenAuthOperation {
     let correlationID = "pin-" + UUID().uuidString.prefix(Self.idPrefixLength)
-    #if os(iOS)
-      let activeLeaseID = WebEidFreshPinLeaseStore.shared.activeLease()?.leaseID
-    #else
-      let activeLeaseID: UUID? = nil
-    #endif
     if cardToken.interface == .fieldWithDeadline {
       return beginFieldPin1Auth(
         cardToken: cardToken,
         operation: operation,
-        correlationID: correlationID,
-        activeLeaseID: activeLeaseID
+        correlationID: correlationID
       )
     }
 
     TokenLog.notice(
       "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) session=\(sessionID) - presenting PIN sheet"
     )
-    return Pin1AuthOperation(correlationID: correlationID) { [weak self] pin in
-      self?.collectedPin = pin
-      self?.collectedPinLeaseID = activeLeaseID
-    }
+    let operationID = UUID()
+    return Pin1AuthOperation(
+      correlationID: correlationID,
+      operationID: operationID,
+      capture: { [weak self] pin in
+        self?.storeCollectedPrompt(digits: pin, operationID: operationID)
+      },
+      onCancel: { [weak self] cancelledOpID in
+        self?.cancelCollectedPrompt(operationID: cancelledOpID)
+      }
+    )
   }
 
-  /// The phone's field: a value held for the card satisfies the request;
-  /// otherwise the sheet stages what the holder types as the card's
-  /// candidate, because the field is not open yet to verify it.
   private func beginFieldPin1Auth(
     cardToken: Token,
     operation: TKTokenOperation,
-    correlationID: String,
-    activeLeaseID: UUID?
+    correlationID: String
   ) -> TKTokenAuthOperation {
     let serial = cardToken.chipSerial
-    Pin1Memory.shared.purgeCandidates(notMatchingLeaseID: activeLeaseID)
+    let leaseSnapshot = currentLeaseSnapshot()
+    Pin1Memory.shared.purgeLeasedCandidates(keeping: leaseSnapshot.activeLeaseIDs)
     let hasReusablePin: Bool
-    if let leaseID = activeLeaseID {
-      hasReusablePin =
-        PendingSigningState.shared.isPendingSign(forLeaseID: leaseID)
-        && Pin1Memory.shared.holdsCandidate(serial: serial, leaseID: leaseID)
+    if leaseSnapshot.hasUnreadableOrActiveLease {
+      if let pendingLease = PendingSigningState.shared.pendingLeaseID(
+        for: serial,
+        matching: leaseSnapshot.activeLeaseIDs
+      ) {
+        hasReusablePin = Pin1Memory.shared.holdsLeasedCandidate(
+          serial: serial,
+          leaseID: pendingLease
+        )
+      } else {
+        hasReusablePin = false
+      }
     } else {
       hasReusablePin =
         Pin1Memory.shared.holdsAccepted(serial: serial)
-        || (PendingSigningState.shared.isPendingSign(forLeaseID: nil)
-          && Pin1Memory.shared.holdsCandidate(serial: serial, leaseID: nil))
+        || (PendingSigningState.shared.isPendingSign(serial: serial, leaseID: nil)
+          && Pin1Memory.shared.holdsUnleasedCandidate(serial: serial))
     }
     if hasReusablePin {
       TokenLog.info(
@@ -177,29 +153,17 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
       "beginAuth: op=\(operation.rawValue) correlation=\(correlationID) "
         + "session=\(sessionID) - presenting PIN sheet"
     )
-    // Cancel activity timeout while presenting native PIN sheet so the live
-    // session is retained for the signature that follows.
     cardToken.heldSession.cancelActivityTimeout()
     let operationID = UUID()
-    // Capture into session-local storage first; `signInField` promotes to
-    // shared `Pin1Memory` only after verifying `dataToSign` against
-    // `matchedLeaseID`, so a concurrent operation's prompt can never stage
-    // a candidate under another session's Web eID lease.
     return Pin1AuthOperation(
       correlationID: correlationID,
       operationID: operationID,
       capture: { [weak self] pin in
-        self?.collectedPin = pin
-        self?.collectedPinLeaseID = activeLeaseID
-        self?.collectedPinOperationID = operationID
+        self?.storeCollectedPrompt(digits: pin, operationID: operationID)
         TokenLog.notice("pinAuth: captured field pin correlation=\(correlationID)")
       },
       onCancel: { [weak self] cancelledOpID in
-        if let self, collectedPinOperationID == cancelledOpID {
-          collectedPin = nil
-          collectedPinLeaseID = nil
-          collectedPinOperationID = nil
-        }
+        self?.cancelCollectedPrompt(operationID: cancelledOpID)
         Pin1Memory.shared.cancelCandidate(operationID: cancelledOpID)
         TokenLog.notice("pinAuth: cancelled field pin correlation=\(correlationID)")
       }
@@ -230,13 +194,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     return supported
   }
 
-  /// The signature the system asked for, timed end to end.
-  ///
-  /// Entry and exit are traced here rather than in the two transport
-  /// bodies below, so that every signature costs exactly two lines
-  /// whichever way the card was reached, and so that the elapsed time
-  /// covers the whole of what Safari waited for. The exchanges in
-  /// between arrive from ``SmartCardChannel``.
   internal func tokenSession(
     _: TKTokenSession,
     sign dataToSign: Data,
@@ -254,7 +211,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
         keyObjectID: keyObjectID,
         algorithm: algorithm
       )
-      PendingSigningState.shared.clear()
       TokenLog.notice(
         "sign: exit ok session=\(sessionID) out=\(signature.count)B ms=\(Self.elapsed(since: started))"
       )
@@ -269,8 +225,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     }
   }
 
-  /// Routes one signature to its key, then to the transport the card
-  /// was reached over.
   private func signed(
     dataToSign: Data,
     keyObjectID: TKToken.ObjectID,
@@ -290,11 +244,6 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
         algorithm: algorithm
       )
     }
-    // Which interface, not which secrecy: a card on a reader's antenna
-    // needs the same PACE channel as one held against a phone, but it can
-    // afford everything the contact path does inside that channel --
-    // reading the serial, reading the counters, and so reusing a
-    // card-bound PIN instead of asking for one per signature.
     TokenLog.trace(
       "sign: interface=\(cardToken.interface) "
         + "held session=\(cardToken.heldSession.current != nil)")

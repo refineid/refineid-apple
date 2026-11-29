@@ -12,6 +12,7 @@ extension CertificateFacts {
     internal var subjectKeyIdentifier = SubjectKeyIdentifier.absent
     internal var timestampingUsage = TimestampingUsage.absent
     internal var basicConstraints = BasicConstraints.absent
+    internal var sawKeyUsage = false
     internal var timestampingKeyUsage = KeyUsageVerdict.absent
     internal var authenticationKeyUsage = KeyUsageVerdict.absent
     internal var authenticationExtendedKeyUsage = KeyUsageVerdict.absent
@@ -40,11 +41,11 @@ extension CertificateFacts {
     /// The extension is malformed or duplicated.
     case invalid
 
-    /// A timestamp signer cannot be a CA.
+    /// An end-entity certificate cannot be a CA.
     ///
     /// Malformed profile fields fail closed; an omitted BasicConstraints
     /// extension denotes an end entity.
-    internal var isPermittedTimestampSigner: Bool {
+    internal var isNonAuthority: Bool {
       self == .absent || self == .endEntity
     }
   }
@@ -174,7 +175,8 @@ extension CertificateFacts {
       }
     }
     if let keyUsage = Self.keyUsageProfiles(of: entry, in: der) {
-      if facts.timestampingKeyUsage == .absent {
+      if !facts.sawKeyUsage {
+        facts.sawKeyUsage = true
         facts.timestampingKeyUsage = keyUsage.timestamping
         facts.authenticationKeyUsage = keyUsage.authentication
       } else {

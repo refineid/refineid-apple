@@ -49,7 +49,8 @@ internal enum OrganizationSignature {
         records: OrganizationCardOpening.Pin1Records(
           memory: Pin1Memory.shared,
           rejected: CredentialMemory.rejectedPins,
-          owner: token.pin1Owner)
+          owner: token.pin1Owner,
+          readerInsertion: token.readerInsertion)
       )
     } catch OrganizationCardOpening.Pin1Unsettled.entryRequired {
       TokenLog.info("sign: PIN 1 entry required")

@@ -3,10 +3,10 @@
 import Foundation
 import os
 
-/// Single-winner completion gate that adjudicates monotonic deadline expiry
-/// and completion ownership atomically under one lock.
+/// Single-winner completion gate that samples a single monotonic clock inside
+/// the completion lock for every transition (completion, cancellation, timeout).
 public final class WebEidCompletionGate: Sendable {
-  /// Atomic decision when a worker attempts to complete or hand off.
+  /// Atomic decision when claiming completion or cancellation.
   public enum Decision: Equatable, Sendable {
     case alreadyClaimed
     case proceed(remainingSeconds: TimeInterval)
@@ -15,9 +15,10 @@ public final class WebEidCompletionGate: Sendable {
 
   private static let attosecondsPerSecond = 1e18
 
-  /// Monotonic deadline for the operation.
+  /// Absolute monotonic deadline for the operation.
   public let deadline: ContinuousClock.Instant
 
+  private let nowProvider: @Sendable () -> ContinuousClock.Instant
   private let finished = OSAllocatedUnfairLock(initialState: false)
 
   /// Whether any outcome has already claimed this gate.
@@ -28,36 +29,53 @@ public final class WebEidCompletionGate: Sendable {
   /// Creates a completion gate expiring at `deadline`.
   public init(deadline: ContinuousClock.Instant) {
     self.deadline = deadline
+    self.nowProvider = { .now }
   }
 
-  /// Remaining seconds until `deadline` at `now` (may be negative after expiry).
-  public func remainingSeconds(at now: ContinuousClock.Instant = .now) -> TimeInterval {
-    let components = now.duration(to: deadline).components
-    return TimeInterval(components.seconds)
-      + TimeInterval(components.attoseconds) / Self.attosecondsPerSecond
+  /// Creates a completion gate with a deterministic clock for unit testing.
+  internal init(
+    deadline: ContinuousClock.Instant,
+    now: @escaping @Sendable () -> ContinuousClock.Instant
+  ) {
+    self.deadline = deadline
+    self.nowProvider = now
   }
 
-  /// Atomically adjudicates deadline expiry and completion ownership together.
-  ///
-  /// When `now >= deadline` and the gate is unclaimed, marks the gate finished
-  /// and returns `.timedOut` so late provider errors or delayed timers cannot
-  /// emit `userCancelled` or `nativeFatal` after the deadline.
-  public func claimIfWithinDeadline(now: ContinuousClock.Instant = .now) -> Decision {
+  /// Remaining seconds until `deadline` using the gate's monotonic clock.
+  public func remainingSeconds() -> TimeInterval {
+    remainingSeconds(at: nowProvider())
+  }
+
+  /// Atomically adjudicates monotonic deadline expiry and completion ownership
+  /// together, sampling the clock inside the lock.
+  public func claimIfWithinDeadline() -> Decision {
     finished.withLock { already -> Decision in
       guard !already else { return .alreadyClaimed }
       already = true
-      let remaining = self.remainingSeconds(at: now)
+      let remaining = self.remainingSeconds(at: self.nowProvider())
       guard remaining > 0 else { return .timedOut }
       return .proceed(remainingSeconds: remaining)
     }
   }
 
-  /// Atomically claims completion on timeout or explicit cancellation.
-  public func claimTerminal() -> Bool {
+  /// Atomically adjudicates an explicit cancellation against `deadline` inside
+  /// the lock so a late cancellation after expiry still delivers `.timedOut`.
+  public func claimCancellation() -> Decision {
+    claimIfWithinDeadline()
+  }
+
+  /// Atomically claims timeout completion if no prior outcome won the gate.
+  public func claimTimeout() -> Bool {
     finished.withLock { already -> Bool in
       guard !already else { return false }
       already = true
       return true
     }
+  }
+
+  private func remainingSeconds(at instant: ContinuousClock.Instant) -> TimeInterval {
+    let components = instant.duration(to: deadline).components
+    return TimeInterval(components.seconds)
+      + TimeInterval(components.attoseconds) / Self.attosecondsPerSecond
   }
 }

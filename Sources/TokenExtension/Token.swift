@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
 
 import CardCore
+import CryptoKit
 import CryptoTokenKit
 import Foundation
 import Security
@@ -50,6 +51,10 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
   /// certificate the prime read: the leaf is public and unchanging, so
   /// the signature never spends its field re-reading EF.4331 to get it.
   internal let leafPublicKey: SecKey
+
+  /// SHA-256 hash of the authentication leaf certificate DER bytes, bound into
+  /// iOS Web eID fresh-PIN confirmation receipts.
+  internal let leafCertificateSHA256: Data
 
   /// What this card must be unsealed with before it answers.
   ///
@@ -131,6 +136,7 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     let material = try Self.validatedReaderMaterial(from: smartCard)
     self.keyProfile = material.profile
     self.leafPublicKey = material.publicKey
+    self.leafCertificateSHA256 = Data(SHA256.hash(data: material.identity.leafDER))
     self.signKeyProfile = material.signProfile
     self.signLeafPublicKey = material.signPublicKey
     self.unsealing = material.unsealing
@@ -202,6 +208,7 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
   ) throws {
     self.keyProfile = material.profile
     self.leafPublicKey = material.publicKey
+    self.leafCertificateSHA256 = Data(SHA256.hash(data: material.identity.leafDER))
     self.signKeyProfile = nil
     self.signLeafPublicKey = nil
     self.unsealing = material.unsealing

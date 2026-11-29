@@ -11,20 +11,26 @@ extension Pin1Memory {
   public func recordReaderInsertion(serial: ChipSerial) -> ReaderInsertion {
     storage.withLock { current in
       current.entries[serial] = nil
+      current.leasedCandidates = current.leasedCandidates.filter { _, entry in
+        entry.serial != serial
+      }
       let next = (current.readerGenerations[serial] ?? 0) &+ 1
       current.readerGenerations[serial] = next
       return ReaderInsertion(generation: next)
     }
   }
 
-  /// Drops this card's value and invalidates its generation only when
+  /// Drops this card's values and invalidates its generation only when
   /// `insertion` is still the latest physical reader insertion for `serial`,
   /// rejecting both delayed callbacks from prior insertions and late commits
-  /// prepared before removal.
+  /// prepared before or after removal.
   public func clear(serial: ChipSerial, forReaderInsertion insertion: ReaderInsertion) {
     storage.withLock { current in
       guard current.readerGenerations[serial] == insertion.generation else { return }
       current.entries[serial] = nil
+      current.leasedCandidates = current.leasedCandidates.filter { _, entry in
+        entry.serial != serial
+      }
       current.readerGenerations[serial] = insertion.generation &+ 1
     }
   }
@@ -36,14 +42,21 @@ extension Pin1Memory {
     }
   }
 
-  /// Stages a typed, unverified PIN for `serial`, optionally bound exclusively
-  /// to one Web eID ceremony `leaseID`.
+  /// Whether `serial` holds a staged unleased candidate (pure query, no mutation).
+  public func holdsUnleasedCandidate(serial: ChipSerial) -> Bool {
+    storage.withLock { current in
+      current.entries[serial]?.isCandidate == true
+    }
+  }
+
+  /// Stages a single-use leased PIN candidate in storage separate from mTLS
+  /// `accepted` entries so a Web eID ceremony never evicts an accepted mTLS PIN.
   @discardableResult
-  public func stageCandidate(
+  public func stageLeasedCandidate(
     digits: String,
     serial: ChipSerial,
     operationID: UUID,
-    leaseID: UUID?
+    leaseID: UUID
   ) -> Bool {
     guard
       let store = CredentialDigits.validated(
@@ -55,56 +68,89 @@ extension Pin1Memory {
       return false
     }
     storage.withLock { current in
-      Self.dropCandidates(in: &current.entries, except: serial)
-      current.entries[serial] = Entry(
-        digits: store,
-        state: .candidate(operationID: operationID, leaseID: leaseID)
+      current.leasedCandidates[leaseID] = LeasedEntry(
+        serial: serial,
+        operationID: operationID,
+        digits: store
       )
     }
     return true
   }
 
-  /// Whether `serial` holds a staged candidate matching `leaseID` exactly.
-  public func holdsCandidate(serial: ChipSerial, leaseID: UUID?) -> Bool {
+  /// Whether `serial` holds a staged leased candidate bound to `leaseID`
+  /// (pure query, never mutating other cards' entries).
+  public func holdsLeasedCandidate(serial: ChipSerial, leaseID: UUID) -> Bool {
     storage.withLock { current in
-      Self.dropCandidates(in: &current.entries, except: serial)
-      guard
-        let entry = current.entries[serial],
-        case .candidate(_, let storedLeaseID) = entry.state
-      else {
-        return false
-      }
-      return storedLeaseID == leaseID
+      current.leasedCandidates[leaseID]?.serial == serial
     }
   }
 
-  /// Atomically claims and removes a single-use candidate bound to `leaseID`
-  /// so no other operation on the same card can observe or reuse it.
-  public func takeCandidate(serial: ChipSerial, leaseID: UUID) -> Pin1? {
+  /// Atomically claims and removes the single-use candidate bound to `leaseID`
+  /// without disturbing any accepted mTLS PIN stored for the same card.
+  public func takeLeasedCandidate(serial: ChipSerial, leaseID: UUID) -> Pin1? {
     let copy: ZeroizingDigitStore? = storage.withLock { current in
       guard
-        let entry = current.entries[serial],
-        case .candidate(_, let storedLeaseID) = entry.state,
-        storedLeaseID == leaseID
+        let entry = current.leasedCandidates[leaseID],
+        entry.serial == serial
       else {
         return nil
       }
-      current.entries[serial] = nil
+      current.leasedCandidates[leaseID] = nil
       return ZeroizingDigitStore(bytes: entry.digits.bytes)
     }
     guard let copy else { return nil }
     return Pin1(owning: copy)
   }
 
-  /// Drops any leased candidates whose lease no longer matches `activeLeaseID`.
-  public func purgeCandidates(notMatchingLeaseID activeLeaseID: UUID?) {
+  /// Copies `pin` for acceptance by `owner` after VERIFY (non-reader convenience).
+  public func acceptance(
+    of pin: borrowing Pin1,
+    serial: ChipSerial,
+    after probe: RetryProbeOutcome,
+    owner: Owner
+  ) -> Acceptance? {
+    acceptance(
+      of: pin,
+      boundTo: AcceptanceTarget(serial: serial, owner: owner, readerInsertion: nil),
+      after: probe,
+      pristineAllowance: RetryCount.pristineAllowance
+    )
+  }
+
+  /// Copies `pin` for acceptance by `owner` after VERIFY under `pristineAllowance`.
+  public func acceptance(
+    of pin: borrowing Pin1,
+    serial: ChipSerial,
+    after probe: RetryProbeOutcome,
+    pristineAllowance: UInt8,
+    owner: Owner
+  ) -> Acceptance? {
+    acceptance(
+      of: pin,
+      boundTo: AcceptanceTarget(serial: serial, owner: owner, readerInsertion: nil),
+      after: probe,
+      pristineAllowance: pristineAllowance
+    )
+  }
+
+  /// Copies `pin` for acceptance by `owner` before a PIN-opened channel consumes it.
+  public func acceptance(
+    of pin: borrowing Pin1,
+    serial: ChipSerial,
+    owner: Owner
+  ) -> Acceptance {
+    acceptance(
+      of: pin,
+      boundTo: AcceptanceTarget(serial: serial, owner: owner, readerInsertion: nil)
+    )
+  }
+
+  /// Drops leased candidates whose lease is no longer active, preserving both
+  /// active leased candidates and any accepted mTLS PINs.
+  public func purgeLeasedCandidates(keeping activeLeaseIDs: Set<UUID>) {
     storage.withLock { current in
-      current.entries = current.entries.filter { _, entry in
-        guard case .candidate(_, let storedLeaseID) = entry.state else {
-          return true
-        }
-        guard let storedLeaseID else { return true }
-        return storedLeaseID == activeLeaseID
+      current.leasedCandidates = current.leasedCandidates.filter { leaseID, _ in
+        activeLeaseIDs.contains(leaseID)
       }
     }
   }

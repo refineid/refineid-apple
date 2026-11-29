@@ -30,6 +30,7 @@ internal struct EstonianDocumentNumberSmFallbackTests {
   private static let endOfFileStatus = EstonianEidTestFixture.status(.endOfFile)
   private static let wrongOffsetStatus = EstonianEidTestFixture.status(.wrongParametersP1P2)
   private static let securityErrorStatus = EstonianEidTestFixture.status(.securityNotSatisfied)
+  private static let trailingProbeResponseIndex = 5
 
   private static func makeCommands() throws -> FallbackCommands {
     let selectApp = CommandApdu.selectApplication(.fineidApplication).encoded
@@ -87,6 +88,7 @@ internal struct EstonianDocumentNumberSmFallbackTests {
   }
 
   private static func makeSecureMessagingChannel(
+    trailingStatus: Data,
     fault: SecureMessagingMirrorCard.Fault
   ) throws -> SecureMessagingChannel {
     let docBytes = Data(EstonianEidTestFixture.syntheticDocNumber2025.utf8)
@@ -99,7 +101,7 @@ internal struct EstonianDocumentNumberSmFallbackTests {
         (payload: Data(), statusWord: Self.endOfFileStatus),
         (payload: Data(), statusWord: Self.endOfFileStatus),
         (payload: docBytes, statusWord: Self.successStatus),
-        (payload: Data(), statusWord: Self.endOfFileStatus),
+        (payload: Data(), statusWord: trailingStatus),
         (payload: Data(), statusWord: Self.successStatus),
       ],
       fault: fault
@@ -162,13 +164,22 @@ internal struct EstonianDocumentNumberSmFallbackTests {
 
   @Test
   internal func estonian2025DocumentNumberFallbackWorksOverAuthenticatedSecureMessaging() throws {
-    let channel = try Self.makeSecureMessagingChannel(fault: .honest)
-    let operations = CardOperations(channel: channel, numbering: .estonian2025)
-    let number = try operations.readEstonian2025DocumentNumber()
-    #expect(number.value == EstonianEidTestFixture.syntheticDocNumber2025)
+    for trailingStatus in [Self.endOfFileStatus, Self.wrongOffsetStatus] {
+      let channel = try Self.makeSecureMessagingChannel(
+        trailingStatus: trailingStatus,
+        fault: .honest
+      )
+      let operations = CardOperations(channel: channel, numbering: .estonian2025)
+      let number = try operations.readEstonian2025DocumentNumber()
+      #expect(number.value == EstonianEidTestFixture.syntheticDocNumber2025)
+    }
 
-    // Unauthenticated (tampered MAC) response over SM must fail closed.
-    let tamperedChannel = try Self.makeSecureMessagingChannel(fault: .tamperedMac)
+    // Corrupting ONLY the trailing EOF probe's MAC (after selection and the
+    // exact 9-byte read succeed honestly) must fail closed.
+    let tamperedChannel = try Self.makeSecureMessagingChannel(
+      trailingStatus: Self.endOfFileStatus,
+      fault: .tamperedMacAt(responseIndex: Self.trailingProbeResponseIndex)
+    )
     let tamperedOps = CardOperations(channel: tamperedChannel, numbering: .estonian2025)
     #expect(throws: SecureMessagingChannel.Failure.self) {
       _ = try tamperedOps.readEstonian2025DocumentNumber()

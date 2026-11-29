@@ -125,7 +125,7 @@ extension WebEidCrypto {
   }
 
   /// Converts a `SecKeyCreateSignature` output (X9.62 DER for ECDSA, raw
-  /// PKCS#1 v1.5 for RSA) into the raw signature bytes Web eID expects.
+  /// PKCS#1 v1.5 or PSS octets for RSA) into the raw signature bytes Web eID expects.
   public static func rawSignature(
     fromSecKeySignature signature: Data,
     profile: CardKeyProfile

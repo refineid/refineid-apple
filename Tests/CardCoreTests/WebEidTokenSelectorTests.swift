@@ -202,4 +202,50 @@ internal struct WebEidTokenSelectorTests {
       ) == .nativeFatal
     )
   }
+
+  @Test("Error disposition walks wrapped NSError chains with explicit security precedence")
+  internal func errorDispositionWalksUnderlyingErrorChains() {
+    let wrappedCancel = NSError(
+      domain: NSOSStatusErrorDomain,
+      code: Int(errSecInternalComponent),
+      userInfo: [
+        NSUnderlyingErrorKey: NSError(
+          domain: TKError.errorDomain,
+          code: TKError.Code.canceledByUser.rawValue
+        )
+      ]
+    )
+    #expect(WebEidTokenErrorDisposition.classify(wrappedCancel) == .userCancelled)
+
+    let wrappedMissing = NSError(
+      domain: NSOSStatusErrorDomain,
+      code: Int(errSecInternalComponent),
+      userInfo: [
+        NSUnderlyingErrorKey: NSError(
+          domain: TKError.errorDomain,
+          code: TKError.Code.tokenNotFound.rawValue
+        )
+      ]
+    )
+    #expect(WebEidTokenErrorDisposition.classify(wrappedMissing) == .fallbackToApp)
+
+    // Explicit PIN refusal takes precedence over any cancellation or fallback in the chain.
+    let authFailureOverCancel = NSError(
+      domain: NSOSStatusErrorDomain,
+      code: Int(errSecUserCanceled),
+      userInfo: [
+        NSMultipleUnderlyingErrorsKey: [
+          NSError(
+            domain: TKError.errorDomain,
+            code: TKError.Code.authenticationFailed.rawValue
+          ),
+          NSError(
+            domain: NSOSStatusErrorDomain,
+            code: Int(errSecItemNotFound)
+          ),
+        ]
+      ]
+    )
+    #expect(WebEidTokenErrorDisposition.classify(authFailureOverCancel) == .nativeFatal)
+  }
 }

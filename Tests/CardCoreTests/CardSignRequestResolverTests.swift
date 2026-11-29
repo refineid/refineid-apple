@@ -191,4 +191,41 @@ internal struct CardSignRequestResolverTests {
       ) == nil
     )
   }
+
+  /// Every Web eID authentication key profile produces the exact card digest
+  /// that `WebEidFreshPinLease` binds to when resolved by the token extension.
+  @Test
+  internal func webEidSignedPayloadMatchesResolvedCardDigestAcrossAllProfiles() throws {
+    let origin = try #require(WebEidOrigin("https://tara.ria.ee"))
+    let nonce = "1234567890abcdef1234567890abcdef1234567890abcdef"
+    let profiles: [CardKeyProfile] = [.ecdsaP256, .ecdsaP384, .rsa2048, .rsa3072]
+    for profile in profiles {
+      let params = WebEidCrypto.authParameters(for: profile)
+      let payload = try #require(
+        WebEidCrypto.authenticationSignedPayload(
+          origin: origin,
+          challengeNonce: nonce,
+          hashFunction: params.hashFunction
+        )
+      )
+      let expectedDigest = try #require(
+        WebEidCrypto.authenticationDigest(
+          origin: origin,
+          challengeNonce: nonce,
+          hashFunction: params.hashFunction
+        )
+      )
+      let secKeyAlg = try #require(WebEidCrypto.secKeyAuthenticationAlgorithm(for: params))
+      let resolved = try #require(
+        CardSignRequestResolver.resolve(algorithm: secKeyAlg, input: payload, profile: profile)
+      )
+      #expect(resolved.digest == expectedDigest)
+      let lease = WebEidFreshPinLease(
+        leaseID: UUID(),
+        signingDigest: expectedDigest,
+        expiresAt: Date().addingTimeInterval(WebEidValues.defaultUserInteractionTimeoutSeconds)
+      )
+      #expect(lease.matches(signingDigest: resolved.digest))
+    }
+  }
 }

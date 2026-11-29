@@ -21,6 +21,7 @@ internal enum WebEidTestCertificateFactory {
     internal let keyUsageByte: UInt8?
     internal let keyUsageUnusedBitsOverride: UInt8?
     internal let extendedKeyUsageOids: [String]
+    internal let rawExtraExtendedKeyUsageEntries: [Data]
     internal let includeEmptyExtendedKeyUsage: Bool
     internal let criticalExtendedKeyUsage: Bool
     internal let duplicateExtendedKeyUsage: Bool
@@ -33,6 +34,7 @@ internal enum WebEidTestCertificateFactory {
         keyUsageByte: keyUsageByte,
         keyUsageUnusedBitsOverride: nil,
         extendedKeyUsageOids: extendedKeyUsageOids,
+        rawExtraExtendedKeyUsageEntries: [],
         includeEmptyExtendedKeyUsage: false,
         criticalExtendedKeyUsage: false,
         duplicateExtendedKeyUsage: false
@@ -242,17 +244,21 @@ internal enum WebEidTestCertificateFactory {
         ])
       )
     }
-    if profile.includeEmptyExtendedKeyUsage || !profile.extendedKeyUsageOids.isEmpty {
+    if profile.includeEmptyExtendedKeyUsage
+      || !profile.extendedKeyUsageOids.isEmpty
+      || !profile.rawExtraExtendedKeyUsageEntries.isEmpty
+    {
       var ekuFields = [DerEncoder.objectIdentifier(SignOids.extendedKeyUsage)]
       if profile.criticalExtendedKeyUsage {
         ekuFields.append(DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanTrue])))
       }
+      let encodedPurposes =
+        profile.extendedKeyUsageOids.map { oid in DerEncoder.objectIdentifier(oid) }
+        + profile.rawExtraExtendedKeyUsageEntries
       ekuFields.append(
         DerEncoder.tlv(
           DerValues.tagOctetString,
-          DerEncoder.sequence(
-            profile.extendedKeyUsageOids.map { oid in DerEncoder.objectIdentifier(oid) }
-          )
+          DerEncoder.sequence(encodedPurposes)
         )
       )
       let ekuExtension = DerEncoder.sequence(ekuFields)
