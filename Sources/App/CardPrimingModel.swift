@@ -72,6 +72,11 @@
       allowsNearField = SupportedCardTransports.offersNearField
     }
 
+    /// Clears a stale NFC priming failure once a card is active in a reader.
+    internal func clearFailure() {
+      failure = nil
+    }
+
     /// Primes the card on the antenna from what the setup entry holds.
     ///
     /// The selected kind binds the entry to CAN or PIN 1. A personal

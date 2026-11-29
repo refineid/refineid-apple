@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-<!-- The iOS Safari Web Extension only relays public Web eID protocol messages
-     to the containing RefineID app over the shared App Group. It holds no
-     keychain, NFC, smart-card, or network entitlements of its own. -->
+<!-- The iOS Safari Web Extension relays Web eID protocol messages over the
+     shared App Group and can invoke Apple's system CryptoTokenKit PIN/NFC UI
+     for published RefineID auth tokens via `com.apple.token` only. It holds no
+     access to the app's private keychain group, NFC, or network. -->
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>group.fi.refineid.RefineID</string>
+	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>com.apple.token</string>
 	</array>
 </dict>
 </plist>

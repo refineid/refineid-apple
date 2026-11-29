@@ -48,13 +48,22 @@ internal struct SafariWebExtensionIOSConfigurationTests {
     )
   }
 
-  @Test("iOS Safari extension and app share only the Web eID App Group and handoff URL scheme")
+  @Test("iOS Safari extension and app share only the Web eID App Group and com.apple.token access")
   internal func iosEntitlementsAndURLScheme() throws {
     let extensionEntitlements = try Self.plist("Config/SafariExtension-iOS.entitlements")
-    #expect(Set(extensionEntitlements.keys) == ["com.apple.security.application-groups"])
+    #expect(
+      Set(extensionEntitlements.keys) == [
+        "com.apple.security.application-groups",
+        "keychain-access-groups",
+      ]
+    )
     #expect(
       extensionEntitlements["com.apple.security.application-groups"] as? [String]
         == [WebEidValues.appGroupIdentifier]
+    )
+    #expect(
+      extensionEntitlements["keychain-access-groups"] as? [String]
+        == ["com.apple.token"]
     )
 
     let appEntitlements = try Self.plist("Config/RefineID-iOS.entitlements")

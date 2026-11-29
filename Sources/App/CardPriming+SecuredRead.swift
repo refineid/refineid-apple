@@ -85,11 +85,20 @@
       operations: CardOperations
     ) throws -> Identity {
       let certificate = try operations.readCertificate(.authentication)
+      #if os(iOS)
+        OperationPhaseTrace.mark("priming-read-cert-ok")
+      #endif
       let activationCheck = try Self.activationCheck(
         certificate: certificate,
         operations: operations
       )
+      #if os(iOS)
+        OperationPhaseTrace.mark("priming-read-activation-ok")
+      #endif
       let serials = try operations.readCardIdentitySerials()
+      #if os(iOS)
+        OperationPhaseTrace.mark("priming-read-serials-ok")
+      #endif
       let instance = TokenInstanceID(printedSerial: serials.printedSerial)
       guard SecCertificateCreateWithData(nil, certificate as CFData) != nil else {
         throw Failure.certificateUnreadable

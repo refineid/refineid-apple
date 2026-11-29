@@ -10,6 +10,8 @@ import Foundation
 public enum WebEidDebugTraceEvent: Equatable, Sendable {
   case bridgeWriteFailed(action: Action)
   case iosHandoff(action: Action)
+  case iosSecKeyAuth(errorCode: WebEidErrorCode?)
+  case iosSecKeyFallback
   case missingPayload
   case parseFailed(code: WebEidErrorCode?)
   case pollDelivered(action: Action, errorCode: WebEidErrorCode?)
@@ -34,6 +36,13 @@ public enum WebEidDebugTraceEvent: Equatable, Sendable {
 
     case .iosHandoff(let action):
       "\(action.rawValue) -> ios-handoff"
+
+    case .iosSecKeyAuth(let errorCode):
+      errorCode.map { "web-eid:authenticate -> ios-seckey-error:\($0.rawValue)" }
+        ?? "web-eid:authenticate -> ios-seckey-ok"
+
+    case .iosSecKeyFallback:
+      "web-eid:authenticate -> ios-seckey-fallback"
 
     case .missingPayload:
       "missing-payload -> invalid-argument"

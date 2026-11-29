@@ -6,13 +6,12 @@ import Foundation
 
 /// The PIN1 prompt for a signing operation.
 ///
-/// CryptoTokenKit presents the system secure-entry UI and sets
-/// `password`; `finish()` captures it for the matching `sign`, which
-/// verifies PIN1 and runs the signature in one card session. Capturing
-/// here rather than verifying here keeps VERIFY and the signature in a
-/// single transport scope, so the card's PIN state cannot lapse between
-/// them.
-internal final class Pin1AuthOperation: TKTokenPasswordAuthOperation {
+/// CryptoTokenKit presents the system numeric smart-card PIN UI and sets
+/// `pin`; `finish()` captures it for the matching `sign`, which verifies
+/// PIN1 and runs the signature in one card session. Leaving `apduTemplate`
+/// nil keeps VERIFY and the signature in a single transport scope, so the
+/// card's PIN state cannot lapse between them.
+internal final class Pin1AuthOperation: TKTokenSmartCardPINAuthOperation {
   /// The constraint marker the published signing key carries for signing.
   ///
   /// CryptoTokenKit stores it against the key and hands it back in
@@ -51,6 +50,7 @@ internal final class Pin1AuthOperation: TKTokenPasswordAuthOperation {
     self.capture = capture
     self.onCancel = onCancel
     super.init()
+    configureNumericPinFormat()
   }
 
   // CryptoTokenKit never archives a live auth operation, so decoding one
@@ -63,15 +63,23 @@ internal final class Pin1AuthOperation: TKTokenPasswordAuthOperation {
     }
     self.onCancel = nil
     super.init(coder: coder)
+    configureNumericPinFormat()
   }
 
   override internal func finish() throws {
-    guard let pin = password, !pin.isEmpty else {
+    guard let enteredPin = pin, !enteredPin.isEmpty else {
       throw TKError(.authenticationFailed)
     }
     isFinished = true
     TokenLog.notice("pinAuth: completed correlation=\(correlationID)")
-    capture(pin)
+    capture(enteredPin)
+  }
+
+  private func configureNumericPinFormat() {
+    pinFormat.charset = .numeric
+    pinFormat.minPINLength = Pin1.minimumDigitCount
+    pinFormat.maxPINLength = Pin1.maximumDigitCount
+    apduTemplate = nil
   }
 
   deinit {

@@ -724,7 +724,8 @@ private func inspectReleaseArchive(_ archive: URL) {
       "com.apple.security.application-groups",
     ])
     let safariAllowed = signingEntitlements.union([
-      "com.apple.security.application-groups"
+      "com.apple.security.application-groups",
+      "keychain-access-groups",
     ])
     entitlementRules = bundles.map { bundle in
       if bundle == layout.app {
@@ -735,7 +736,11 @@ private func inspectReleaseArchive(_ archive: URL) {
         )
       }
       if layout.hasSafari && bundle == layout.safariBundle {
-        return (bundle, safariAllowed, ["com.apple.security.application-groups"])
+        return (
+          bundle,
+          safariAllowed,
+          ["com.apple.security.application-groups", "keychain-access-groups"]
+        )
       }
       return (bundle, tokenAllowed, ["keychain-access-groups"])
     }
@@ -764,6 +769,17 @@ private func inspectReleaseArchive(_ archive: URL) {
         releaseFail(
           "\(rule.bundle.path): application-groups entitlement must contain only "
             + "group.fi.refineid.RefineID"
+        )
+      }
+    }
+    if layout.platform != "macOS", layout.hasSafari, rule.bundle == layout.safariBundle {
+      guard
+        let keychainGroups = entitlements["keychain-access-groups"] as? [String],
+        keychainGroups == ["com.apple.token"]
+      else {
+        releaseFail(
+          "\(rule.bundle.path): iOS Safari extension keychain-access-groups must contain only "
+            + "com.apple.token"
         )
       }
     }

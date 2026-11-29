@@ -149,6 +149,9 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
       tokenDriver: tokenDriver
     )
     delegate = self
+    // A newly inserted reader card never inherits a cached PIN 1 from a prior
+    // insertion or contactless session.
+    Pin1Memory.shared.clearAccepted(serial: chipSerial)
     observeSlotState(of: smartCard)
     TokenLog.info(
       "Token.init(reader): id=\(tokenID) profile=\(String(describing: material.profile))"

@@ -134,7 +134,7 @@ extension CardCredentialsView {
           EmptyView()
         }
         #if REFINEID_LOCAL_CARD
-          if let failure = primingModel.failure {
+          if mode != .readerIdentity, let failure = primingModel.failure {
             CredentialOutcomeText(message: failure, tone: .failure)
               .accessibilityIdentifier("primeFailureMessage")
           }

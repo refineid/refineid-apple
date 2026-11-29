@@ -163,6 +163,11 @@ extension CardCredentialsView {
         }
         .task(id: readerHolderReadKey) {
           readerHolders = await readerModel?.holderNames() ?? []
+          #if REFINEID_LOCAL_CARD
+            if !readerHolders.isEmpty {
+              primingModel.clearFailure()
+            }
+          #endif
         }
         .modifier(
           SafariWebEidExtensionStatus.Observer(

@@ -134,11 +134,38 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
       return
     }
     let timeoutSeconds = Self.clampedTimeout(from: message)
+    dispatchInteractive(
+      command: command,
+      timeoutSeconds: timeoutSeconds,
+      tabId: message["tabId"] as? Int,
+      context: context
+    )
+  }
+
+  private func dispatchInteractive(
+    command: WebEidCommand,
+    timeoutSeconds: TimeInterval,
+    tabId: Int?,
+    context: NSExtensionContext
+  ) {
     #if os(iOS)
-      forwardToContainingApp(
+      if case .authenticate(let origin, let challengeNonce, _) = command {
+        Self.authenticateWithNativeTokenOrFallback(
+          IOSTokenAuthRequest(
+            command: command,
+            origin: origin,
+            challengeNonce: challengeNonce,
+            timeoutSeconds: timeoutSeconds,
+            tabId: tabId,
+            extensionContext: context
+          )
+        )
+        return
+      }
+      Self.forwardToContainingApp(
         command: command,
         timeoutSeconds: timeoutSeconds,
-        tabId: message["tabId"] as? Int,
+        tabId: tabId,
         context: context
       )
     #else
