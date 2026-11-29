@@ -317,8 +317,7 @@
     };
 
     const abortReplaced = () => {
-      finished = true;
-      cleanup();
+      cancel("cancelled");
     };
 
     activeHandoffAbort = abortReplaced;

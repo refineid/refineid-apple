@@ -10,6 +10,10 @@
 
   /// Edge-case coverage for external cancellation and App Group write failure.
   extension IOSWebEidCoordinatorTests {
+    private final class CoordinatorBox: @unchecked Sendable {
+      var coordinator: IOSWebEidCoordinator?
+    }
+
     @Test("Safari cancellation marker aborts claimed prompt without touching the card")
     internal func externalCancellationAbortsClaimedSession() throws {
       let (dir, store) = try Self.makeTempBridgeStore()
@@ -67,7 +71,7 @@
       }
     }
 
-    @Test("Safari cancellation during execution suppresses response delivery")
+    @Test("Safari cancellation during execution latches false and suppresses response delivery")
     internal func midExecutionCancellationSuppressesResponse() async throws {
       let (dir, store) = try Self.makeTempBridgeStore()
       defer { try? FileManager.default.removeItem(at: dir) }
@@ -76,15 +80,20 @@
       #expect(store.writeRequest(request))
 
       let payload = Self.makeSampleAuthPayload()
+      let box = CoordinatorBox()
       let coordinator = Self.makeCoordinator(
         store: store,
         notifyResponse: { _ = () },
         executor: { _, _, _, _, shouldContinue in
           _ = store.writeCancellation(nonce: request.nonce)
+          await MainActor.run {
+            box.coordinator?.checkExternalCancellation()
+          }
           #expect(!shouldContinue())
           return .success(payload)
         }
       )
+      box.coordinator = coordinator
 
       #expect(coordinator.handleOpenURL(WebEidValues.iosLaunchURL(nonce: request.nonce)))
       coordinator.submit(pin: Fixtures.syntheticPin1, cardAccessNumber: nil, transport: .nearField)

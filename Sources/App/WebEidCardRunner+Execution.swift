@@ -156,8 +156,8 @@ extension WebEidCardRunner {
       operations,
       resolved: resolved,
       digest: digest,
-      params: params,
-      pin: pin
+      pin: pin,
+      shouldContinue: policy.shouldContinue
     )
   }
 
@@ -229,7 +229,8 @@ extension WebEidCardRunner {
       operations,
       resolved: resolved,
       request: request,
-      pin: pin
+      pin: pin,
+      shouldContinue: policy.shouldContinue
     )
   }
 
@@ -237,12 +238,16 @@ extension WebEidCardRunner {
     _ operations: CardOperations,
     resolved: ResolvedCertificate,
     digest: Data,
-    params: WebEidCrypto.AuthParameters,
-    pin: consuming Pin1
+    pin: consuming Pin1,
+    shouldContinue: () -> Bool
   ) -> Result<WebEidResponsePayload, WebEidCardFailure> {
+    let params = WebEidCrypto.authParameters(for: resolved.profile)
     do {
       if operations.channelPin != .pin1 {
         try operations.verifyPin1(pin.consumeForSingleTransmission())
+      }
+      guard shouldContinue() else {
+        return .failure(.cardError)
       }
       let rawSignature = try operations.computeAuthenticationSignature(
         overDigest: digest,
@@ -277,7 +282,8 @@ extension WebEidCardRunner {
     _ operations: CardOperations,
     resolved: ResolvedCertificate,
     request: WebEidCommand.SignRequest,
-    pin: consuming Pin2
+    pin: consuming Pin2,
+    shouldContinue: () -> Bool
   ) -> Result<WebEidResponsePayload, WebEidCardFailure> {
     let supportedHashes = WebEidCrypto.supportedSigningAlgorithms(for: resolved.profile)
       .map(\.hashFunction)
@@ -295,6 +301,9 @@ extension WebEidCardRunner {
       }
       if !openedByPin2 {
         try operations.verifyPin2(pin.consumeForSingleTransmission())
+      }
+      guard shouldContinue() else {
+        return .failure(.cardError)
       }
       let rawSignature = try operations.computeQualifiedSignature(
         overDigest: request.hash,

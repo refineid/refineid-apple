@@ -68,6 +68,7 @@
     internal let notifyResponse: () -> Void
     internal var expiryTask: Task<Void, Never>?
     internal var executionTask: Task<Void, Never>?
+    internal var activeLatch: CancellationLatch?
 
     private let primedContextProvider: PrimedContextProvider
     private var cancelNotificationToken: Int32 = Constants.uninitializedToken
@@ -194,7 +195,10 @@
     internal func checkExternalCancellation() {
       guard case .prompting(let session) = phase else { return }
       guard store.isCancelled(nonce: session.request.nonce) else { return }
-      store.removeCancellation(nonce: session.request.nonce)
+      activeLatch?.trip()
+      if !session.isBusy {
+        store.removeCancellation(nonce: session.request.nonce)
+      }
       expiryTask?.cancel()
       expiryTask = nil
       // Leave executionTask non-nil until the task drains so a successor cannot race it.
@@ -204,6 +208,7 @@
 
     /// Cancels the active request and delivers `ERR_WEBEID_USER_CANCELLED`.
     internal func cancel() {
+      activeLatch?.trip()
       expiryTask?.cancel()
       expiryTask = nil
       // Leave executionTask non-nil until the task drains so a successor cannot race it.

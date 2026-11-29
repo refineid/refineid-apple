@@ -172,8 +172,11 @@
       context: NSExtensionContext
     ) {
       let store = WebEidBridgeStore.shared
-      let binding = store.readHandoffBinding(nonce: nonce)
-      if let binding, !Self.bindingMatches(binding, message: message) {
+      guard let binding = store.readHandoffBinding(nonce: nonce) else {
+        Self.complete(context, dictionary: ["cancelled": true])
+        return
+      }
+      guard Self.bindingMatches(binding, message: message) else {
         Self.complete(
           context,
           dictionary: WebEidError(
@@ -190,11 +193,7 @@
       store.removeHandoffBinding(nonce: nonce)
       _ = store.takeResponse(nonce: nonce)
       notify_post(WebEidValues.cancelNotification)
-      var reply: [String: Any] = ["cancelled": true]
-      if let binding {
-        reply["handoffAction"] = binding.action
-      }
-      Self.complete(context, dictionary: reply)
+      Self.complete(context, dictionary: ["cancelled": true, "handoffAction": binding.action])
     }
   }
 

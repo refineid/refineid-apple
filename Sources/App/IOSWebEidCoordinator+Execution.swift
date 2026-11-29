@@ -7,6 +7,23 @@
 
   /// Card execution and failure handling for ``IOSWebEidCoordinator``.
   extension IOSWebEidCoordinator {
+    internal final class CancellationLatch: @unchecked Sendable {
+      private let lock = NSLock()
+      private var cancelled = false
+
+      internal var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+      }
+
+      internal func trip() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
+      }
+    }
+
     /// Runs the active Web eID command against the card over `transport`.
     internal func submit(
       pin: String?,
@@ -28,8 +45,12 @@
       let canToOffer = transport == .nearField ? cardAccessNumber : nil
       let runExecutor = executor
       let bridgeStore = store
+      let latch = CancellationLatch()
+      activeLatch = latch
       let shouldContinue: @Sendable () -> Bool = {
-        Date() < request.expiresAt && !bridgeStore.isCancelled(nonce: request.nonce)
+        !latch.isCancelled
+          && Date() < request.expiresAt
+          && !bridgeStore.isCancelled(nonce: request.nonce)
       }
       executionTask = Task { [weak self] in
         let result = await runExecutor(
@@ -42,6 +63,13 @@
         let completedAt = Date()
         guard let self else { return }
         executionTask = nil
+        if activeLatch === latch {
+          activeLatch = nil
+        }
+        if latch.isCancelled || store.isCancelled(nonce: request.nonce) {
+          store.removeCancellation(nonce: request.nonce)
+          return
+        }
         guard !Task.isCancelled else { return }
         handleExecutionResult(
           result,
@@ -57,6 +85,7 @@
       session: ActiveSession,
       showNotice: String?
     ) {
+      activeLatch?.trip()
       expiryTask?.cancel()
       expiryTask = nil
       // Leave executionTask non-nil until the task drains so a successor cannot race it.
