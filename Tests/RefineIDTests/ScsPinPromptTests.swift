@@ -26,51 +26,63 @@
 
     private static let sampleDigest = String(repeating: "a1b2c3d4", count: 8)
 
+    private static let defaultLabels = ExpectedLabels(
+      basic: "Enter Basic PIN 1",
+      signature: "Enter Signature PIN 2",
+      sign: "Sign",
+      logIn: "Log in",
+      cancel: "Cancel",
+      loginAction: "Action: Log in",
+      signAction: "Action: Sign document",
+      loggingInAs: "Logging in as: Matti Meikäläinen",
+      signingAs: "Signing as: Matti Meikäläinen",
+      digestPrefix: "Digest (SHA-256): "
+    )
+
+    private static let labelsByLanguage: [String: ExpectedLabels] = [
+      "fi": ExpectedLabels(
+        basic: "Syötä perustunnusluku 1",
+        signature: "Syötä allekirjoitustunnusluku 2",
+        sign: "Allekirjoita",
+        logIn: "Kirjaudu",
+        cancel: "Peruuta",
+        loginAction: "Toiminto: Kirjautuminen",
+        signAction: "Toiminto: Asiakirjan allekirjoitus",
+        loggingInAs: "Kirjautujana: Matti Meikäläinen",
+        signingAs: "Allekirjoittajana: Matti Meikäläinen",
+        digestPrefix: "Tiiviste (SHA-256): "
+      ),
+      "sv": ExpectedLabels(
+        basic: "Ange grund PIN 1",
+        signature: "Ange signaturkod 2",
+        sign: "Underteckna",
+        logIn: "Logga in",
+        cancel: "Avbryt",
+        loginAction: "Åtgärd: Inloggning",
+        signAction: "Åtgärd: Dokumentunderskrift",
+        loggingInAs: "Loggar in som: Matti Meikäläinen",
+        signingAs: "Undertecknare: Matti Meikäläinen",
+        digestPrefix: "Kontrollsumma (SHA-256): "
+      ),
+      "et": ExpectedLabels(
+        basic: "Sisesta põhi-PIN 1",
+        signature: "Sisesta allkirja-PIN 2",
+        sign: "Allkirjasta",
+        logIn: "Logi sisse",
+        cancel: "Loobu",
+        loginAction: "Toiming: sisselogimine",
+        signAction: "Toiming: dokumendi allkirjastamine",
+        loggingInAs: "Sisselogija: Matti Meikäläinen",
+        signingAs: "Allkirjastaja: Matti Meikäläinen",
+        digestPrefix: "Räsi (SHA-256): "
+      ),
+    ]
+
     private static func expected(for language: String) -> ExpectedLabels {
-      switch language {
-      case "fi":
-        ExpectedLabels(
-          basic: "Syötä perustunnusluku 1",
-          signature: "Syötä allekirjoitustunnusluku 2",
-          sign: "Allekirjoita",
-          logIn: "Kirjaudu",
-          cancel: "Peruuta",
-          loginAction: "Toiminto: Kirjautuminen",
-          signAction: "Toiminto: Asiakirjan allekirjoitus",
-          loggingInAs: "Kirjautujana: Matti Meikäläinen",
-          signingAs: "Allekirjoittajana: Matti Meikäläinen",
-          digestPrefix: "Tiiviste (SHA-256): "
-        )
-      case "sv":
-        ExpectedLabels(
-          basic: "Ange grund PIN 1",
-          signature: "Ange signaturkod 2",
-          sign: "Underteckna",
-          logIn: "Logga in",
-          cancel: "Avbryt",
-          loginAction: "Åtgärd: Inloggning",
-          signAction: "Åtgärd: Dokumentunderskrift",
-          loggingInAs: "Loggar in som: Matti Meikäläinen",
-          signingAs: "Undertecknare: Matti Meikäläinen",
-          digestPrefix: "Kontrollsumma (SHA-256): "
-        )
-      default:
-        ExpectedLabels(
-          basic: "Enter Basic PIN 1",
-          signature: "Enter Signature PIN 2",
-          sign: "Sign",
-          logIn: "Log in",
-          cancel: "Cancel",
-          loginAction: "Action: Log in",
-          signAction: "Action: Sign document",
-          loggingInAs: "Logging in as: Matti Meikäläinen",
-          signingAs: "Signing as: Matti Meikäläinen",
-          digestPrefix: "Digest (SHA-256): "
-        )
-      }
+      labelsByLanguage[language] ?? defaultLabels
     }
 
-    @Test(arguments: ["en", "fi", "sv"])
+    @Test(arguments: ["en", "fi", "sv", "et"])
     internal func localizedConsentDetailsAndTitles(language: String) throws {
       let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
       let bundle = try #require(Bundle(path: path))
@@ -108,7 +120,7 @@
     }
 
     #if FEATURE_SCS
-      @Test(arguments: ["en", "fi", "sv"])
+      @Test(arguments: ["en", "fi", "sv", "et"])
       internal func localizedAlertPresentsSecureFieldAndCancelsSheet(
         language: String
       ) async throws {

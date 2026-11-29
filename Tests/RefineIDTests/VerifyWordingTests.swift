@@ -12,12 +12,14 @@ import Testing
 @Suite
 internal struct VerifyWordingTests {
   private static let finnish = "fi"
+  private static let estonian = "et"
   private static let documentSigningTable = "DocumentSigning"
   private static let localizableTable = "Localizable"
   private static let compiledTableType = "strings"
   private static let verifyKeyPrefix = "verify."
   private static let authenticationStem = "todenn"
   private static let trustedListsTerm = "EU:n luotet"
+  private static let estonianTrustedListsTerm = "ELi usaldusnimekir"
 
   /// The keys of the main table that speak of verifying a document.
   private static let localizableVerifyKeys = [
@@ -53,15 +55,22 @@ internal struct VerifyWordingTests {
   /// How the baseline profiles' codes begin.
   private static let profileCodePrefix = "B-"
 
-  /// One compiled Finnish table of the app.
-  private static func finnishTable(_ name: String) throws -> [String: String] {
+  /// One compiled table of the app in `localization`.
+  private static func compiledTable(
+    _ name: String, localization: String
+  ) throws -> [String: String] {
     let path = try #require(
       Bundle.main.path(
         forResource: name, ofType: Self.compiledTableType, inDirectory: nil,
-        forLocalization: Self.finnish))
+        forLocalization: localization))
     let data = try Data(contentsOf: URL(filePath: path))
     return try #require(
       PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
+  }
+
+  /// One compiled Finnish table of the app.
+  private static func finnishTable(_ name: String) throws -> [String: String] {
+    try compiledTable(name, localization: Self.finnish)
   }
 
   @Test
@@ -85,6 +94,12 @@ internal struct VerifyWordingTests {
     for key in Self.trustedListKeys {
       let value = try #require(signing[key], "\(key) has no Finnish translation")
       #expect(value.contains(Self.trustedListsTerm), "\(key): \(value)")
+    }
+    let estonianSigning = try Self.compiledTable(
+      Self.documentSigningTable, localization: Self.estonian)
+    for key in Self.trustedListKeys {
+      let value = try #require(estonianSigning[key], "\(key) has no Estonian translation")
+      #expect(value.contains(Self.estonianTrustedListsTerm), "\(key): \(value)")
     }
   }
 

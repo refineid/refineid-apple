@@ -9,28 +9,37 @@ import Testing
 /// remote use on and no phone paired it asks for the phone's code.
 @Suite
 internal struct ReaderInstructionStringsTests {
-  /// The remote-use switch's name and states in Finnish, by key.
-  private static let remoteUseFinnish: [String: String] = [
-    "Remote Access": "Etäkäyttö",
-    "Off": "Pois",
-    "On": "Päällä",
-    "Phone connected": "Puhelin yhdistetty",
-    "Blocked: %@": "Estetty: %@",
-    "Bluetooth is off": "Bluetooth on pois päältä",
-    "Bluetooth is not allowed": "Bluetoothia ei ole sallittu",
-    "local network is not allowed": "lähiverkkoa ei ole sallittu",
-  ]
-
-  /// The same in Swedish.
-  private static let remoteUseSwedish: [String: String] = [
-    "Remote Access": "Fjärråtkomst",
-    "Off": "Av",
-    "On": "På",
-    "Phone connected": "Telefon ansluten",
-    "Blocked: %@": "Blockerad: %@",
-    "Bluetooth is off": "Bluetooth är avstängt",
-    "Bluetooth is not allowed": "Bluetooth är inte tillåtet",
-    "local network is not allowed": "lokalt nätverk är inte tillåtet",
+  private static let remoteUseByLanguage: [String: [String: String]] = [
+    "fi": [
+      "Remote Access": "Etäkäyttö",
+      "Off": "Pois",
+      "On": "Päällä",
+      "Phone connected": "Puhelin yhdistetty",
+      "Blocked: %@": "Estetty: %@",
+      "Bluetooth is off": "Bluetooth on pois päältä",
+      "Bluetooth is not allowed": "Bluetoothia ei ole sallittu",
+      "local network is not allowed": "lähiverkkoa ei ole sallittu",
+    ],
+    "sv": [
+      "Remote Access": "Fjärråtkomst",
+      "Off": "Av",
+      "On": "På",
+      "Phone connected": "Telefon ansluten",
+      "Blocked: %@": "Blockerad: %@",
+      "Bluetooth is off": "Bluetooth är avstängt",
+      "Bluetooth is not allowed": "Bluetooth är inte tillåtet",
+      "local network is not allowed": "lokalt nätverk är inte tillåtet",
+    ],
+    "et": [
+      "Remote Access": "Kaugkasutus",
+      "Off": "Väljas",
+      "On": "Sees",
+      "Phone connected": "Telefon ühendatud",
+      "Blocked: %@": "Blokeeritud: %@",
+      "Bluetooth is off": "Bluetooth on välja lülitatud",
+      "Bluetooth is not allowed": "Bluetooth ei ole lubatud",
+      "local network is not allowed": "kohalik võrk ei ole lubatud",
+    ],
   ]
 
   private static var root: URL {
@@ -58,128 +67,137 @@ internal struct ReaderInstructionStringsTests {
     return try #require(unit["value"] as? String)
   }
 
+  private static func expectTranslations(
+    for key: String, _ expected: [String: String], in strings: [String: Any]
+  ) throws {
+    for (language, text) in expected {
+      #expect(try Self.value(for: key, language: language, in: strings) == text)
+    }
+  }
+
   @Test
   internal func readerWithoutCardInstructionMatchesInEveryLanguage() throws {
-    let strings = try Self.catalog()
-    #expect(
-      try Self.value(
-        for: "Insert the card into the reader.", language: "fi", in: strings
-      ) == "Syötä kortti lukijaan."
-    )
-    #expect(
-      try Self.value(
-        for: "Insert the card into the reader.", language: "sv", in: strings
-      ) == "Sätt in kortet i läsaren."
+    try Self.expectTranslations(
+      for: "Insert the card into the reader.",
+      [
+        "fi": "Syötä kortti lukijaan.",
+        "sv": "Sätt in kortet i läsaren.",
+        "et": "Sisesta kaart lugejasse.",
+      ],
+      in: try Self.catalog()
     )
   }
 
   @Test
   internal func phoneReaderInstructionMatchesInEveryLanguage() throws {
-    let strings = try Self.catalog()
-    let key = "Open RefineID remote access on your phone and enter the pairing code:"
-    #expect(
-      try Self.value(for: key, language: "fi", in: strings)
-        == "Avaa puhelimesta RefineID etäkäyttö ja syötä yhdistämiskoodi:"
-    )
-    #expect(
-      try Self.value(for: key, language: "sv", in: strings)
-        == "Öppna RefineID fjärråtkomst på telefonen och ange kopplingskoden:"
+    try Self.expectTranslations(
+      for: "Open RefineID remote access on your phone and enter the pairing code:",
+      [
+        "fi": "Avaa puhelimesta RefineID etäkäyttö ja syötä yhdistämiskoodi:",
+        "sv": "Öppna RefineID fjärråtkomst på telefonen och ange kopplingskoden:",
+        "et": "Ava telefonis RefineID kaugkasutus ja sisesta sidumiskood:",
+      ],
+      in: try Self.catalog()
     )
   }
 
   @Test
   internal func nearFieldHoldInstructionMatchesInEveryLanguage() throws {
-    let strings = try Self.catalog()
-    let key = """
-      Hold the identity card flat against the top back of the iPhone, where the \
-      picture shows, and keep it still until reading finishes.
-      """
-    #expect(
-      try Self.value(for: key, language: "fi", in: strings)
-        == """
+    try Self.expectTranslations(
+      for: """
+        Hold the identity card flat against the top back of the iPhone, where the \
+        picture shows, and keep it still until reading finishes.
+        """,
+      [
+        "fi": """
         Pidä henkilökortti tukevasti iPhonen takapinnan yläosaa vasten kuvan \
         osoittamassa kohdassa ja pidä se paikallaan, kunnes luku on valmis.
-        """
-    )
-    #expect(
-      try Self.value(for: key, language: "sv", in: strings)
-        == """
+        """,
+        "sv": """
         Håll identitetskortet plant mot övre delen av iPhones baksida där bilden \
         visar, och håll det stilla tills läsningen är klar.
-        """
+        """,
+        "et": """
+        Hoia ID-kaarti lamedalt iPhone'i tagakülje ülaosa vastas pildil näidatud \
+        kohas ja hoia seda paigal, kuni lugemine lõpeb.
+        """,
+      ],
+      in: try Self.catalog()
     )
   }
 
   @Test
   internal func cardAccessNumberGuidanceInstructionMatchesInEveryLanguage() throws {
-    let strings = try Self.catalog()
-    let key =
-      "The card access number (CAN) is also in the QR code, which you can read with the camera."
-    #expect(
-      try Self.value(for: key, language: "fi", in: strings)
-        == "Kortin pääsykoodi (CAN) löytyy myös QR-koodista, jonka voit lukea kameralla."
-    )
-    #expect(
-      try Self.value(for: key, language: "sv", in: strings)
-        == "Kortets åtkomstkod (CAN) finns även i QR-koden som du kan läsa med kameran."
+    try Self.expectTranslations(
+      for:
+        "The card access number (CAN) is also in the QR code, which you can read with the camera.",
+      [
+        "fi": "Kortin pääsykoodi (CAN) löytyy myös QR-koodista, jonka voit lukea kameralla.",
+        "sv": "Kortets åtkomstkod (CAN) finns även i QR-koden som du kan läsa med kameran.",
+        "et": "Kaardi juurdepääsunumber (CAN) on ka QR-koodis, mida saad lugeda kaameraga.",
+      ],
+      in: try Self.catalog()
     )
   }
 
   @Test
   internal func pairedPhoneAndPinCodesMatchInEveryLanguage() throws {
     let strings = try Self.catalog()
-    let finnish: [String: String] = [
-      "(via phone)": "(puhelimen kautta)",
-      "PIN Codes": "PIN-koodit",
+    let expected: [String: [String: String]] = [
+      "(via phone)": [
+        "fi": "(puhelimen kautta)", "sv": "(via telefonen)", "et": "(telefoni kaudu)",
+      ],
+      "PIN Codes": ["fi": "PIN-koodit", "sv": "PIN-koder", "et": "PIN-koodid"],
     ]
-    let swedish: [String: String] = [
-      "(via phone)": "(via telefonen)",
-      "PIN Codes": "PIN-koder",
-    ]
-    for (key, value) in finnish {
-      #expect(try Self.value(for: key, language: "fi", in: strings) == value)
-    }
-    for (key, value) in swedish {
-      #expect(try Self.value(for: key, language: "sv", in: strings) == value)
+    for (key, translations) in expected {
+      try Self.expectTranslations(for: key, translations, in: strings)
     }
   }
 
   @Test
   internal func readerRequestWithRemoteUseOffMatchesInEveryLanguage() throws {
-    let strings = try Self.catalog()
-    let key = "Turn on remote use from the top right corner."
-    #expect(
-      try Self.value(for: key, language: "fi", in: strings)
-        == "Laita etäkäyttö päälle oikeasta yläreunasta.")
-    #expect(
-      try Self.value(for: key, language: "sv", in: strings)
-        == "Slå på fjärråtkomst uppe till höger.")
+    try Self.expectTranslations(
+      for: "Turn on remote use from the top right corner.",
+      [
+        "fi": "Laita etäkäyttö päälle oikeasta yläreunasta.",
+        "sv": "Slå på fjärråtkomst uppe till höger.",
+        "et": "Lülita kaugkasutus sisse paremast ülanurgast.",
+      ],
+      in: try Self.catalog()
+    )
   }
 
   @Test
   internal func remoteUseSwitchWordsMatchInEveryLanguage() throws {
     let strings = try Self.catalog()
-    for (key, value) in Self.remoteUseFinnish {
-      #expect(try Self.value(for: key, language: "fi", in: strings) == value)
-    }
-    for (key, value) in Self.remoteUseSwedish {
-      #expect(try Self.value(for: key, language: "sv", in: strings) == value)
+    for (language, expected) in Self.remoteUseByLanguage {
+      for (key, value) in expected {
+        #expect(try Self.value(for: key, language: language, in: strings) == value)
+      }
     }
   }
 
   @Test
   internal func phoneCardRequestsMatchInEveryLanguage() throws {
     let strings = try Self.catalog()
-    let reader = "Insert the card into the phone's card reader."
-    let phone = "Place the card on the phone."
-    #expect(
-      try Self.value(for: reader, language: "fi", in: strings)
-        == "Syötä kortti puhelimen kortinlukijaan.")
-    #expect(
-      try Self.value(for: reader, language: "sv", in: strings)
-        == "Sätt in kortet i telefonens kortläsare.")
-    #expect(try Self.value(for: phone, language: "fi", in: strings) == "Aseta kortti puhelimeen.")
-    #expect(try Self.value(for: phone, language: "sv", in: strings) == "Lägg kortet på telefonen.")
+    try Self.expectTranslations(
+      for: "Insert the card into the phone's card reader.",
+      [
+        "fi": "Syötä kortti puhelimen kortinlukijaan.",
+        "sv": "Sätt in kortet i telefonens kortläsare.",
+        "et": "Sisesta kaart telefoni kaardilugejasse.",
+      ],
+      in: strings
+    )
+    try Self.expectTranslations(
+      for: "Place the card on the phone.",
+      [
+        "fi": "Aseta kortti puhelimeen.",
+        "sv": "Lägg kortet på telefonen.",
+        "et": "Aseta kaart telefonile.",
+      ],
+      in: strings
+    )
   }
 
   @Test
@@ -207,7 +225,8 @@ internal struct ReaderInstructionStringsTests {
       try String(contentsOf: Self.root.appending(path: "Sources/App/\(name)"), encoding: .utf8)
     }
     let remoteUse = remoteUseFiles.joined()
-    for key in Self.remoteUseFinnish.keys {
+    let keys = Self.remoteUseByLanguage["fi"]?.keys ?? [:].keys
+    for key in keys {
       #expect(remoteUse.contains(key.replacingOccurrences(of: "%@", with: "\\(")))
     }
     let phoneLine = try String(

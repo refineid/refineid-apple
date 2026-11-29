@@ -222,37 +222,34 @@ public enum PdfStampRenderer {
   }
 
   internal static func resolveStampTexts(locale: Locale) -> StampTexts {
-    let language = locale.language.languageCode?.identifier.lowercased() ?? "en"
-    let fiTitle = ["TARKASTA", "ASIAKIRJAN", "S\u{00C4}HK\u{00D6}INEN", "ALLEKIRJOITUS"]
-    let svTitle = ["KONTROLLERA", "DOKUMENTETS", "ELEKTRONISKA", "SIGNATUR"]
-    let enTitle = ["CHECK", "DOCUMENT", "ELECTRONIC", "SIGNATURE"]
-
     let fiBorder = "TARKASTA ASIAKIRJAN S\u{00C4}HK\u{00D6}INEN ALLEKIRJOITUS"
     let svBorder = "KONTROLLERA DOKUMENTETS ELEKTRONISKA SIGNATUR"
     let enBorder = "CHECK DOCUMENT ELECTRONIC SIGNATURE"
 
-    switch language {
-    case "sv":
-      return StampTexts(
-        middleLines: svTitle,
+    let titles: [String: StampTexts] = [
+      "et": StampTexts(
+        middleLines: ["KONTROLLI", "DOKUMENDI", "ELEKTROONILIST", "ALLKIRJA"],
+        topBorderText: enBorder,
+        bottomBorderText: fiBorder
+      ),
+      "sv": StampTexts(
+        middleLines: ["KONTROLLERA", "DOKUMENTETS", "ELEKTRONISKA", "SIGNATUR"],
         topBorderText: fiBorder,
         bottomBorderText: enBorder
-      )
-
-    case "fi":
-      return StampTexts(
-        middleLines: fiTitle,
+      ),
+      "fi": StampTexts(
+        middleLines: ["TARKASTA", "ASIAKIRJAN", "S\u{00C4}HK\u{00D6}INEN", "ALLEKIRJOITUS"],
         topBorderText: svBorder,
         bottomBorderText: enBorder
-      )
-
-    default:
-      return StampTexts(
-        middleLines: enTitle,
+      ),
+    ]
+    let language = locale.language.languageCode?.identifier.lowercased() ?? "en"
+    return titles[language]
+      ?? StampTexts(
+        middleLines: ["CHECK", "DOCUMENT", "ELECTRONIC", "SIGNATURE"],
         topBorderText: fiBorder,
         bottomBorderText: svBorder
       )
-    }
   }
 
   private static func appendCircle(into output: inout String, radius: Double) {

@@ -67,7 +67,8 @@ The rules every RefineID screen follows, on the Mac, iPhone and iPad.
   *tarkastus*); *todentaa* is kept for authentication. The trusted lists
   take the eIDAS term (Regulation (EU) No 910/2014 Article 22):
   *EU:n luotetut luettelot*, in Swedish *EU:s förteckningar över
-  betrodda tjänsteleverantörer*, in English *EU trusted lists*.
+  betrodda tjänsteleverantörer*, in Estonian *ELi usaldusnimekirjad*, in
+  English *EU trusted lists*.
   The signing shape is named by its format alone, "PDF" and "ASiC-E", on
   either platform; no locale translates a description of the choice. Where
   prose needs the Finnish word for the ASiC-E result it is *kuori* in the
@@ -92,7 +93,11 @@ The rules every RefineID screen follows, on the Mac, iPhone and iPad.
   (sanastot.suomi.fi, concept "basic PIN"), and DVV's *signaturkod 2*
   (dvv.fi/sv, hantering av PIN-koder): "Nuvarande grund PIN 1", "Ny
   grund PIN 1", "Grund PIN 1 igen", "Byt grund PIN 1", "Ange grund
-  PIN 1". The reasons: they are the issuer's own words; Kielitoimisto
+  PIN 1". Estonian takes *põhi-PIN 1*, *allkirja-PIN 2* and
+  *aktiveerimis-PIN*, capitalised only at the start of a label:
+  "Praegune põhi-PIN 1", "Uus põhi-PIN 1", "Põhi-PIN 1 uuesti",
+  "Muuda põhi-PIN 1", "Sisesta põhi-PIN 1", "Lähtesta allkirja-PIN 2".
+  The reasons: for Finnish and Swedish, they are the issuer's own words; Kielitoimisto
   needs no compound hyphen when the full word is written out, so the
   number simply follows the name; and a number in parentheses reads
   badly in a field label. Not used: "PIN 1 (basic)", "Basic PIN
@@ -105,16 +110,19 @@ The rules every RefineID screen follows, on the Mac, iPhone and iPad.
   ("perustunnusluvun 1 vaihto", "allekirjoitustunnuslukua 2 ei asetettu").
   The PUK is "PUK" in every language. The card-management tabs are the
   one exception: they read "Change PIN 1" (Finnish "Vaihda PIN 1",
-  Swedish "Byt PIN 1") and its three siblings, because the iPhone lays
-  the four tabs out two by two and the full names truncate there. Any
-  change to a tab label is verified by rendering it on a real iPhone in
-  all three languages.
+  Swedish "Byt PIN 1", Estonian "Muuda PIN 1") and its three siblings
+  ("Change PIN 2" / "Vaihda PIN 2" / "Byt PIN 2" / "Muuda PIN 2",
+  "Reset PIN 1" / "Palauta PIN 1" / "Återställ PIN 1" / "Lähtesta PIN 1",
+  "Reset PIN 2" / "Palauta PIN 2" / "Återställ PIN 2" / "Lähtesta PIN 2"),
+  because the iPhone lays the four tabs out two by two and the full names
+  truncate there. Any change to a tab label is verified by rendering it
+  on a real iPhone in all languages.
   The activation form, titled "Identity card activation" ("Organisation
   card activation" for an organization card), has three
   groups, headed "Activation PIN", "Basic PIN 1" and "Signature PIN 2"
-  (Finnish "Perustunnusluku 1"), so a filled field still says what
-  it holds. "Basic PIN 1" (Finnish "Perustunnusluku 1", Swedish "Grund PIN 1")
-  and "Signature PIN 2" ("Allekirjoitustunnusluku 2", "Signaturkod 2") are
+  (Finnish "Perustunnusluku 1", Estonian "Põhi-PIN 1"), so a filled field still says what
+  it holds. "Basic PIN 1" (Finnish "Perustunnusluku 1", Swedish "Grund PIN 1", Estonian "Põhi-PIN 1")
+  and "Signature PIN 2" ("Allekirjoitustunnusluku 2", "Signaturkod 2", "Allkirja-PIN 2") are
   also the credential names the PIN prompts take and the token label
   Safari and the system show, without parentheses, as refineid-core's
   PKCS#11 module writes them.

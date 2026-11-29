@@ -30,6 +30,15 @@ internal struct PdfStampRendererTests {
     let enTexts = PdfStampRenderer.resolveStampTexts(locale: Locale(identifier: "en_US"))
     #expect(enTexts.middleLines == ["CHECK", "DOCUMENT", "ELECTRONIC", "SIGNATURE"])
     #expect(enTexts.bottomBorderText == "KONTROLLERA DOKUMENTETS ELEKTRONISKA SIGNATUR")
+
+    for localeIdentifier in ["et_EE", "et"] {
+      let etTexts = PdfStampRenderer.resolveStampTexts(
+        locale: Locale(identifier: localeIdentifier))
+      #expect(etTexts.middleLines == ["KONTROLLI", "DOKUMENDI", "ELEKTROONILIST", "ALLKIRJA"])
+      #expect(etTexts.topBorderText == "CHECK DOCUMENT ELECTRONIC SIGNATURE")
+      #expect(
+        etTexts.bottomBorderText == "TARKASTA ASIAKIRJAN S\u{00C4}HK\u{00D6}INEN ALLEKIRJOITUS")
+    }
   }
 
   @Test
@@ -41,7 +50,7 @@ internal struct PdfStampRendererTests {
     #expect(operators.hasSuffix("Q\n"))
   }
 
-  @Test(arguments: ["en_US", "fi_FI", "sv_SE"])
+  @Test(arguments: ["en_US", "fi_FI", "sv_SE", "et_EE", "et"])
   internal func centerInkIsCenteredAndClearsCircle(localeIdentifier: String) {
     let texts = PdfStampRenderer.resolveStampTexts(locale: Locale(identifier: localeIdentifier))
     let layout = PdfStampRenderer.centerLayout(lines: texts.middleLines)

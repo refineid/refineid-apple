@@ -49,5 +49,9 @@
     internal func testVirtualCardEditorIsLocalizedAndAccessibleInSwedish() {
       assertVirtualCardEditorLocalization(language: "sv")
     }
+
+    internal func testVirtualCardEditorIsLocalizedAndAccessibleInEstonian() {
+      assertVirtualCardEditorLocalization(language: "et")
+    }
   }
 #endif

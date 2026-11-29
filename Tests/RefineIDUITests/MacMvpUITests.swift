@@ -10,6 +10,7 @@
       "en": "PIN Codes",
       "fi": "PIN-koodit",
       "sv": "PIN-koder",
+      "et": "PIN-koodid",
     ]
 
     /// The languages the app ships, in the order the tests ask for them.
@@ -17,11 +18,12 @@
 
     /// The prefixes a Settings item carries in the app's shipped
     /// languages, ASCII only: matching ignores case and diacritics.
-    private static let settingsItemTitles = ["Settings", "Asetukset", "Installningar"]
+    private static let settingsItemTitles = ["Settings", "Asetukset", "Installningar", "Seaded"]
 
     /// Matches a Settings item whatever shipped language the app speaks.
     private static let settingsItemPredicate = NSPredicate(
-      format: "title BEGINSWITH[cd] %@ OR title BEGINSWITH[cd] %@ OR title BEGINSWITH[cd] %@",
+      format:
+        "title BEGINSWITH[cd] %@ OR title BEGINSWITH[cd] %@ OR title BEGINSWITH[cd] %@ OR title BEGINSWITH[cd] %@",
       argumentArray: settingsItemTitles
     )
 
@@ -38,6 +40,10 @@
 
     internal func testSwedishLocalCard() {
       checkLocalCard(language: "sv")
+    }
+
+    internal func testEstonianLocalCard() {
+      checkLocalCard(language: "et")
     }
 
     internal func testNoCardShowsReaderInstructionAndNoRemoteUI() {

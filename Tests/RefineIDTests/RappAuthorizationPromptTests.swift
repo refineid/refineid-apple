@@ -63,21 +63,29 @@
       let json = try JSONSerialization.jsonObject(with: try Data(contentsOf: catalog))
       let strings = try #require((json as? [String: Any])?["strings"] as? [String: Any])
       let expected: [String: [String: String]] = [
-        "Authentication": ["fi": "Tunnistautuminen", "sv": "Identifiering"],
-        "%@ asks you to authenticate.": [
-          "fi": "%@ pyytää tunnistautumaan.", "sv": "%@ ber dig att identifiera dig.",
+        "Authentication": [
+          "fi": "Tunnistautuminen", "sv": "Identifiering", "et": "Isikutuvastus",
         ],
-        "Signature": ["fi": "Allekirjoitus", "sv": "Underskrift"],
+        "%@ asks you to authenticate.": [
+          "fi": "%@ pyytää tunnistautumaan.",
+          "sv": "%@ ber dig att identifiera dig.",
+          "et": "%@ palub sul end autentida.",
+        ],
+        "Signature": ["fi": "Allekirjoitus", "sv": "Underskrift", "et": "Allkiri"],
         "%@ asks you to sign %@.": [
           "fi": "%1$@ pyytää allekirjoittamaan asiakirjan %2$@.",
           "sv": "%1$@ ber dig att underteckna %2$@.",
+          "et": "%1$@ palub sul allkirjastada dokumendi %2$@.",
         ],
         "%@ asks you to sign the documents %@.": [
           "fi": "%1$@ pyytää allekirjoittamaan asiakirjat %2$@.",
           "sv": "%1$@ ber dig att underteckna dokumenten %2$@.",
+          "et": "%1$@ palub sul allkirjastada dokumendid %2$@.",
         ],
         "%@ asks you to sign.": [
-          "fi": "%@ pyytää allekirjoittamaan.", "sv": "%@ ber dig att underteckna.",
+          "fi": "%@ pyytää allekirjoittamaan.",
+          "sv": "%@ ber dig att underteckna.",
+          "et": "%@ palub sul allkirjastada.",
         ],
       ]
       for (key, translations) in expected {

@@ -61,6 +61,7 @@
       let expected = [
         ("fi", "Yhdistämistä ei voitu tallentaa."),
         ("sv", "Parkopplingen kunde inte sparas."),
+        ("et", "Sidumist ei saanud salvestada."),
       ]
       for (key, suffix) in [
         ("The pairing could not be stored.", ""), ("The pairing could not be stored. %@", " %@"),
@@ -118,6 +119,7 @@
       let expected = [
         ("fi", "Levy on täynnä. Vapauta tilaa ja yritä uudelleen."),
         ("sv", "Disken är full. Frigör utrymme och försök igen."),
+        ("et", "Ketas on täis. Vabasta ruumi ja proovi uuesti."),
       ]
       for (language, value) in expected {
         let localization = try #require(localizations[language] as? [String: Any])

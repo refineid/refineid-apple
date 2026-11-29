@@ -24,7 +24,7 @@ internal struct VoiceOverStringsTests {
   ]
 
   /// The languages the app ships besides English.
-  private static let translatedLanguages = ["fi", "sv"]
+  private static let translatedLanguages = ["fi", "sv", "et"]
 
   private static var root: URL {
     URL(fileURLWithPath: #filePath)
@@ -90,8 +90,8 @@ internal struct VoiceOverStringsTests {
     }
   }
 
-  @Test("Every catalog key speaks Finnish and Swedish")
-  internal func everyKeySpeaksFinnishAndSwedish() throws {
+  @Test("Every catalog key speaks Estonian, Finnish and Swedish")
+  internal func everyKeySpeaksEstonianFinnishAndSwedish() throws {
     for path in Self.catalogs {
       let strings = try Self.catalog(at: path)
       for (key, entry) in strings.sorted(by: { $0.key < $1.key }) {
@@ -117,16 +117,19 @@ internal struct VoiceOverStringsTests {
       "Drop documents here to sign them.": [
         "fi": "Pudota asiakirjat tähän allekirjoitettavaksi.",
         "sv": "Släpp dokument här för att underteckna dem.",
+        "et": "Lohista dokumendid siia, et neid allkirjastada.",
       ],
-      "Sign…": ["fi": "Allekirjoita…", "sv": "Underteckna…"],
-      "PIN Codes": ["fi": "PIN-koodit", "sv": "PIN-koder"],
+      "Sign…": ["fi": "Allekirjoita…", "sv": "Underteckna…", "et": "Allkirjasta…"],
+      "PIN Codes": ["fi": "PIN-koodit", "sv": "PIN-koder", "et": "PIN-koodid"],
       "A PIN code needs a reset": [
         "fi": "PIN-koodi on palautettava",
         "sv": "En PIN-kod måste återställas",
+        "et": "PIN-kood tuleb lähtestada",
       ],
       "Connect a card reader.": [
         "fi": "Liitä kortinlukija.",
         "sv": "Anslut en kortläsare.",
+        "et": "Ühenda kaardilugeja.",
       ],
     ]
     for (key, translations) in words {
@@ -145,11 +148,17 @@ internal struct VoiceOverStringsTests {
       "Signing document…": [
         "fi": "Allekirjoitetaan asiakirjaa…",
         "sv": "Undertecknar dokumentet…",
+        "et": "Dokumendi allkirjastamine…",
       ],
-      "Reading the card…": ["fi": "Luetaan korttia…", "sv": "Läser kortet…"],
+      "Reading the card…": [
+        "fi": "Luetaan korttia…",
+        "sv": "Läser kortet…",
+        "et": "Kaardi lugemine…",
+      ],
       "The signed document cannot replace the original.": [
         "fi": "Allekirjoitettu asiakirja ei voi korvata alkuperäistä.",
         "sv": "Det undertecknade dokumentet kan inte ersätta originalet.",
+        "et": "Allkirjastatud dokument ei saa algdokumenti asendada.",
       ],
     ]
     for (key, translations) in words {
@@ -165,18 +174,21 @@ internal struct VoiceOverStringsTests {
   internal func documentVerificationStringsMatchInEveryLanguage() throws {
     let strings = try Self.catalog(at: "Sources/App/Localizable.xcstrings")
     let words: [String: [String: String]] = [
-      "Verify…": ["fi": "Tarkasta…", "sv": "Granska…"],
+      "Verify…": ["fi": "Tarkasta…", "sv": "Granska…", "et": "Kontrolli…"],
       "Documents to verify": [
         "fi": "Tarkastettavat asiakirjat",
         "sv": "Dokument att granska",
+        "et": "Kontrollitavad dokumendid",
       ],
       "Drop documents here to sign or verify them.": [
         "fi": "Pudota asiakirjat tähän allekirjoitettavaksi tai tarkastettavaksi.",
         "sv": "Släpp dokument här för att underteckna eller granska dem.",
+        "et": "Lohista dokumendid siia, et neid allkirjastada või kontrollida.",
       ],
       "Drop documents here to verify them.": [
         "fi": "Pudota asiakirjat tähän tarkastettavaksi.",
         "sv": "Släpp dokument här för att granska dem.",
+        "et": "Lohista dokumendid siia, et neid kontrollida.",
       ],
     ]
     for (key, translations) in words {

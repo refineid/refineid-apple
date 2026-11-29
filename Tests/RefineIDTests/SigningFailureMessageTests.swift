@@ -149,8 +149,11 @@
       ]
       let messages = failures.map(DocumentSigningMessage.message(for:))
       #expect(Set(messages).count == messages.count)
-      #expect(DocumentSigningMessage.message(for: untrustedFailure).contains("EU"))
-      #expect(DocumentSigningMessage.message(for: listsUnavailableFailure).contains("EU"))
+      let expectedEu =
+        Bundle.main.preferredLocalizations.first == "et" ? "EL" : "EU"
+      #expect(DocumentSigningMessage.message(for: untrustedFailure).contains(expectedEu))
+      #expect(
+        DocumentSigningMessage.message(for: listsUnavailableFailure).contains(expectedEu))
       #expect(
         DocumentSigningMessage.message(for: invalidResponseFailure)
           == DocumentSigningMessage.message(for: invalidFailure)

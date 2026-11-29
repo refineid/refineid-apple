@@ -36,6 +36,14 @@
           pileLabel: "Dokument att underteckna",
           clear: "Rensa"
         )
+      case "et":
+        LocalizedScreenWords(
+          connectReader: "Ühenda kaardilugeja.",
+          dropInvitation: "Lohista dokumendid siia, et neid allkirjastada.",
+          pinCodes: "PIN-koodid",
+          pileLabel: "Allkirjastatavad dokumendid",
+          clear: "Tühjenda"
+        )
       default:
         LocalizedScreenWords(
           connectReader: "Connect a card reader.",
@@ -237,8 +245,8 @@
     }
 
     @Test(
-      "Every macOS MVP screen speaks localized labels in English, Finnish, and Swedish",
-      arguments: ["en", "fi", "sv"]
+      "Every macOS MVP screen speaks localized labels in English, Estonian, Finnish, and Swedish",
+      arguments: ["en", "et", "fi", "sv"]
     )
     internal func mvpScreensSpeakInEveryShippingLanguage(language: String) async {
       let words = Self.expectedWords(for: language)
