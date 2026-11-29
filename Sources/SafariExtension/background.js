@@ -4,29 +4,33 @@
   const EXTENSION_VERSION = "2.6.0";
   const NATIVE_APP_ID = "fi.refineid.ReFineID";
   const DEFAULT_TIMEOUT_MS = 120000;
+  const RESPONSE_GRACE_MS = 30000;
   const IOS_HANDOFF_KIND = "ios-app";
   const IOS_POLL_ACTION = "web-eid:ios-poll";
   const IOS_CANCEL_ACTION = "web-eid:ios-cancel";
 
-  let activeOperation = false;
-  let activeNonce = null;
-  let activeTabId = null;
-  let activeDeadlineMs = 0;
+  let nextOperationId = 1;
+  let activeOp = null;
 
-  function clearActiveOperation(expectedNonce) {
-    if (expectedNonce && activeNonce && activeNonce !== expectedNonce) {
+  function senderTabId(sender) {
+    return sender && sender.tab && typeof sender.tab.id === "number" ? sender.tab.id : null;
+  }
+
+  function clearActiveOperation(expectedId) {
+    if (expectedId !== undefined && (!activeOp || activeOp.id !== expectedId)) {
       return;
     }
-    activeOperation = false;
-    activeNonce = null;
-    activeTabId = null;
-    activeDeadlineMs = 0;
+    activeOp = null;
   }
 
   function hasLiveActiveOperation() {
-    if (!activeOperation) return false;
-    if (activeDeadlineMs > 0 && Date.now() >= activeDeadlineMs) {
-      clearActiveOperation();
+    if (!activeOp) return false;
+    if (activeOp.deadlineMs > 0 && Date.now() >= activeOp.deadlineMs + RESPONSE_GRACE_MS) {
+      const expiredNonce = activeOp.isIOSHandoff ? activeOp.nonce : null;
+      activeOp = null;
+      if (expiredNonce) {
+        sendNative({ command: "cancel", nonce: expiredNonce }).catch(() => {});
+      }
       return false;
     }
     return true;
@@ -87,7 +91,19 @@
     if (reply.error) {
       return makeFailure(action, reply.error.code, reply.error.message);
     }
-    return Object.assign({ action: `${action}-success` }, reply);
+    return Object.assign({}, reply, { action: `${action}-success` });
+  }
+
+  function matchesActiveIOSControlSender(message, sender) {
+    if (!activeOp || !activeOp.isIOSHandoff) return false;
+    if (typeof message.nonce !== "string" || !message.nonce || message.nonce !== activeOp.nonce) {
+      return false;
+    }
+    const origin = extractHttpsOrigin(sender);
+    if (!origin || origin !== activeOp.origin) return false;
+    const tabId = senderTabId(sender);
+    if (activeOp.tabId !== null && tabId !== activeOp.tabId) return false;
+    return true;
   }
 
   async function handleStatus(message) {
@@ -118,53 +134,59 @@
     };
   }
 
-  async function handleIOSPoll(message) {
-    const originalAction = message.originalAction;
-    const nonce = message.nonce;
-    if (typeof originalAction !== "string" || typeof nonce !== "string" || !nonce) {
+  async function handleIOSPoll(message, sender) {
+    if (!matchesActiveIOSControlSender(message, sender)) {
       return makeFailure(
-        originalAction || "web-eid:authenticate",
+        "web-eid:authenticate",
         "ERR_WEBEID_NATIVE_INVALID_ARGUMENT",
-        "Missing Web eID poll parameters"
+        "No matching active Web eID handoff"
       );
     }
+    const opId = activeOp.id;
+    const action = activeOp.action;
+    const nonce = activeOp.nonce;
     try {
       const reply = await sendNative({ command: "poll", nonce });
       if (reply && reply.pending === true) {
         return { pending: true };
       }
-      clearActiveOperation(nonce);
-      return formatNativeReply(originalAction, reply);
+      clearActiveOperation(opId);
+      return formatNativeReply(action, reply);
     } catch (error) {
-      clearActiveOperation(nonce);
+      clearActiveOperation(opId);
       return makeFailure(
-        originalAction,
+        action,
         "ERR_WEBEID_NATIVE_FATAL",
         (error && error.message) || "Native Web eID poll failed"
       );
     }
   }
 
-  async function handleIOSCancel(message) {
-    const originalAction = message.originalAction || "web-eid:authenticate";
-    const nonce = message.nonce;
-    if (typeof nonce === "string" && nonce) {
-      try {
-        await sendNative({ command: "cancel", nonce });
-      } catch (_error) {
-        // Best effort cleanup of any unconsumed request.
-      }
-      clearActiveOperation(nonce);
-    } else {
-      clearActiveOperation();
+  async function handleIOSCancel(message, sender) {
+    if (!matchesActiveIOSControlSender(message, sender)) {
+      return makeFailure(
+        "web-eid:authenticate",
+        "ERR_WEBEID_NATIVE_INVALID_ARGUMENT",
+        "No matching active Web eID handoff"
+      );
     }
-    const code =
-      message.reason === "timeout" ? "ERR_WEBEID_USER_TIMEOUT" : "ERR_WEBEID_USER_CANCELLED";
-    const text =
-      message.reason === "timeout"
+    const opId = activeOp.id;
+    const action = activeOp.action;
+    const nonce = activeOp.nonce;
+    clearActiveOperation(opId);
+    try {
+      await sendNative({ command: "cancel", nonce });
+    } catch (_error) {
+      // Best effort cancellation of the native ceremony.
+    }
+    const isTimeout = message.reason === "timeout";
+    return makeFailure(
+      action,
+      isTimeout ? "ERR_WEBEID_USER_TIMEOUT" : "ERR_WEBEID_USER_CANCELLED",
+      isTimeout
         ? "Timed out waiting for user confirmation in RefineID"
-        : "User cancelled the Web eID request";
-    return makeFailure(originalAction, code, text);
+        : "User cancelled the Web eID request"
+    );
   }
 
   async function handleInteractive(message, sender) {
@@ -227,10 +249,16 @@
       return makeFailure(action, "ERR_WEBEID_NATIVE_INVALID_ARGUMENT", "Unsupported Web eID action");
     }
 
-    activeOperation = true;
-    activeNonce = null;
-    activeTabId = sender && sender.tab && typeof sender.tab.id === "number" ? sender.tab.id : null;
-    activeDeadlineMs = Date.now() + timeout;
+    const opId = nextOperationId++;
+    activeOp = {
+      id: opId,
+      tabId: senderTabId(sender),
+      origin,
+      action,
+      nonce: null,
+      deadlineMs: Date.now() + timeout,
+      isIOSHandoff: false,
+    };
     let keepActiveForIOSHandoff = false;
 
     try {
@@ -241,14 +269,26 @@
         typeof reply.nonce === "string" &&
         typeof reply.launchUrl === "string"
       ) {
-        activeNonce = reply.nonce;
+        if (!activeOp || activeOp.id !== opId) {
+          sendNative({ command: "cancel", nonce: reply.nonce }).catch(() => {});
+          return makeFailure(
+            action,
+            "ERR_WEBEID_USER_CANCELLED",
+            "User cancelled the Web eID request"
+          );
+        }
+        const effectiveTimeout =
+          typeof reply.timeoutMs === "number" && reply.timeoutMs > 0 ? reply.timeoutMs : timeout;
+        activeOp.nonce = reply.nonce;
+        activeOp.deadlineMs = Date.now() + effectiveTimeout;
+        activeOp.isIOSHandoff = true;
         keepActiveForIOSHandoff = true;
         return {
           handoff: IOS_HANDOFF_KIND,
           action,
           nonce: reply.nonce,
           launchUrl: reply.launchUrl,
-          timeout,
+          timeout: effectiveTimeout,
         };
       }
       return formatNativeReply(action, reply);
@@ -260,19 +300,30 @@
       );
     } finally {
       if (!keepActiveForIOSHandoff) {
-        clearActiveOperation();
+        clearActiveOperation(opId);
       }
+    }
+  }
+
+  function cancelOrphanedIOSHandoffForTab(tabId) {
+    if (!activeOp || !activeOp.isIOSHandoff || activeOp.tabId !== tabId) return;
+    const nonceToCancel = activeOp.nonce;
+    activeOp = null;
+    if (nonceToCancel) {
+      sendNative({ command: "cancel", nonce: nonceToCancel }).catch(() => {});
     }
   }
 
   if (browser.tabs && browser.tabs.onRemoved) {
     browser.tabs.onRemoved.addListener((tabId) => {
-      if (activeOperation && activeTabId !== null && tabId === activeTabId) {
-        const nonceToCancel = activeNonce;
-        clearActiveOperation();
-        if (nonceToCancel) {
-          sendNative({ command: "cancel", nonce: nonceToCancel }).catch(() => {});
-        }
+      cancelOrphanedIOSHandoffForTab(tabId);
+    });
+  }
+
+  if (browser.tabs && browser.tabs.onUpdated) {
+    browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
+      if (changeInfo && changeInfo.status === "loading") {
+        cancelOrphanedIOSHandoffForTab(tabId);
       }
     });
   }
@@ -284,9 +335,9 @@
     if (message.action === "web-eid:status") {
       promise = handleStatus(message);
     } else if (message.action === IOS_POLL_ACTION) {
-      promise = handleIOSPoll(message);
+      promise = handleIOSPoll(message, sender);
     } else if (message.action === IOS_CANCEL_ACTION) {
-      promise = handleIOSCancel(message);
+      promise = handleIOSCancel(message, sender);
     } else {
       promise = handleInteractive(message, sender);
     }
@@ -296,7 +347,7 @@
       .catch((error) =>
         sendResponse(
           makeFailure(
-            message.originalAction || message.action,
+            message.action,
             "ERR_WEBEID_UNKNOWN_ERROR",
             (error && error.message) || "Unexpected extension error"
           )

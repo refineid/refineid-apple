@@ -13,7 +13,10 @@
       cardAccessNumber: String?,
       transport: CardMaintenance.Transport
     ) {
-      guard case .prompting(var session) = phase, !session.isBusy else { return }
+      checkExternalCancellation()
+      guard case .prompting(var session) = phase, !session.isBusy, executionTask == nil else {
+        return
+      }
       guard Date() < session.request.expiresAt else {
         finishWithError(WebEidLabels.timeoutError, session: session, showNotice: nil)
         return
@@ -24,10 +27,17 @@
       let request = session.request
       let canToOffer = transport == .nearField ? cardAccessNumber : nil
       let runExecutor = executor
-      executionTask?.cancel()
       executionTask = Task { [weak self] in
-        let result = await runExecutor(request.command, pin, transport, canToOffer)
-        guard let self, !Task.isCancelled else { return }
+        let result = await runExecutor(
+          request.command,
+          pin,
+          transport,
+          canToOffer,
+          request.expiresAt
+        )
+        guard let self else { return }
+        executionTask = nil
+        guard !Task.isCancelled else { return }
         handleExecutionResult(result, nonce: request.nonce, transport: transport)
       }
     }
@@ -40,8 +50,7 @@
       expiryTask?.cancel()
       expiryTask = nil
       executionTask?.cancel()
-      executionTask = nil
-      deliver(
+      _ = deliver(
         WebEidBridgeResponse(nonce: session.request.nonce, error: error),
         expiresAt: session.request.expiresAt
       )
@@ -53,7 +62,6 @@
         )
       } else {
         phase = .idle
-        drainPendingRequests()
       }
     }
 
@@ -62,7 +70,6 @@
       nonce: UUID,
       transport: CardMaintenance.Transport
     ) {
-      executionTask = nil
       guard case .prompting(var session) = phase, session.request.nonce == nonce else { return }
       guard Date() < session.request.expiresAt else {
         finishWithError(WebEidLabels.timeoutError, session: session, showNotice: nil)
@@ -72,14 +79,22 @@
       case .success(let payload):
         expiryTask?.cancel()
         expiryTask = nil
-        deliver(
+        let delivered = deliver(
           WebEidBridgeResponse(nonce: nonce, payload: payload),
           expiresAt: session.request.expiresAt
         )
-        phase = .completed(
-          origin: WebEidLabels.originText(for: session.request.command),
-          title: WebEidLabels.dialogTitle(for: session.request.command)
-        )
+        if delivered {
+          phase = .completed(
+            origin: WebEidLabels.originText(for: session.request.command),
+            title: WebEidLabels.dialogTitle(for: session.request.command)
+          )
+        } else {
+          phase = .blockingNotice(
+            origin: WebEidLabels.originText(for: session.request.command),
+            title: WebEidLabels.dialogTitle(for: session.request.command),
+            message: String(localized: "Could not deliver the response to Safari.")
+          )
+        }
 
       case .failure(let failure):
         session.isBusy = false

@@ -2400,6 +2400,28 @@
         }
       }
     },
+    "Could not deliver the response to Safari.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not deliver the response to Safari."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vastausta ei voitu toimittaa Safariin."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det gick inte att leverera svaret till Safari."
+          }
+        }
+      }
+    },
     "Could not prepare the localhost TLS certificate in Keychain.": {
       "extractionState": "manual",
       "localizations": {

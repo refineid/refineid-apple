@@ -154,6 +154,9 @@ internal struct WebEidBridgeStoreTests {
       "https://web-eid?nonce=\(nonce.uuidString)",
       "refineid://other-host?nonce=\(nonce.uuidString)",
       "refineid://web-eid/extra?nonce=\(nonce.uuidString)",
+      "refineid://user@web-eid?nonce=\(nonce.uuidString)",
+      "refineid://web-eid:443?nonce=\(nonce.uuidString)",
+      "refineid://web-eid?nonce=\(nonce.uuidString)#frag",
       "refineid://web-eid?nonce=not-a-uuid",
       "refineid://web-eid?nonce=\(nonce.uuidString)&origin=https://evil.example",
       "refineid://web-eid",
@@ -162,5 +165,23 @@ internal struct WebEidBridgeStoreTests {
       let parsed = try #require(URL(string: candidate))
       #expect(WebEidValues.nonce(fromIOSLaunchURL: parsed) == nil)
     }
+  }
+
+  @Test("Bridge records, checks, and clears cancellation markers per nonce")
+  internal func cancellationMarkersRoundTrip() throws {
+    let tempDir = try Self.makeTempBridgeDirectory()
+    defer { try? FileManager.default.removeItem(at: tempDir) }
+
+    let store = WebEidBridgeStore(directory: tempDir)
+    let nonce = UUID()
+    let other = UUID()
+
+    #expect(!store.isCancelled(nonce: nonce))
+    #expect(store.writeCancellation(nonce: nonce))
+    #expect(store.isCancelled(nonce: nonce))
+    #expect(!store.isCancelled(nonce: other))
+
+    store.removeCancellation(nonce: nonce)
+    #expect(!store.isCancelled(nonce: nonce))
   }
 }

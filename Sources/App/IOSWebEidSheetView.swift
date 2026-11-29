@@ -9,24 +9,10 @@
   /// lookup, or qualified signature requested by Mobile Safari over NFC or an
   /// attached smart-card reader.
   internal struct IOSWebEidSheetView: View {
-    // MARK: Nested Types
-
-    private enum Layout {
-      static let statusIconSize: CGFloat = 48
-      static let statusSpacing: CGFloat = 14
-      static let statusPadding: CGFloat = 24
-    }
-
-    private struct StatusPresentation {
-      let symbol: String
-      let tint: Color
-      let heading: String
-      let origin: String
-      let detail: String
-      let buttonTitle: String
-    }
-
     // MARK: Properties
+
+    @Environment(\.scenePhase)
+    private var scenePhase
 
     @ObservedObject internal var coordinator: IOSWebEidCoordinator
 
@@ -43,23 +29,17 @@
           .toolbar { toolbarContent }
       }
       .interactiveDismissDisabled(coordinator.isBusy)
-      .onAppear {
-        selectedTransport = CardMaintenance.preferredTransport
-      }
-      .onDisappear {
-        clearSecrets()
-      }
-      .onChange(of: coordinator.phase) { _, updated in
-        switch updated {
-        case .prompting(let session) where !session.isBusy:
-          enteredPin = ""
-
-        case .completed, .blockingNotice:
+      .onAppear { syncTransportSelection() }
+      .onDisappear { clearSecrets() }
+      .onValueChange(of: scenePhase) { phase in
+        if phase != .active {
           clearSecrets()
-
-        default:
-          break
+        } else {
+          syncTransportSelection()
         }
+      }
+      .onChange(of: coordinator.phase) { previous, updated in
+        handlePhaseChange(from: previous, to: updated)
       }
     }
 
@@ -73,29 +53,31 @@
           .navigationTitle(WebEidLabels.dialogTitle(for: session.request.command))
 
       case .blockingNotice(let origin, let title, let message):
-        statusScreen(
-          StatusPresentation(
-            symbol: "exclamationmark.triangle.fill",
-            tint: .orange,
-            heading: title,
-            origin: origin,
-            detail: message,
-            buttonTitle: String(localized: "OK")
-          )
-        )
+        IOSWebEidStatusView(
+          symbol: "exclamationmark.triangle.fill",
+          tint: .orange,
+          heading: title,
+          origin: origin,
+          detail: message,
+          buttonTitle: String(localized: "OK")
+        ) {
+          clearSecrets()
+          coordinator.handleSheetDismissed()
+        }
         .navigationTitle(title)
 
       case .completed(let origin, let title):
-        statusScreen(
-          StatusPresentation(
-            symbol: "checkmark.circle.fill",
-            tint: .green,
-            heading: title,
-            origin: origin,
-            detail: String(localized: "Return to Safari to continue."),
-            buttonTitle: String(localized: "Done")
-          )
-        )
+        IOSWebEidStatusView(
+          symbol: "checkmark.circle.fill",
+          tint: .green,
+          heading: title,
+          origin: origin,
+          detail: String(localized: "Return to Safari to continue."),
+          buttonTitle: String(localized: "Done")
+        ) {
+          clearSecrets()
+          coordinator.handleSheetDismissed()
+        }
         .navigationTitle(title)
       }
     }
@@ -124,7 +106,12 @@
       let pinValid = limits.map { $0.accepts(enteredPin) } ?? true
 
       return Form {
-        requestHeaderSection(session)
+        Section {
+          LabeledContent(
+            String(localized: "Website"),
+            value: WebEidLabels.originText(for: session.request.command)
+          )
+        }
         transportSection(isBusy: session.isBusy)
         if needsCan {
           canEntrySection(isBusy: session.isBusy)
@@ -147,18 +134,6 @@
       }
     }
 
-    private func requestHeaderSection(_ session: IOSWebEidCoordinator.ActiveSession) -> some View {
-      Section {
-        LabeledContent(
-          String(localized: "Website"),
-          value: WebEidLabels.originText(for: session.request.command)
-        )
-        if let holderName = session.holderName, !holderName.isEmpty {
-          LabeledContent(String(localized: "Card"), value: holderName)
-        }
-      }
-    }
-
     @ViewBuilder
     private func transportSection(isBusy: Bool) -> some View {
       if CardMaintenance.availableTransports.count > 1 {
@@ -176,7 +151,7 @@
 
     private func canEntrySection(isBusy: Bool) -> some View {
       Section {
-        TextField(
+        SecureField(
           String(localized: "Card Access Number (CAN)"),
           text: Binding(
             get: { enteredCan },
@@ -244,38 +219,36 @@
       }
     }
 
-    private func statusScreen(_ presentation: StatusPresentation) -> some View {
-      VStack(spacing: Layout.statusSpacing) {
-        Spacer()
-        Image(systemName: presentation.symbol)
-          .font(.system(size: Layout.statusIconSize))
-          .foregroundStyle(presentation.tint)
-          .accessibilityHidden(true)
-        Text(presentation.heading)
-          .font(.title3.weight(.semibold))
-          .multilineTextAlignment(.center)
-        Text(presentation.origin)
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-          .multilineTextAlignment(.center)
-        Text(presentation.detail)
-          .font(.body)
-          .multilineTextAlignment(.center)
-        Button(presentation.buttonTitle) {
-          clearSecrets()
-          coordinator.handleSheetDismissed()
+    private func handlePhaseChange(
+      from previous: IOSWebEidCoordinator.Phase,
+      to updated: IOSWebEidCoordinator.Phase
+    ) {
+      switch updated {
+      case .prompting(let session) where !session.isBusy:
+        enteredPin = ""
+        if case .prompting(let prior) = previous, prior.request.nonce != session.request.nonce {
+          enteredCan = ""
         }
-        .buttonStyle(.borderedProminent)
-        .accessibilityIdentifier("webEidDone")
-        Spacer()
+
+      case .completed, .blockingNotice, .idle:
+        clearSecrets()
+
+      default:
+        break
       }
-      .padding(Layout.statusPadding)
+    }
+
+    private func syncTransportSelection() {
+      let available = CardMaintenance.availableTransports
+      if !available.contains(selectedTransport) {
+        selectedTransport = CardMaintenance.preferredTransport
+      }
     }
 
     private func submitAction(role: CredentialRole?, needsCan: Bool) {
       let submittedPin = role != nil ? enteredPin : nil
       let submittedCan = needsCan ? enteredCan : nil
-      enteredPin = ""
+      clearSecrets()
       coordinator.submit(
         pin: submittedPin,
         cardAccessNumber: submittedCan,

@@ -6,5 +6,17 @@
   "extension_description": {
     "message": "Authenticate and sign documents on Web eID websites using your smart card in RefineID.",
     "description": "Description of the Safari Web Extension"
+  },
+  "handoff_title": {
+    "message": "Continue in RefineID",
+    "description": "Heading of the iOS Safari handoff card"
+  },
+  "handoff_open_button": {
+    "message": "Open RefineID",
+    "description": "Primary button opening RefineID from iOS Safari"
+  },
+  "handoff_cancel_button": {
+    "message": "Cancel",
+    "description": "Cancel button on the iOS Safari handoff card"
   }
 }

@@ -10,6 +10,10 @@
   /// Receives Web eID requests handed off from Mobile Safari over the shared
   /// App Group bridge and `refineid://web-eid?nonce=...`, drives the iOS NFC
   /// or reader ceremony sheet, and writes the signed response back for Safari.
+  ///
+  /// The launch URL nonce is the sole selector for claiming a Safari-initiated
+  /// request, so unrelated queued requests can never substitute for the site
+  /// the holder tapped.
   @MainActor
   internal final class IOSWebEidCoordinator: ObservableObject {
     // MARK: Nested Types
@@ -19,14 +23,14 @@
         WebEidCommand,
         String?,
         CardMaintenance.Transport,
-        String?
+        String?,
+        Date
       ) async -> Result<WebEidResponsePayload, WebEidCardFailure>
 
     internal typealias PrimedContextProvider = () -> PrimedContext
 
     internal struct ActiveSession: Equatable {
       internal let request: WebEidBridgeRequest
-      internal let holderName: String?
       internal let numbering: CredentialReferenceSet
       internal let pinLengths: CardPinLengths
       internal let hasStoredCardAccessNumber: Bool
@@ -43,7 +47,6 @@
     }
 
     internal struct PrimedContext: Equatable {
-      internal let holderName: String?
       internal let numbering: CredentialReferenceSet
       internal let hasStoredCan: Bool
     }
@@ -67,7 +70,7 @@
     internal var executionTask: Task<Void, Never>?
 
     private let primedContextProvider: PrimedContextProvider
-    private var notificationToken: Int32 = Constants.uninitializedToken
+    private var cancelNotificationToken: Int32 = Constants.uninitializedToken
     private var started = false
 
     // MARK: Computed Properties
@@ -80,6 +83,16 @@
       if case .prompting(let session) = phase {
         return session.isBusy
       }
+      return executionTask != nil
+    }
+
+    private var isOccupied: Bool {
+      if executionTask != nil {
+        return true
+      }
+      if case .prompting = phase {
+        return true
+      }
       return false
     }
 
@@ -88,12 +101,13 @@
     private convenience init() {
       self.init(
         store: .shared,
-        executor: { command, pin, transport, cardAccessNumber in
+        executor: { command, pin, transport, cardAccessNumber, deadline in
           await WebEidCardRunner.executeOnCard(
             command: command,
             pin: pin,
             transport: transport,
-            cardAccessNumber: cardAccessNumber
+            cardAccessNumber: cardAccessNumber,
+            deadline: deadline
           )
         },
         notifyResponse: {
@@ -119,7 +133,6 @@
 
     private static func livePrimedContext() -> PrimedContext {
       let primed = PrimeStore.storedIdentities().first
-      let holderName = PrimeStore.primedHolderNames().first
       let numbering = primed?.cardNumbering ?? .estonian2025
       #if FEATURE_CONTACTLESS
         let hasStoredCan = CardMaintenance.offeredAccessNumber(nil) != nil
@@ -127,78 +140,86 @@
         let hasStoredCan = false
       #endif
       return PrimedContext(
-        holderName: holderName,
         numbering: numbering,
         hasStoredCan: hasStoredCan
       )
     }
 
-    /// Registers Darwin notification listening and drains any waiting request.
+    /// Registers Darwin cancellation notification listening so Safari tab
+    /// closes or banner cancellations abort an active pre-execution sheet.
     internal func start() {
       guard !started else { return }
       let status = notify_register_dispatch(
-        WebEidValues.requestNotification,
-        &notificationToken,
+        WebEidValues.cancelNotification,
+        &cancelNotificationToken,
         DispatchQueue.main
       ) { [weak self] _ in
         MainActor.assumeIsolated {
-          self?.drainPendingRequests()
+          self?.checkExternalCancellation()
         }
       }
       if status == NOTIFY_STATUS_OK {
         started = true
       }
-      drainPendingRequests()
     }
 
     /// Handles a `refineid://web-eid?nonce=<UUID>` launch URL from Mobile Safari.
+    ///
+    /// Claims only the request identified by `nonce`; unknown or expired nonces
+    /// leave every other pending request untouched.
     @discardableResult
     internal func handleOpenURL(_ url: URL) -> Bool {
       guard let nonce = WebEidValues.nonce(fromIOSLaunchURL: url) else {
         return false
       }
       if case .prompting(let active) = phase, active.request.nonce == nonce {
+        checkExternalCancellation()
         return true
       }
-      if let request = store.takePendingRequest(nonce: nonce) {
-        accept(request)
-      } else {
-        drainPendingRequests()
+      guard !store.isCancelled(nonce: nonce) else {
+        store.removeRequest(nonce: nonce)
+        store.removeCancellation(nonce: nonce)
+        return false
       }
+      guard let request = store.takePendingRequest(nonce: nonce) else {
+        return false
+      }
+      accept(request)
       return true
     }
 
-    /// Claims any pending unexpired bridge requests from the shared App Group.
-    internal func drainPendingRequests() {
-      while let request = store.takeOldestPendingRequest() {
-        accept(request)
-      }
+    /// Aborts an active pre-execution ceremony if Safari recorded cancellation
+    /// for its nonce (for example from the banner or a closed/reloaded tab).
+    internal func checkExternalCancellation() {
+      guard case .prompting(let session) = phase, !session.isBusy else { return }
+      guard store.isCancelled(nonce: session.request.nonce) else { return }
+      store.removeCancellation(nonce: session.request.nonce)
+      expiryTask?.cancel()
+      expiryTask = nil
+      phase = .idle
     }
 
     /// Cancels the active request and delivers `ERR_WEBEID_USER_CANCELLED`.
     internal func cancel() {
-      executionTask?.cancel()
-      executionTask = nil
       expiryTask?.cancel()
       expiryTask = nil
+      executionTask?.cancel()
       if case .prompting(let session) = phase {
-        deliver(
+        _ = deliver(
           WebEidBridgeResponse(nonce: session.request.nonce, error: WebEidLabels.cancelledError),
           expiresAt: session.request.expiresAt
         )
       }
       phase = .idle
-      drainPendingRequests()
     }
 
-    /// Dismisses a completed or blocking-notice sheet and drains any queued work.
+    /// Dismisses a completed or blocking-notice sheet, or cancels if prompting.
     internal func handleSheetDismissed() {
       if case .prompting = phase {
         cancel()
         return
       }
       phase = .idle
-      drainPendingRequests()
     }
 
     /// Clears a finished completion state once the user switches back to Safari.
@@ -208,16 +229,19 @@
       }
     }
 
-    internal func deliver(_ response: WebEidBridgeResponse, expiresAt: Date) {
-      guard Date() < expiresAt else { return }
-      _ = store.writeResponse(response)
+    @discardableResult
+    internal func deliver(_ response: WebEidBridgeResponse, expiresAt: Date) -> Bool {
+      let deliveryDeadline = expiresAt.addingTimeInterval(WebEidValues.responseDeliveryGraceSeconds)
+      guard Date() < deliveryDeadline else { return false }
+      guard store.writeResponse(response) else { return false }
       notifyResponse()
+      return true
     }
 
     private func accept(_ request: WebEidBridgeRequest) {
       guard request.expiresAt > Date() else { return }
       if case .status = request.command {
-        deliver(
+        _ = deliver(
           WebEidBridgeResponse(
             nonce: request.nonce,
             payload: .status(version: WebEidValues.compatibleProtocolVersion)
@@ -226,8 +250,8 @@
         )
         return
       }
-      if case .prompting = phase {
-        deliver(
+      if isOccupied {
+        _ = deliver(
           WebEidBridgeResponse(
             nonce: request.nonce,
             error: WebEidError(
@@ -242,7 +266,6 @@
       let context = primedContextProvider()
       let session = ActiveSession(
         request: request,
-        holderName: context.holderName,
         numbering: context.numbering,
         pinLengths: CardPinLengths.notListed(numbering: context.numbering),
         hasStoredCardAccessNumber: context.hasStoredCan,

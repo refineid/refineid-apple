@@ -172,7 +172,9 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
       }
 
       store.removeRequest(nonce: nonce)
+      _ = store.writeCancellation(nonce: nonce)
       _ = store.takeResponse(nonce: nonce)
+      notify_post(WebEidValues.cancelNotification)
       Self.complete(context, dictionary: ["cancelled": true])
       return true
     }
@@ -203,13 +205,14 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
         return
       }
 
-      notify_post(WebEidValues.requestNotification)
+      let timeoutMs = Int((timeoutSeconds * WebEidValues.millisecondsPerSecond).rounded())
       Self.complete(
         context,
         dictionary: [
           "handoff": WebEidValues.iosHandoffKind,
           "nonce": nonce.uuidString,
           "launchUrl": WebEidValues.iosLaunchURL(nonce: nonce).absoluteString,
+          "timeoutMs": timeoutMs,
         ]
       )
     }

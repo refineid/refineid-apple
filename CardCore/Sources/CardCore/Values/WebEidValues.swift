@@ -35,6 +35,10 @@ public enum WebEidValues {
   /// Age after which orphaned bridge files are swept from the App Group folder.
   public static let staleBridgeFileAgeSeconds: TimeInterval = 300
 
+  /// Extra retention window after a request's interaction deadline during which
+  /// an already-completed or terminal response may still be written for Safari.
+  public static let responseDeliveryGraceSeconds: TimeInterval = 30
+
   /// Milliseconds per second for converting JS `userInteractionTimeout`.
   public static let millisecondsPerSecond: TimeInterval = 1_000
 
@@ -73,6 +77,9 @@ public enum WebEidValues {
 
   /// Darwin notification posted when a Web eID response is written.
   public static let responseNotification = "fi.refineid.webeid.response"
+
+  /// Darwin notification posted when Safari cancels a pending iOS Web eID request.
+  public static let cancelNotification = "fi.refineid.webeid.cancel"
 
   /// POSIX mode `0700` for the private Web eID IPC directory.
   public static let bridgeDirectoryPermissions = 0o700
@@ -124,6 +131,10 @@ public enum WebEidValues {
     guard
       components.scheme?.lowercased() == iosLaunchURLScheme,
       components.host?.lowercased() == iosLaunchURLHost,
+      components.user == nil,
+      components.password == nil,
+      components.port == nil,
+      components.fragment == nil,
       components.path.isEmpty || components.path == "/"
     else {
       return nil

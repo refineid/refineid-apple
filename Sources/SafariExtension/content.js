@@ -14,8 +14,22 @@
   const IOS_POLL_ACTION = "web-eid:ios-poll";
   const IOS_CANCEL_ACTION = "web-eid:ios-cancel";
   const IOS_POLL_INTERVAL_MS = 350;
+  const UUID_PATTERN =
+    /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
   let activeHandoffCleanup = null;
+
+  function localized(key, fallback) {
+    try {
+      if (browser && browser.i18n && typeof browser.i18n.getMessage === "function") {
+        const value = browser.i18n.getMessage(key);
+        if (value) return value;
+      }
+    } catch (_error) {
+      // Fall back to English copy when extension i18n is unavailable.
+    }
+    return fallback;
+  }
 
   function isInitialWebEidMessage(event) {
     if (event.source !== window) return false;
@@ -126,7 +140,7 @@
 
     const title = document.createElement("p");
     title.className = "title";
-    title.textContent = "Continue in RefineID";
+    title.textContent = localized("handoff_title", "Continue in RefineID");
 
     const originText = document.createElement("p");
     originText.className = "origin";
@@ -138,12 +152,12 @@
     const openLink = document.createElement("a");
     openLink.className = "primary";
     openLink.href = launchUrl;
-    openLink.textContent = "Open RefineID";
+    openLink.textContent = localized("handoff_open_button", "Open RefineID");
 
     const cancelButton = document.createElement("button");
     cancelButton.className = "secondary";
     cancelButton.type = "button";
-    cancelButton.textContent = "Cancel";
+    cancelButton.textContent = localized("handoff_cancel_button", "Cancel");
     cancelButton.addEventListener("click", onCancel);
 
     actions.appendChild(openLink);
@@ -163,11 +177,24 @@
     return { host, openLink };
   }
 
+  function makeCancelFallback(action, reason) {
+    const isTimeout = reason === "timeout";
+    return {
+      action: `${action}-failure`,
+      error: {
+        code: isTimeout ? "ERR_WEBEID_USER_TIMEOUT" : "ERR_WEBEID_USER_CANCELLED",
+        message: isTimeout
+          ? "Timed out waiting for user confirmation in RefineID"
+          : "User cancelled the Web eID request",
+      },
+    };
+  }
+
   function runIOSHandoff(handoff, targetOrigin) {
     if (
-      typeof handoff.launchUrl !== "string" ||
-      !handoff.launchUrl.startsWith(IOS_LAUNCH_PREFIX) ||
-      typeof handoff.nonce !== "string"
+      typeof handoff.nonce !== "string" ||
+      !UUID_PATTERN.test(handoff.nonce) ||
+      handoff.launchUrl !== `${IOS_LAUNCH_PREFIX}${handoff.nonce}`
     ) {
       window.postMessage(
         {
@@ -205,38 +232,16 @@
       if (finished) return;
       finished = true;
       cleanup();
+      const fallback = makeCancelFallback(handoff.action, reason);
       try {
         const reply = await browser.runtime.sendMessage({
           action: IOS_CANCEL_ACTION,
-          originalAction: handoff.action,
           nonce: handoff.nonce,
           reason,
         });
-        window.postMessage(
-          reply || {
-            action: `${handoff.action}-failure`,
-            error: {
-              code:
-                reason === "timeout" ? "ERR_WEBEID_USER_TIMEOUT" : "ERR_WEBEID_USER_CANCELLED",
-              message:
-                reason === "timeout"
-                  ? "Timed out waiting for user confirmation in RefineID"
-                  : "User cancelled the Web eID request",
-            },
-          },
-          targetOrigin
-        );
+        window.postMessage(reply || fallback, targetOrigin);
       } catch (_error) {
-        window.postMessage(
-          {
-            action: `${handoff.action}-failure`,
-            error: {
-              code: "ERR_WEBEID_USER_CANCELLED",
-              message: "User cancelled the Web eID request",
-            },
-          },
-          targetOrigin
-        );
+        window.postMessage(fallback, targetOrigin);
       }
     };
 
@@ -246,23 +251,27 @@
 
     const pollOnce = async () => {
       if (finished || polling) return;
-      if (Date.now() >= deadlineMs) {
-        cancel("timeout");
-        return;
-      }
+      const expired = Date.now() >= deadlineMs;
       polling = true;
       try {
+        // Always check for a timely completed response before timing out.
         const reply = await browser.runtime.sendMessage({
           action: IOS_POLL_ACTION,
-          originalAction: handoff.action,
           nonce: handoff.nonce,
         });
         if (finished) return;
         if (reply && reply.pending === true) {
+          if (expired) {
+            cancel("timeout");
+          }
           return;
         }
         finish(reply);
       } catch (error) {
+        if (expired) {
+          cancel("timeout");
+          return;
+        }
         finish({
           action: `${handoff.action}-failure`,
           error: {
@@ -305,10 +314,8 @@
     window.addEventListener("focus", onFocus);
     window.addEventListener("pageshow", onFocus);
     timerId = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" || Date.now() >= deadlineMs) {
         pollOnce();
-      } else if (Date.now() >= deadlineMs) {
-        cancel("timeout");
       }
     }, IOS_POLL_INTERVAL_MS);
 

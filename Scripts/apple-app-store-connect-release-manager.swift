@@ -729,6 +729,17 @@ private func inspectReleaseArchive(_ archive: URL) {
           + stray.sorted().joined(separator: "\n")
       )
     }
+    if rule.required.contains("com.apple.security.application-groups") {
+      guard
+        let groups = entitlements["com.apple.security.application-groups"] as? [String],
+        groups == ["group.fi.refineid.RefineID"]
+      else {
+        releaseFail(
+          "\(rule.bundle.path): application-groups entitlement must contain only "
+            + "group.fi.refineid.RefineID"
+        )
+      }
+    }
   }
   if layout.platform == "macOS" {
     let appEntitlements = releaseEntitlements(of: layout.app)

@@ -12,6 +12,7 @@ import Foundation
 public struct WebEidBridgeStore: Sendable {
   private static let requestSuffix = ".request.json"
   private static let responseSuffix = ".response.json"
+  private static let cancelSuffix = ".cancel"
   private static let tempPrefix = ".tmp-"
   private static let claimPrefix = ".claim-"
   private static let readChunkSize = 4_096
@@ -96,6 +97,38 @@ public struct WebEidBridgeStore: Sendable {
   public func removeRequest(nonce: UUID) {
     guard let directory else { return }
     let fileURL = directory.appendingPathComponent(nonce.uuidString + Self.requestSuffix)
+    _ = Darwin.unlink(fileURL.path)
+  }
+
+  /// Writes an atomic `0600` cancellation marker so the containing app aborts
+  /// an already-claimed ceremony before touching the card.
+  @discardableResult
+  public func writeCancellation(nonce: UUID) -> Bool {
+    guard let folder = ensureDirectory() else { return false }
+    let fileURL = folder.appendingPathComponent(nonce.uuidString + Self.cancelSuffix)
+    let tempURL = folder.appendingPathComponent(Self.tempPrefix + UUID().uuidString)
+    guard Self.writeSecureFile(Data(), to: tempURL) else { return false }
+    guard Darwin.rename(tempURL.path, fileURL.path) == 0 else {
+      _ = Darwin.unlink(tempURL.path)
+      return false
+    }
+    return true
+  }
+
+  /// Returns whether Safari has recorded a cancellation marker for `nonce`.
+  public func isCancelled(nonce: UUID) -> Bool {
+    guard let directory else { return false }
+    let fileURL = directory.appendingPathComponent(nonce.uuidString + Self.cancelSuffix)
+    let descriptor = Darwin.open(fileURL.path, O_RDONLY | O_NOFOLLOW)
+    guard descriptor >= 0 else { return false }
+    Darwin.close(descriptor)
+    return true
+  }
+
+  /// Removes a cancellation marker once the app has observed it.
+  public func removeCancellation(nonce: UUID) {
+    guard let directory else { return }
+    let fileURL = directory.appendingPathComponent(nonce.uuidString + Self.cancelSuffix)
     _ = Darwin.unlink(fileURL.path)
   }
 

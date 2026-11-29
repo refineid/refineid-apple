@@ -6,5 +6,17 @@
   "extension_description": {
     "message": "Logga in och underteckna dokument på Web eID-webbplatser med ditt identitetskort i RefineID.",
     "description": "Beskrivning av Safari-tillägget"
+  },
+  "handoff_title": {
+    "message": "Fortsätt i RefineID",
+    "description": "Rubrik på övergångskortet i iOS Safari"
+  },
+  "handoff_open_button": {
+    "message": "Öppna RefineID",
+    "description": "Primär knapp som öppnar RefineID från iOS Safari"
+  },
+  "handoff_cancel_button": {
+    "message": "Avbryt",
+    "description": "Avbryt-knapp på övergångskortet i iOS Safari"
   }
 }

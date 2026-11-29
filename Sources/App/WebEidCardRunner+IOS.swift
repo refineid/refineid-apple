@@ -9,17 +9,27 @@
   /// smart-card reader.
   extension WebEidCardRunner {
     /// Runs one Web eID command inside a single exclusive NFC or reader
-    /// session, verifying retry floor, card identity, and EstEID 2025 initial
-    /// PIN 2 requirements before spending a credential attempt.
+    /// session.
+    ///
+    /// Personal cards (FINEID citizen, EstEID 2018, EstEID 2025) open with CAN
+    /// PACE only, so certificate matching, EstEID 2025 initial PIN 2 checks,
+    /// retry-floor probes, and the request deadline all run strictly before any
+    /// PIN APDU is transmitted. Organization cards on NFC open PACE with the
+    /// credential itself (`OrganizationCardStore.kind() == .organization`),
+    /// where `PaceEstablishment` enforces the retry floor before spending a try.
     internal static func executeOnCard(
       command: WebEidCommand,
       pin: String?,
       transport: CardMaintenance.Transport,
-      cardAccessNumber: String?
+      cardAccessNumber: String?,
+      deadline: Date
     ) async -> Result<WebEidResponsePayload, WebEidCardFailure> {
-      guard !Task.isCancelled else {
+      guard !Task.isCancelled, Date() < deadline else {
         return .failure(.cardError)
       }
+      OrganizationCardStore.synchronize()
+      let usesPinPace =
+        OrganizationCardSupport.isEnabled && OrganizationCardStore.kind() == .organization
       let opener: CardMaintenance.CardOpener<Result<WebEidResponsePayload, WebEidCardFailure>>
       let operation: NearFieldOperation
       switch command {
@@ -27,9 +37,12 @@
         guard let pin, Pin1(digits: pin) != nil else {
           return .failure(.invalidPinEntry)
         }
-        opener = .pin(.pin1(pin), cardAccessNumber: cardAccessNumber) { outcome, _ in
-          .failure(Self.mapOutcomeFailure(outcome))
-        }
+        opener =
+          usesPinPace
+          ? .pin(.pin1(pin), cardAccessNumber: cardAccessNumber) { outcome, _ in
+            .failure(Self.mapOutcomeFailure(outcome))
+          }
+          : .cardAccessNumber(cardAccessNumber)
         operation = .authentication
 
       case .getSigningCertificate:
@@ -40,9 +53,12 @@
         guard let pin, Pin2(digits: pin) != nil else {
           return .failure(.invalidPinEntry)
         }
-        opener = .pin(.pin2(pin), cardAccessNumber: cardAccessNumber) { outcome, _ in
-          .failure(Self.mapOutcomeFailure(outcome))
-        }
+        opener =
+          usesPinPace
+          ? .pin(.pin2(pin), cardAccessNumber: cardAccessNumber) { outcome, _ in
+            .failure(Self.mapOutcomeFailure(outcome))
+          }
+          : .cardAccessNumber(cardAccessNumber)
         operation = .signature
 
       case .status:
@@ -56,7 +72,7 @@
         operation: operation,
         failedStep: failedStep
       ) { operations in
-        Self.runInSession(operations, command: command, pin: pin)
+        Self.runInSession(operations, command: command, pin: pin, deadline: deadline)
       }
       return answer ?? .failure(.noCard)
     }
@@ -64,8 +80,12 @@
     private static func runInSession(
       _ operations: CardOperations,
       command: WebEidCommand,
-      pin: String?
+      pin: String?,
+      deadline: Date
     ) -> Result<WebEidResponsePayload, WebEidCardFailure> {
+      guard Date() < deadline else {
+        return .failure(.cardError)
+      }
       switch command {
       case .authenticate(let origin, let challengeNonce, _):
         return authenticateInSession(
@@ -129,28 +149,32 @@
     private static func mapOutcomeFailure(_ outcome: CardMaintenance.Outcome) -> WebEidCardFailure {
       switch outcome {
       case .rejected(let remaining):
-        .pinRejected(remaining: remaining)
+        return .pinRejected(remaining: remaining)
 
       case .pinBlocked:
-        .pinBlocked
+        return .pinBlocked
 
       case .floorRefused(let verdict):
-        .retryFloorRefused(verdict: verdict, remaining: nil)
+        return .retryFloorRefused(verdict: verdict, remaining: nil)
 
       case .invalidated:
-        .invalidated
+        return .invalidated
 
       case .invalidEntry:
-        .invalidPinEntry
+        return .invalidPinEntry
 
       case .pin2ChangeRequired:
-        .pin2RequiresChangeBeforeSigning
+        return .pin2RequiresChangeBeforeSigning
 
       case .noCard:
-        .noCard
+        return .noCard
 
-      case .failed, .alreadyActivated, .success:
-        .cardError
+      case .success:
+        assertionFailure("Unexpected .success outcome inside opener refusal callback")
+        return .cardError
+
+      case .failed, .alreadyActivated:
+        return .cardError
       }
     }
   }

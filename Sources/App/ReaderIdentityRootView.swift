@@ -47,7 +47,7 @@
             HolderCardServing.availabilityChanged()
           #endif
           authorizationInbox.removeStaleNotifications()
-          webEidCoordinator.drainPendingRequests()
+          webEidCoordinator.checkExternalCancellation()
         } else if scenePhase == .background {
           webEidCoordinator.dismissCompletedIfNeeded()
         }

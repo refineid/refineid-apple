@@ -22,17 +22,19 @@ internal enum WebEidCardRunner {
 
   // MARK: Static Functions
 
-  /// Reads the active reader card without presenting any PIN so the prompt
-  /// can display the holder's identity and preflight retry health.
-  internal static func inspectCard(
-    for command: WebEidCommand
-  ) async -> Result<WebEidCardPreview, WebEidCardFailure> {
-    let answer: Result<WebEidCardPreview, WebEidCardFailure>? =
-      await CardMaintenance.onReader { operations in
-        inspectInSession(operations, command: command)
-      }
-    return answer ?? .failure(.noCard)
-  }
+  #if os(macOS)
+    /// Reads the active reader card without presenting any PIN so the prompt
+    /// can display the holder's identity and preflight retry health.
+    internal static func inspectCard(
+      for command: WebEidCommand
+    ) async -> Result<WebEidCardPreview, WebEidCardFailure> {
+      let answer: Result<WebEidCardPreview, WebEidCardFailure>? =
+        await CardMaintenance.onReader { operations in
+          inspectInSession(operations, command: command)
+        }
+      return answer ?? .failure(.noCard)
+    }
+  #endif
 
   internal static func checkRetryFloor(
     _ operations: CardOperations,
@@ -117,88 +119,90 @@ internal enum WebEidCardRunner {
     return version.flatMap { $0.isEmpty ? nil : $0 } ?? WebEidValues.compatibleProtocolVersion
   }
 
-  private static func inspectInSession(
-    _ operations: CardOperations,
-    command: WebEidCommand
-  ) -> Result<WebEidCardPreview, WebEidCardFailure> {
-    guard let serial = try? operations.readChipSerial() else {
-      return .failure(.cardError)
-    }
-    let usesSigningCertificate = isSigningCommand(command)
-    guard let resolved = readResolvedCertificate(operations, signing: usesSigningCertificate)
-    else {
-      return .failure(.certificateUnavailable)
-    }
-    let numbering =
-      (try? operations.resolveCredentialReferences()) ?? operations.resolvedNumbering ?? .citizen
-    let pinLengths =
-      (try? operations.readCardPinLengths()) ?? CardPinLengths.notListed(numbering: numbering)
-    let role = credentialRole(for: command)
-    let probe = role.flatMap { try? operations.probeRetryCounter(role: $0) }
-    let verdict =
-      probe.map(RetryFloor.evaluate(probeOutcome:))
-      ?? (role == nil ? .proceed : .refuseUnreadable)
-    let requiresPin2Change: Bool
-    if usesSigningCertificate {
-      do {
-        requiresPin2Change = try operations.requiresPin2ChangeBeforeSigning()
-      } catch {
+  #if os(macOS)
+    private static func inspectInSession(
+      _ operations: CardOperations,
+      command: WebEidCommand
+    ) -> Result<WebEidCardPreview, WebEidCardFailure> {
+      guard let serial = try? operations.readChipSerial() else {
         return .failure(.cardError)
       }
-    } else {
-      requiresPin2Change = false
+      let usesSigningCertificate = isSigningCommand(command)
+      guard let resolved = readResolvedCertificate(operations, signing: usesSigningCertificate)
+      else {
+        return .failure(.certificateUnavailable)
+      }
+      let numbering =
+        (try? operations.resolveCredentialReferences()) ?? operations.resolvedNumbering ?? .citizen
+      let pinLengths =
+        (try? operations.readCardPinLengths()) ?? CardPinLengths.notListed(numbering: numbering)
+      let role = credentialRole(for: command)
+      let probe = role.flatMap { try? operations.probeRetryCounter(role: $0) }
+      let verdict =
+        probe.map(RetryFloor.evaluate(probeOutcome:))
+        ?? (role == nil ? .proceed : .refuseUnreadable)
+      let requiresPin2Change: Bool
+      if usesSigningCertificate {
+        do {
+          requiresPin2Change = try operations.requiresPin2ChangeBeforeSigning()
+        } catch {
+          return .failure(.cardError)
+        }
+      } else {
+        requiresPin2Change = false
+      }
+      if requiresPin2Change {
+        Task { @MainActor in
+          CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
+        }
+      }
+      let matchesExpected = expectedCertificateMatches(resolved.der, command: command)
+      return .success(
+        WebEidCardPreview(
+          holderName: resolved.holderName,
+          certificateDER: resolved.der,
+          chipSerial: serial,
+          profile: resolved.profile,
+          pinLengths: pinLengths,
+          pin2RequiresChangeBeforeSigning: requiresPin2Change,
+          retryProbe: probe,
+          retryFloorVerdict: verdict,
+          certificateMatchesExpected: matchesExpected
+        )
+      )
     }
-    if requiresPin2Change {
-      Task { @MainActor in
-        CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
+
+    private static func isSigningCommand(_ command: WebEidCommand) -> Bool {
+      switch command {
+      case .getSigningCertificate, .sign:
+        true
+
+      case .status, .authenticate:
+        false
       }
     }
-    let matchesExpected = expectedCertificateMatches(resolved.der, command: command)
-    return .success(
-      WebEidCardPreview(
-        holderName: resolved.holderName,
-        certificateDER: resolved.der,
-        chipSerial: serial,
-        profile: resolved.profile,
-        pinLengths: pinLengths,
-        pin2RequiresChangeBeforeSigning: requiresPin2Change,
-        retryProbe: probe,
-        retryFloorVerdict: verdict,
-        certificateMatchesExpected: matchesExpected
-      )
-    )
-  }
 
-  private static func isSigningCommand(_ command: WebEidCommand) -> Bool {
-    switch command {
-    case .getSigningCertificate, .sign:
-      true
+    private static func credentialRole(for command: WebEidCommand) -> CredentialRole? {
+      switch command {
+      case .authenticate:
+        .pin1
 
-    case .status, .authenticate:
-      false
+      case .sign:
+        .pin2
+
+      case .status, .getSigningCertificate:
+        nil
+      }
     }
-  }
 
-  private static func credentialRole(for command: WebEidCommand) -> CredentialRole? {
-    switch command {
-    case .authenticate:
-      .pin1
-
-    case .sign:
-      .pin2
-
-    case .status, .getSigningCertificate:
-      nil
+    private static func expectedCertificateMatches(
+      _ liveDER: Data,
+      command: WebEidCommand
+    ) -> Bool {
+      if case .sign(let request) = command {
+        return liveDER == request.certificateDER
+      }
+      return true
     }
-  }
-
-  private static func expectedCertificateMatches(
-    _ liveDER: Data,
-    command: WebEidCommand
-  ) -> Bool {
-    if case .sign(let request) = command {
-      return liveDER == request.certificateDER
-    }
-    return true
-  }
+  #endif
 }
