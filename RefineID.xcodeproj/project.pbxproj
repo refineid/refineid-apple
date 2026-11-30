@@ -846,7 +846,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/RappTokenExtension-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Token";
+				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1242,7 +1242,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TokenExtension-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Token";
+				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1280,7 +1280,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TokenExtension-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Token";
+				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1318,7 +1318,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TokenExtension-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Token";
+				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1650,7 +1650,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TokenExtension-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Token";
+				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1747,7 +1747,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/RappTokenExtension-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Token";
+				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1786,7 +1786,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/RappTokenExtension-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Token";
+				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -2041,7 +2041,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/RappTokenExtension-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Token";
+				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

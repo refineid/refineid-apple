@@ -48,13 +48,22 @@ internal struct SafariWebExtensionIOSConfigurationTests {
     )
   }
 
-  @Test("iOS Safari extension and app share only the Web eID App Group and handoff URL scheme")
+  @Test("iOS Safari extension and app share only the Web eID App Group and com.apple.token access")
   internal func iosEntitlementsAndURLScheme() throws {
     let extensionEntitlements = try Self.plist("Config/SafariExtension-iOS.entitlements")
-    #expect(Set(extensionEntitlements.keys) == ["com.apple.security.application-groups"])
+    #expect(
+      Set(extensionEntitlements.keys) == [
+        "com.apple.security.application-groups",
+        "keychain-access-groups",
+      ]
+    )
     #expect(
       extensionEntitlements["com.apple.security.application-groups"] as? [String]
         == [WebEidValues.appGroupIdentifier]
+    )
+    #expect(
+      extensionEntitlements["keychain-access-groups"] as? [String]
+        == ["com.apple.token"]
     )
 
     let appEntitlements = try Self.plist("Config/RefineID-iOS.entitlements")
@@ -64,6 +73,22 @@ internal struct SafariWebExtensionIOSConfigurationTests {
     )
     let keychainGroups = try #require(appEntitlements["keychain-access-groups"] as? [String])
     #expect(keychainGroups.first == "$(AppIdentifierPrefix)fi.refineid.ReFineID")
+
+    let tokenEntitlements = try Self.plist("Config/TokenExtension-iOS.entitlements")
+    #expect(
+      Set(tokenEntitlements.keys) == [
+        "com.apple.security.application-groups",
+        "keychain-access-groups",
+      ]
+    )
+    #expect(
+      tokenEntitlements["com.apple.security.application-groups"] as? [String]
+        == [WebEidValues.appGroupIdentifier]
+    )
+    #expect(
+      tokenEntitlements["keychain-access-groups"] as? [String]
+        == ["$(AppIdentifierPrefix)fi.refineid.ReFineID"]
+    )
 
     let iosInfo = try Self.plist("Config/RefineID-iOS-Info.plist")
     let urlTypes = try #require(iosInfo["CFBundleURLTypes"] as? [[String: Any]])

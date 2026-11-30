@@ -277,15 +277,7 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
       )
       throw TokenError.primeMissing
     }
-    let serial = match.chipSerial
-    let material: PrimedTokenMaterial
-    switch match {
-    case .personal(let personal):
-      material = try Token.validated(primed: personal.identity, chipSerial: serial)
-
-    case .organization(let prime, _):
-      material = try Token.validated(organization: prime)
-    }
+    let material = try validatedPrimedMaterial(from: match)
     // Recorded rather than written: this is inside the two seconds the
     // system gives the mint, and the line is written out by whichever
     // `createToken` outcome line follows it.
@@ -295,35 +287,80 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
         + "issuer=\(material.identity.issuerDER?.count ?? -1)B "
         + "registration=\(match.isRegistrationField)"
     )
-    let isPendingSign = PendingSigningState.shared.isPendingSign
-    let needsSigningField = resolveSigningNeed(
-      serial: serial,
-      isRegistrationField: match.isRegistrationField,
-      isPendingSign: isPendingSign
-    )
+    let fieldPlan = resolveFieldPlan(for: match)
     TokenLog.trace(
-      "mintFromPrime: signing field needed=\(needsSigningField) (pendingSign=\(isPendingSign))"
+      "mintFromPrime: signing field needed=\(fieldPlan.shouldHoldSession) "
+        + "(pendingSign=\(fieldPlan.isPendingSign))"
     )
     return try Token(
       primedSmartCard: smartCard,
       aid: aid,
       tokenDriver: tokenDriver,
       material: material,
-      shouldHoldSession: needsSigningField,
-      isPendingSign: isPendingSign
+      fieldPlan: fieldPlan
     )
+  }
+
+  private func resolveFieldPlan(for match: FieldPrime) -> Token.FieldMintPlan {
+    let leaseSnapshot = activeLeaseSnapshot()
+    Pin1Memory.shared.removeLeasedCandidates(leaseIDs: leaseSnapshot.terminatedLeaseIDs)
+    PendingSigningState.shared.clear(
+      serial: match.chipSerial,
+      leaseIDs: leaseSnapshot.terminatedLeaseIDs
+    )
+    let contactlessEpoch = Pin1Memory.shared.recordContactlessAcquisition(serial: match.chipSerial)
+    let isPendingSign = PendingSigningState.shared.hasPendingSign(
+      for: match.chipSerial,
+      activeLeaseIDs: leaseSnapshot.activeLeaseIDs,
+      allowUnleased: !leaseSnapshot.suppressesCachedPin1
+    )
+    let needsSigningField = resolveSigningNeed(
+      serial: match.chipSerial,
+      contactlessEpoch: contactlessEpoch,
+      isRegistrationField: match.isRegistrationField,
+      isPendingSign: isPendingSign,
+      suppressCachedPin: leaseSnapshot.suppressesCachedPin1
+    )
+    return Token.FieldMintPlan(
+      shouldHoldSession: needsSigningField,
+      isPendingSign: isPendingSign,
+      contactlessEpoch: contactlessEpoch
+    )
+  }
+
+  private func validatedPrimedMaterial(
+    from match: FieldPrime
+  ) throws -> PrimedTokenMaterial {
+    switch match {
+    case .personal(let personal):
+      try Token.validated(primed: personal.identity, chipSerial: match.chipSerial)
+
+    case .organization(let prime, _):
+      try Token.validated(organization: prime)
+    }
+  }
+
+  private func activeLeaseSnapshot() -> WebEidFreshPinLeaseStore.ActiveLeaseSnapshot {
+    #if os(iOS)
+      WebEidFreshPinLeaseStore.shared.inspectLeases()
+    #else
+      .empty
+    #endif
   }
 
   private func resolveSigningNeed(
     serial: ChipSerial,
+    contactlessEpoch: Pin1Memory.LifecycleEpoch,
     isRegistrationField: Bool,
-    isPendingSign: Bool
+    isPendingSign: Bool,
+    suppressCachedPin: Bool
   ) -> Bool {
     // A field is held for signing only once PIN1 is in memory for this
-    // card, or a signature waits for the next field; a registration field
-    // stays the app's.
+    // card (outside any active or unreadable Web eID fresh-PIN lease), or a
+    // signature waits for the next field; a registration field stays the app's.
     let pinAvailable =
-      Pin1Memory.shared.holdsValue(serial: serial)
+      !suppressCachedPin
+      && Pin1Memory.shared.holdsAccepted(serial: serial, forContactlessEpoch: contactlessEpoch)
     return isPendingSign || (!isRegistrationField && pinAvailable)
   }
 }

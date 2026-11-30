@@ -210,6 +210,9 @@ internal enum Iso7816Values {
   /// SW `0x6A88`: referenced data not found.
   internal static let swReferenceDataNotFound: UInt16 = 0x6A88
 
+  /// SW `0x6B00`: wrong parameters P1-P2 (for example a READ BINARY offset past EOF).
+  internal static let swWrongParametersP1P2: UInt16 = 0x6B00
+
   /// SW family `0x63Cx`: verification failed, low nibble of SW2 is the
   /// retry counter (7816-4 §5.6).
   internal static let swPinCounterPrefix: UInt16 = 0x63C0

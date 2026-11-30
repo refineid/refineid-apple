@@ -39,6 +39,12 @@ public enum WebEidValues {
   /// an already-completed or terminal response may still be written for Safari.
   public static let responseDeliveryGraceSeconds: TimeInterval = 30
 
+  /// Default retention duration for early native-auth cancellations in seconds.
+  public static let earlyCancelRetentionSeconds: Int64 = 60
+
+  /// Default maximum number of retained early native-auth cancellations.
+  public static let maxEarlyCancelEntries = 32
+
   /// Milliseconds per second for converting JS `userInteractionTimeout`.
   public static let millisecondsPerSecond: TimeInterval = 1_000
 
@@ -80,6 +86,25 @@ public enum WebEidValues {
 
   /// Darwin notification posted when Safari cancels a pending iOS Web eID request.
   public static let cancelNotification = "fi.refineid.webeid.cancel"
+
+  /// Filename prefix for per-ceremony iOS fresh-PIN lease files.
+  public static let freshPinLeaseFilePrefix = "fresh-pin-lease-"
+
+  /// Filename prefix for per-ceremony iOS token fresh-PIN confirmation receipts.
+  public static let freshPinReceiptFilePrefix = "fresh-pin-ack-"
+
+  /// Filename prefix for cross-process early cancellation tombstones.
+  public static let freshPinCancelFilePrefix = "fresh-pin-cancel-"
+
+  /// Filename suffix for fresh-PIN lease and receipt files.
+  public static let freshPinFileSuffix = ".json"
+
+  /// Never-unlinked advisory lock filename serializing cross-process lease and
+  /// receipt transitions inside the private App Group bridge directory.
+  public static let freshPinLockFileName = ".fresh-pin.lock"
+
+  /// Required SHA-256 digest byte length for fresh-PIN lease and receipt bindings.
+  public static let freshPinDigestByteCount = 32
 
   /// POSIX mode `0700` for the private Web eID IPC directory.
   public static let bridgeDirectoryPermissions = 0o700

@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
 
 import CardCore
+import CryptoKit
 import CryptoTokenKit
 import Foundation
 import Security
@@ -15,6 +16,13 @@ import Security
 /// session's responsibility.
 internal final class Token: TKSmartCardToken, TKTokenDelegate {
   // MARK: Static Properties
+
+  /// Contactless field session plan computed once at mint time.
+  internal struct FieldMintPlan {
+    internal let shouldHoldSession: Bool
+    internal let isPendingSign: Bool
+    internal let contactlessEpoch: Pin1Memory.LifecycleEpoch
+  }
 
   /// The auth certificate and its key share this keychain object ID.
   internal static let authObjectID = CardTokenNamespace.authKeyObjectID
@@ -50,6 +58,10 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
   /// certificate the prime read: the leaf is public and unchanging, so
   /// the signature never spends its field re-reading EF.4331 to get it.
   internal let leafPublicKey: SecKey
+
+  /// SHA-256 hash of the authentication leaf certificate DER bytes, bound into
+  /// iOS Web eID fresh-PIN confirmation receipts.
+  internal let leafCertificateSHA256: Data
 
   /// What this card must be unsealed with before it answers.
   ///
@@ -96,6 +108,14 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
   /// drops only a value this token committed.
   internal let pin1Owner = Pin1Memory.Owner()
 
+  /// Monotonic reader-insertion marker for contact/steady-field tokens,
+  /// preventing delayed slot-removal callbacks from clearing a reinserted card's PIN.
+  internal let readerInsertion: Pin1Memory.ReaderInsertion?
+
+  /// Monotonic contactless lifecycle epoch for primed near-field tokens,
+  /// isolating NFC checkouts and commits from prior reader insertions.
+  internal let contactlessEpoch: Pin1Memory.LifecycleEpoch?
+
   /// The card session taken at the mint and kept open for the signature.
   ///
   /// Empty on the contact path, which opens a session per operation.
@@ -127,6 +147,7 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     let material = try Self.validatedReaderMaterial(from: smartCard)
     self.keyProfile = material.profile
     self.leafPublicKey = material.publicKey
+    self.leafCertificateSHA256 = Data(SHA256.hash(data: material.identity.leafDER))
     self.signKeyProfile = material.signProfile
     self.signLeafPublicKey = material.signPublicKey
     self.unsealing = material.unsealing
@@ -142,6 +163,12 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     self.cardNumbering = material.identity.cardNumbering
     self.instanceID = material.instanceID
     self.smartCard = smartCard
+    // A newly inserted reader card never inherits a cached or staged PIN 1
+    // from a prior insertion or contactless session.
+    self.readerInsertion = Pin1Memory.shared.recordReaderInsertion(
+      serial: material.identity.chipSerial
+    )
+    self.contactlessEpoch = nil
     super.init(
       smartCard: smartCard,
       aid: aid,
@@ -188,11 +215,11 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     aid: Data?,
     tokenDriver: TKSmartCardTokenDriver,
     material: PrimedTokenMaterial,
-    shouldHoldSession: Bool,
-    isPendingSign: Bool
+    fieldPlan: FieldMintPlan
   ) throws {
     self.keyProfile = material.profile
     self.leafPublicKey = material.publicKey
+    self.leafCertificateSHA256 = Data(SHA256.hash(data: material.identity.leafDER))
     self.signKeyProfile = nil
     self.signLeafPublicKey = nil
     self.unsealing = material.unsealing
@@ -201,6 +228,8 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     self.cardNumbering = material.identity.cardNumbering
     self.instanceID = material.instanceID
     self.smartCard = smartCard
+    self.readerInsertion = nil
+    self.contactlessEpoch = fieldPlan.contactlessEpoch
     super.init(
       smartCard: smartCard,
       aid: aid,
@@ -209,9 +238,9 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
     )
     delegate = self
     TokenLog.info("Token.init(primed): id=\(tokenID)")
-    if shouldHoldSession {
+    if fieldPlan.shouldHoldSession {
       observeSlotState(of: smartCard)
-      holdSession(on: smartCard, isPendingSign: isPendingSign)
+      holdSession(on: smartCard, isPendingSign: fieldPlan.isPendingSign)
     }
     try publish(
       material.identity,

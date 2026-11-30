@@ -49,37 +49,7 @@
       return true
     }
 
-    internal func handleIOSControlCommand(
-      _ message: [String: Any],
-      context: NSExtensionContext
-    ) -> Bool {
-      guard let rawCommand = message["command"] as? String else { return false }
-      guard rawCommand == Self.pollCommandName || rawCommand == Self.cancelCommandName else {
-        return false
-      }
-      guard
-        let rawNonce = message["nonce"] as? String,
-        let nonce = UUID(uuidString: rawNonce)
-      else {
-        Self.complete(
-          context,
-          dictionary: WebEidError(
-            code: .nativeInvalidArgument,
-            message: "Invalid Web eID bridge nonce"
-          ).responseDictionary()
-        )
-        return true
-      }
-
-      if rawCommand == Self.pollCommandName {
-        handleIOSPoll(nonce: nonce, message: message, context: context)
-      } else {
-        handleIOSCancel(nonce: nonce, message: message, context: context)
-      }
-      return true
-    }
-
-    internal func forwardToContainingApp(
+    internal static func forwardToContainingApp(
       command: WebEidCommand,
       timeoutSeconds: TimeInterval,
       tabId: Int?,
@@ -135,6 +105,54 @@
           "expiresAtMs": expiresAtMs,
         ]
       )
+    }
+
+    internal func handleIOSControlCommand(
+      _ message: [String: Any],
+      context: NSExtensionContext
+    ) -> Bool {
+      guard let rawCommand = message["command"] as? String else { return false }
+      if rawCommand == Self.cancelNativeCommandName {
+        let cancelled: Bool
+        if let rawRequestId = message["requestId"] as? String,
+          !rawRequestId.isEmpty,
+          let rawOrigin = message["origin"] as? String,
+          let normalizedOrigin = WebEidOrigin(rawOrigin)?.value
+        {
+          cancelled = Self.cancelActiveNativeAuth(
+            requestId: rawRequestId,
+            origin: normalizedOrigin,
+            tabId: message["tabId"] as? Int
+          )
+        } else {
+          cancelled = false
+        }
+        Self.complete(context, dictionary: ["cancelled": cancelled])
+        return true
+      }
+      guard rawCommand == Self.pollCommandName || rawCommand == Self.cancelCommandName else {
+        return false
+      }
+      guard
+        let rawNonce = message["nonce"] as? String,
+        let nonce = UUID(uuidString: rawNonce)
+      else {
+        Self.complete(
+          context,
+          dictionary: WebEidError(
+            code: .nativeInvalidArgument,
+            message: "Invalid Web eID bridge nonce"
+          ).responseDictionary()
+        )
+        return true
+      }
+
+      if rawCommand == Self.pollCommandName {
+        handleIOSPoll(nonce: nonce, message: message, context: context)
+      } else {
+        handleIOSCancel(nonce: nonce, message: message, context: context)
+      }
+      return true
     }
 
     private func handleIOSPoll(

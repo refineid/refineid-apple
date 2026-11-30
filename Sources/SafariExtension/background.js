@@ -273,8 +273,14 @@
     }
 
     const opId = nextOperationId++;
+    const requestId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `req-${Date.now()}-${opId}`;
+    nativeRequest.requestId = requestId;
     activeOp = {
       id: opId,
+      requestId,
       tabId,
       origin,
       action,
@@ -348,8 +354,18 @@
         sendNative(cancelPayload).catch(() => {});
       }
     } else {
-      // Mark invalidated so a late iOS handoff reply does not install a stranded session.
+      // Mark invalidated so a late iOS handoff reply does not install a stranded session,
+      // and cancel any active iOS native token authentication bound to this request.
       activeOp.tabInvalidated = true;
+      const cancelPayload = {
+        command: "cancel-native",
+        requestId: activeOp.requestId,
+        origin: activeOp.origin,
+      };
+      if (activeOp.tabId !== null) {
+        cancelPayload.tabId = activeOp.tabId;
+      }
+      sendNative(cancelPayload).catch(() => {});
     }
   }
 

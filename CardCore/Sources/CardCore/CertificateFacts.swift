@@ -47,7 +47,15 @@ public struct CertificateFacts {
   internal let basicConstraints: BasicConstraints
 
   /// The KeyUsage verdict used for timestamp-signature authorization.
-  internal let timestampingKeyUsage: TimestampingKeyUsage
+  internal let timestampingKeyUsage: KeyUsageVerdict
+
+  /// The KeyUsage verdict used for end-entity authentication authorization
+  /// (`digitalSignature` without `contentCommitment`/non-repudiation or CA roles).
+  internal let authenticationKeyUsage: KeyUsageVerdict
+
+  /// The ExtendedKeyUsage verdict used for end-entity client authentication
+  /// (`id-kp-clientAuth` or `anyExtendedKeyUsage` when EKU is present).
+  internal let authenticationExtendedKeyUsage: KeyUsageVerdict
 
   /// Whether issuer and subject names are identical.
   ///
@@ -65,14 +73,32 @@ public struct CertificateFacts {
     basicConstraints == .certificateAuthority
   }
 
+  /// Whether this certificate is an end-entity authentication leaf whose
+  /// RFC 5280 KeyUsage authorizes `digitalSignature` without
+  /// `contentCommitment` (non-repudiation) or CA/CRL signing, and whose
+  /// ExtendedKeyUsage (if present) permits `clientAuth`.
+  public var isAuthenticationLeaf: Bool {
+    self.authenticationKeyUsage == .compatible
+      && self.authenticationExtendedKeyUsage.isAbsentOrCompatible
+      && self.basicConstraints.isNonAuthority
+  }
+
+  /// Whether any authentication-relevant certificate extension (KeyUsage,
+  /// ExtendedKeyUsage, or BasicConstraints) was malformed or duplicated.
+  public var hasMalformedAuthenticationProfile: Bool {
+    self.authenticationKeyUsage == .invalid
+      || self.authenticationExtendedKeyUsage == .invalid
+      || self.basicConstraints == .invalid
+  }
+
   /// Whether this certificate has the non-trust profile required of an
   /// RFC 3161 signer.
   ///
   /// Anchor selection must not relax these leaf rules.
   internal var isPermittedTimestampSigner: Bool {
     self.hasTimestampingExtendedKeyUsage
-      && self.basicConstraints.isPermittedTimestampSigner
-      && self.timestampingKeyUsage.isPermittedTimestampSigner
+      && self.basicConstraints.isNonAuthority
+      && self.timestampingKeyUsage.isAbsentOrCompatible
   }
 
   /// Reads what is needed, or nil when the certificate does not parse
@@ -118,6 +144,8 @@ public struct CertificateFacts {
     self.hasTimestampingExtendedKeyUsage = extensions.timestampingUsage == .valid
     self.basicConstraints = extensions.basicConstraints
     self.timestampingKeyUsage = extensions.timestampingKeyUsage
+    self.authenticationKeyUsage = extensions.authenticationKeyUsage
+    self.authenticationExtendedKeyUsage = extensions.authenticationExtendedKeyUsage
   }
 
   /// The subjectPublicKey bits, dropping the unused-bits count.

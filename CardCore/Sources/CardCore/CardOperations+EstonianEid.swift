@@ -67,18 +67,64 @@ extension CardOperations {
       }
     }
     try selectPath([.estonianDocumentDataDirectory, .estonianDocumentNumberPlain])
-    var assembler = BinaryReadAssembler(
-      mode: .toEndOfFile,
-      expectedLength: DocumentNumber.probeReadCap,
-      chunkLength: channel.readChunkLength
-    )
-    let raw = try drive(&assembler)
+    let raw = try readEstonian2025DocumentNumberBytes()
     try selectCardApplication()
     restoredApplication = true
     guard let documentNumber = DocumentNumber(asciiBytes: raw) else {
       throw CardOperationError.tokenInfoMalformed
     }
     return documentNumber
+  }
+
+  /// Reads the plain-ASCII `EF.5007` document number, falling back to an
+  /// exact 9-byte read plus a 1-byte EOF probe when secure messaging refuses
+  /// over-length `Le` values with empty `6282`.
+  private func readEstonian2025DocumentNumberBytes() throws -> Data {
+    do {
+      var assembler = BinaryReadAssembler(
+        mode: .toEndOfFile,
+        expectedLength: DocumentNumber.probeReadCap,
+        chunkLength: channel.readChunkLength
+      )
+      return try drive(&assembler)
+    } catch CardOperationError.readFailed(.emptyFile) {
+      return try readExactDocumentNumberAndConfirmEof()
+    }
+  }
+
+  private func readExactDocumentNumberAndConfirmEof() throws -> Data {
+    guard
+      let start = ReadOffset(value: .zero),
+      let exactLength = ExpectedResponseLength(count: DocumentNumber.characterCount),
+      let trailingOffset = ReadOffset(value: UInt16(DocumentNumber.characterCount)),
+      let oneByte = ExpectedResponseLength(count: 1)
+    else {
+      throw CardOperationError.tokenInfoMalformed
+    }
+    let exact = try transmit(.readBinary(offset: start, expectedLength: exactLength))
+    guard exact.statusWord == .success || exact.statusWord == .endOfFile else {
+      throw CardOperationError.readFailed(.unexpectedStatus(exact.statusWord))
+    }
+    if exact.payload.isEmpty {
+      throw CardOperationError.readFailed(.emptyFile)
+    }
+    guard exact.payload.count == DocumentNumber.characterCount else {
+      throw CardOperationError.tokenInfoMalformed
+    }
+    let trailing = try transmit(.readBinary(offset: trailingOffset, expectedLength: oneByte))
+    switch trailing.statusWord {
+    case .endOfFile, .wrongParametersP1P2:
+      guard trailing.payload.isEmpty else {
+        throw CardOperationError.tokenInfoMalformed
+      }
+      return exact.payload
+
+    case .success:
+      throw CardOperationError.tokenInfoMalformed
+
+    default:
+      throw CardOperationError.readFailed(.unexpectedStatus(trailing.statusWord))
+    }
   }
 
   /// Reads the EstEID 2018 document number from `MF / EF.D003` (DER TLV),

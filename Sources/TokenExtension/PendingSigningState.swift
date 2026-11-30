@@ -3,63 +3,104 @@
 import CardCore
 import Foundation
 
-/// Remembers when a signing operation was requested across an NFC field renewal.
+/// Remembers per-card, per-operation signing intent across NFC field renewals.
 ///
-/// In contactless Safari authentication, certificate selection and cryptographic
-/// signing occur across distinct system NFC fields. Once the user approves the
-/// certificate dialog in Safari, the signature is requested against a field that
-/// has expired or a card that has been moved. Marking a pending sign state tells the
-/// next minted token to retain its session for signing rather than treating the
-/// field as a passive certificate-discovery hold.
+/// Keyed by `(ChipSerial, leaseID?)` so a pending retap for one card or Web eID
+/// ceremony cannot overwrite or be cleared by another card or concurrent request.
 internal final class PendingSigningState: @unchecked Sendable {
-  // MARK: Static Properties
+  private struct PendingKey: Hashable {
+    let serial: ChipSerial
+    let leaseID: UUID?
+  }
 
   internal static let shared = PendingSigningState()
   private static let validDurationSeconds: Int = 25
   private static let validDuration: Duration = .seconds(validDurationSeconds)
 
-  // MARK: Properties
-
   private let lock = NSLock()
-  private var pendingSignTimestamp: ContinuousClock.Instant?
-
-  // MARK: Computed Properties
-
-  /// Whether a signature request is actively pending.
-  internal var isPendingSign: Bool {
-    lock.lock()
-    defer { lock.unlock() }
-    guard let timestamp = pendingSignTimestamp else { return false }
-    if ContinuousClock.now - timestamp < Self.validDuration {
-      return true
-    }
-    let elapsed = TraceTiming.milliseconds(timestamp.duration(to: ContinuousClock.now))
-    TokenLog.trace("field recovery: pending intent expired ageMs=\(elapsed)")
-    pendingSignTimestamp = nil
-    return false
-  }
-
-  // MARK: Lifecycle
+  private var entries: [PendingKey: ContinuousClock.Instant] = [:]
 
   private init() {
-    // Singleton instance
+    // Singleton instance.
   }
 
-  // MARK: Functions
-
-  /// Records that a signature has been requested by the system.
-  internal func recordPendingSign() {
+  /// Records that a signature for `(serial, leaseID)` awaits the next NFC field.
+  internal func recordPendingSign(serial: ChipSerial, leaseID: UUID?) {
     lock.lock()
     defer { lock.unlock() }
-    pendingSignTimestamp = ContinuousClock.now
-    TokenLog.trace("field recovery: pending intent recorded")
+    let now = ContinuousClock.now
+    pruneExpiredLocked(now: now)
+    entries[PendingKey(serial: serial, leaseID: leaseID)] = now
+    TokenLog.trace("field recovery: pending intent recorded leased=\(leaseID != nil)")
   }
 
-  /// Clears any pending sign state upon signature completion or cancellation.
-  internal func clear() {
+  /// Whether a live pending sign exists for the exact `(serial, leaseID)` pair.
+  internal func isPendingSign(serial: ChipSerial, leaseID: UUID?) -> Bool {
     lock.lock()
     defer { lock.unlock() }
-    pendingSignTimestamp = nil
-    TokenLog.trace("field recovery: pending intent cleared")
+    pruneExpiredLocked(now: ContinuousClock.now)
+    return entries[PendingKey(serial: serial, leaseID: leaseID)] != nil
+  }
+
+  /// Whether `serial` has either a live unleased pending sign (only when
+  /// `allowUnleased` is true) or a live pending sign matching `activeLeaseIDs`.
+  internal func hasPendingSign(
+    for serial: ChipSerial,
+    activeLeaseIDs: Set<UUID>,
+    allowUnleased: Bool
+  ) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    pruneExpiredLocked(now: ContinuousClock.now)
+    if allowUnleased, entries[PendingKey(serial: serial, leaseID: nil)] != nil {
+      return true
+    }
+    return entries.keys.contains { key in
+      guard key.serial == serial, let leaseID = key.leaseID else { return false }
+      return activeLeaseIDs.contains(leaseID)
+    }
+  }
+
+  /// Returns the single live leased pending sign for `serial` whose `leaseID` is
+  /// still active on disk, or `nil` when none (or multiple ambiguous) exist.
+  internal func pendingLeaseID(
+    for serial: ChipSerial,
+    matching activeLeaseIDs: Set<UUID>
+  ) -> UUID? {
+    lock.lock()
+    defer { lock.unlock() }
+    pruneExpiredLocked(now: ContinuousClock.now)
+    let matches = entries.keys.compactMap { key -> UUID? in
+      guard key.serial == serial, let leaseID = key.leaseID, activeLeaseIDs.contains(leaseID)
+      else {
+        return nil
+      }
+      return leaseID
+    }
+    return matches.count == 1 ? matches.first : nil
+  }
+
+  /// Clears only the matching `(serial, leaseID)` pending intent.
+  internal func clear(serial: ChipSerial, leaseID: UUID?) {
+    lock.lock()
+    defer { lock.unlock() }
+    entries.removeValue(forKey: PendingKey(serial: serial, leaseID: leaseID))
+    TokenLog.trace("field recovery: pending intent cleared leased=\(leaseID != nil)")
+  }
+
+  /// Clears pending intents for any revoked, consumed, or expired leases of `serial`.
+  internal func clear(serial: ChipSerial, leaseIDs: Set<UUID>) {
+    guard !leaseIDs.isEmpty else { return }
+    lock.lock()
+    defer { lock.unlock() }
+    for leaseID in leaseIDs {
+      entries.removeValue(forKey: PendingKey(serial: serial, leaseID: leaseID))
+    }
+  }
+
+  private func pruneExpiredLocked(now: ContinuousClock.Instant) {
+    entries = entries.filter { _, timestamp in
+      now - timestamp < Self.validDuration
+    }
   }
 }

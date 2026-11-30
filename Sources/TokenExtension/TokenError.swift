@@ -11,6 +11,10 @@ internal enum TokenError: Error {
   case activationRequired
   case authenticationRequired
 
+  /// A PIN-bearing or signing APDU was dispatched and its response was lost,
+  /// so retrying or handing off could repeat a card operation.
+  case cardCommandOutcomeUncertain
+
   /// The leaf certificate DER did not construct a `SecCertificate`.
   case certificateUnreadable
 
@@ -51,11 +55,20 @@ internal enum TokenError: Error {
   /// The leaf's key is not one of the supported profiles.
   case unsupportedKeyProfile
 
+  /// A leased Web eID ceremony was revoked or cancelled before spending PIN 1.
+  case userCancelled
+
   /// The system error to surface to CryptoTokenKit.
   internal var asTKError: TKError {
     switch self {
     case .authenticationRequired:
       TKError(.authenticationNeeded)
+
+    case .userCancelled:
+      TKError(.canceledByUser)
+
+    case .cardCommandOutcomeUncertain:
+      TKError(.communicationError)
 
     case .keychainItemConstructionFailed:
       TKError(.corruptedData)

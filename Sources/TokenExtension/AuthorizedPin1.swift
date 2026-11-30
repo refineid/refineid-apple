@@ -13,8 +13,11 @@ internal struct AuthorizedPin1: ~Copyable {
     /// Reused from the memory of a PIN this card accepted earlier.
     case acceptedMemory
 
-    /// Typed by the holder and staged before the field opened.
+    /// Typed by the holder and staged as an unleased candidate before the field opened.
     case candidate
+
+    /// Typed by the holder and bound to a specific Web eID fresh-PIN lease.
+    case leasedCandidate
 
     /// Typed by the holder for this very signature.
     case prompt

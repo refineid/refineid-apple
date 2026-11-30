@@ -16,12 +16,15 @@ import Foundation
 /// fail this card's MAC check.
 internal final class SecureMessagingMirrorCard: CardChannel {
   /// Whether the card protects its response correctly.
-  internal enum Fault {
+  internal enum Fault: Equatable {
     /// Answer honestly.
     case honest
 
-    /// Corrupt DO'8E' so the terminal must reject the response.
+    /// Corrupt DO'8E' on every response so the terminal must reject it.
     case tamperedMac
+
+    /// Corrupt DO'8E' only on the zero-based response index `responseIndex`.
+    case tamperedMacAt(responseIndex: Int)
   }
 
   /// Thrown when the terminal's command does not verify, or the script is
@@ -282,7 +285,10 @@ internal final class SecureMessagingMirrorCard: CardChannel {
       key: macKey,
       message: Self.padded(sendSequenceCounter + body)
     )
-    if fault == .tamperedMac {
+    let currentResponseIndex = receivedCommands.count - 1
+    let shouldTamper =
+      fault == .tamperedMac || fault == .tamperedMacAt(responseIndex: currentResponseIndex)
+    if shouldTamper {
       tag[tag.startIndex] ^= Self.flipEveryBit
     }
     body += try Self.object(tag: Self.macTag, value: tag)

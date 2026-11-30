@@ -10,6 +10,20 @@ import Foundation
 /// field. Primed identity material avoids certificate and serial reads during
 /// signing. Field loss invalidates the channel and requires a fresh PACE run.
 internal struct FieldSignature {
+  /// Per-ceremony cache permission and pre-command lease revalidation guards.
+  internal struct Policy {
+    internal let allowCachedPin1: Bool
+    internal let beforePinCommand: () throws -> Void
+    internal let beforeSignCommand: () throws -> Void
+  }
+
+  /// Completed contactless signature paired with proof of whether a freshly
+  /// entered PIN was actually verified on card for this ceremony.
+  internal struct Outcome {
+    internal let signature: Data
+    internal let verifiedEnteredPin: Bool
+  }
+
   /// The token this signature belongs to, and the source of everything
   /// the prime already read: the leaf public key and the card serial.
   private let token: Token
@@ -60,8 +74,9 @@ internal struct FieldSignature {
   internal func perform(
     pin1: consuming Pin1,
     origin: AuthorizedPin1.Origin,
+    policy: Policy,
     request: SignRequest
-  ) throws -> Data {
+  ) throws -> Outcome {
     // Claim the channel for this powered field, preparing it if the hold was
     // passive. A lease serializes the secure-messaging counter across signatures.
     do {
@@ -70,12 +85,20 @@ internal struct FieldSignature {
         prefersEstonian2018: token.cardNumbering == .estonian2018
       )
       defer { _ = lease.channel }
-      return try sign(
-        in: lease.channel,
-        numbering: lease.cardNumbering ?? token.cardNumbering,
+      let operations = CardOperations(
+        channel: lease.channel,
+        numbering: lease.cardNumbering ?? token.cardNumbering
+      )
+      let signature = try sign(
+        using: operations,
         pin1: pin1,
         origin: origin,
+        policy: policy,
         request: request
+      )
+      return Outcome(
+        signature: signature,
+        verifiedEnteredPin: origin == .leasedCandidate || origin == .prompt
       )
     } catch PaceEstablishment.Failure.authenticationTokenMismatch {
       token.revokeAutomaticIdentityAfterCanRejection()
@@ -89,26 +112,83 @@ internal struct FieldSignature {
   /// The PIN1 retry floor, VERIFY PIN1 and the on-card signature, inside
   /// the PACE channel.
   private func sign(
-    in channel: SecureMessagingChannel,
-    numbering: CredentialReferenceSet?,
+    using operations: CardOperations,
     pin1: consuming Pin1,
     origin: AuthorizedPin1.Origin,
+    policy: Policy,
     request: SignRequest
   ) throws -> Data {
-    let operations = CardOperations(channel: channel, numbering: numbering)
     let serial = token.chipSerial
     let fingerprint = pin1.fingerprint(boundTo: serial)
     if CredentialMemory.rejectedPins.isKnownRejected(fingerprint) {
       throw TokenError.pinAlreadyRejected
     }
     let probe = try admit(operations, origin: origin)
-    let acceptance = Pin1Memory.shared.acceptance(
-      of: pin1,
-      serial: serial,
-      after: probe,
-      pristineAllowance: operations.pristineRetryAllowance,
-      owner: token.pin1Owner
+    let acceptance: Pin1Memory.Acceptance? =
+      policy.allowCachedPin1
+      ? Pin1Memory.shared.acceptance(
+        of: pin1,
+        boundTo: Pin1Memory.AcceptanceTarget(
+          serial: serial,
+          owner: token.pin1Owner,
+          contactlessEpoch: token.contactlessEpoch
+        ),
+        after: probe,
+        pristineAllowance: operations.pristineRetryAllowance
+      )
+      : nil
+    try policy.beforePinCommand()
+    try verifyFieldPin1(
+      operations: operations,
+      pin1: pin1,
+      fingerprint: fingerprint,
+      origin: origin
     )
+    if origin == .candidate {
+      Pin1Memory.shared.clearCandidate(serial: serial)
+    }
+    try policy.beforeSignCommand()
+    let raw = try computeSignature(using: operations, request: request)
+    guard
+      let signature = request.wireSignature(from: raw),
+      request.isSatisfied(by: signature, from: token.leafPublicKey)
+    else {
+      throw TokenError.signatureMalformed
+    }
+    if let acceptance {
+      Pin1Memory.shared.commit(acceptance)
+    }
+    return signature
+  }
+
+  private func computeSignature(using operations: CardOperations, request: SignRequest) throws
+    -> Data
+  {
+    do {
+      return try operations.computeAuthenticationSignature(
+        overDigest: request.digest,
+        algorithm: request.algorithm,
+        expectedSignatureLength: request.expectedSignatureLength
+      )
+    } catch let error as SecureMessagingChannel.Failure {
+      throw error
+    } catch CardOperationError.sessionUnavailable {
+      throw TokenError.cardCommandOutcomeUncertain
+    } catch let error as CardOperationError {
+      throw error
+    } catch {
+      // PSO:CDS was dispatched; any transport loss has an uncertain card
+      // outcome, so fail closed instead of recording a retap.
+      throw TokenError.cardCommandOutcomeUncertain
+    }
+  }
+
+  private func verifyFieldPin1(
+    operations: CardOperations,
+    pin1: consuming Pin1,
+    fingerprint: PinFingerprint,
+    origin: AuthorizedPin1.Origin
+  ) throws {
     do {
       try operations.verifyPin1(pin1.consumeForSingleTransmission())
     } catch CardOperationError.pinRejected {
@@ -120,30 +200,12 @@ internal struct FieldSignature {
     } catch CardOperationError.credentialInvalidated {
       TokenLog.error("sign: PIN1 invalidated")
       throw TokenError.signRefused
-    } catch {
-      // Ambiguous transport or communication failure during or after
-      // VERIFY: an unverified candidate is dropped, an accepted value kept.
-      Pin1Memory.shared.clearCandidate(serial: serial)
+    } catch let error as SecureMessagingChannel.Failure {
+      if origin == .candidate { Pin1Memory.shared.clearCandidate(serial: token.chipSerial) }
       throw error
+    } catch {
+      if origin == .candidate { Pin1Memory.shared.clearCandidate(serial: token.chipSerial) }
+      throw TokenError.cardCommandOutcomeUncertain
     }
-    // The card verified the PIN: it is held as accepted when the probe
-    // permits holding, and otherwise the candidate is dropped.
-    if let acceptance {
-      Pin1Memory.shared.commit(acceptance)
-    } else {
-      Pin1Memory.shared.clearCandidate(serial: serial)
-    }
-    let raw = try operations.computeAuthenticationSignature(
-      overDigest: request.digest,
-      algorithm: request.algorithm,
-      expectedSignatureLength: request.expectedSignatureLength
-    )
-    guard
-      let signature = request.wireSignature(from: raw),
-      request.isSatisfied(by: signature, from: token.leafPublicKey)
-    else {
-      throw TokenError.signatureMalformed
-    }
-    return signature
   }
 }

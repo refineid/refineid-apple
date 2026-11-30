@@ -21,6 +21,7 @@ internal struct VoiceOverStringsTests {
     "Sources/App/VirtualIDCard.xcstrings",
     "Sources/App/InfoPlist.xcstrings",
     "Sources/TokenExtension/Localizable.xcstrings",
+    "Sources/SafariExtension/Localizable.xcstrings",
   ]
 
   /// The languages the app ships besides English.

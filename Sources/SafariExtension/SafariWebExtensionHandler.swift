@@ -29,6 +29,8 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
     }
   }
 
+  internal static let cancelNativeCommandName = "cancel-native"
+
   internal static let logger = Logger(
     subsystem: "fi.refineid.ReFineID",
     category: "safari-web-eid"
@@ -40,6 +42,13 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
     private static let bridgeQueue = DispatchQueue(label: "fi.refineid.webeid.safari-bridge")
     nonisolated(unsafe) private static var activeWaits: [UUID: WebEidBridgeWaitCoordinator] = [:]
   #endif
+
+  override internal init() {
+    super.init()
+    #if os(iOS)
+      Self.warmTokenWatcher()
+    #endif
+  }
 
   internal static func traceDebug(_ event: WebEidDebugTraceEvent) {
     #if DEBUG
@@ -110,6 +119,11 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
       if handleIOSControlCommand(message, context: context) {
         return
       }
+    #else
+      if (message["command"] as? String) == Self.cancelNativeCommandName {
+        Self.complete(context, dictionary: ["cancelled": false])
+        return
+      }
     #endif
     let command: WebEidCommand
     do {
@@ -134,11 +148,41 @@ internal final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHand
       return
     }
     let timeoutSeconds = Self.clampedTimeout(from: message)
+    dispatchInteractive(
+      command: command,
+      timeoutSeconds: timeoutSeconds,
+      tabId: message["tabId"] as? Int,
+      requestId: message["requestId"] as? String,
+      context: context
+    )
+  }
+
+  private func dispatchInteractive(
+    command: WebEidCommand,
+    timeoutSeconds: TimeInterval,
+    tabId: Int?,
+    requestId: String?,
+    context: NSExtensionContext
+  ) {
     #if os(iOS)
-      forwardToContainingApp(
+      if case .authenticate(let origin, let challengeNonce, _) = command {
+        Self.authenticateWithNativeTokenOrFallback(
+          IOSTokenAuthRequest(
+            command: command,
+            origin: origin,
+            challengeNonce: challengeNonce,
+            timeoutSeconds: timeoutSeconds,
+            tabId: tabId,
+            requestId: requestId,
+            extensionContext: context
+          )
+        )
+        return
+      }
+      Self.forwardToContainingApp(
         command: command,
         timeoutSeconds: timeoutSeconds,
-        tabId: message["tabId"] as? Int,
+        tabId: tabId,
         context: context
       )
     #else

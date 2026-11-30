@@ -27,23 +27,65 @@ internal enum OrganizationSignature {
   /// An authentication signature with the PIN 1-gated key.
   internal static func authenticate(
     on channel: SmartCardChannel,
-    enteredPin: String?,
+    pinPolicy: ReaderSignature.PinPolicy,
     request: SignRequest,
     token: Token
-  ) throws -> Data {
+  ) throws -> ReaderSignature.Outcome {
     guard OrganizationCardSupport.isEnabled else {
       throw TokenError.organizationUnsupported
     }
-    let opening: OrganizationCardOpening.Pin1Opening
+    let typed = try Self.typedPin1(pinPolicy.enteredPin)
+    let hasTypedPin = typed != nil
+    if !pinPolicy.allowCachedPin1, !hasTypedPin {
+      TokenLog.info("sign: fresh PIN 1 entry required for leased ceremony")
+      throw TokenError.authenticationRequired
+    }
+    try pinPolicy.beforePinCommand()
+    let opening = try Self.openPin1Channel(
+      on: channel,
+      entered: typed,
+      allowCachedPin1: pinPolicy.allowCachedPin1,
+      token: token
+    )
+    let operations = opening.opened.operations
+    guard try operations.readChipSerial() == token.chipSerial else {
+      TokenLog.error("sign: card in the slot is not the token's card")
+      throw TokenError.signRefused
+    }
+    try pinPolicy.beforeSignCommand()
+    TokenLog.info("sign: PIN 1 opened the channel; MSE:SET + PSO:CDS")
+    let raw = try operations.computeAuthenticationSignature(
+      overDigest: request.digest,
+      algorithm: request.algorithm,
+      expectedSignatureLength: request.expectedSignatureLength
+    )
+    let signature = try ReaderSignature.checkedWireSignature(
+      from: raw, request: request, token: token)
+    if pinPolicy.allowCachedPin1, let acceptance = opening.acceptance {
+      Pin1Memory.shared.commit(acceptance, after: opening.opened.pinState)
+    }
+    return ReaderSignature.Outcome(signature: signature, verifiedEnteredPin: opening.usedEnteredPin)
+  }
+
+  /// Opens the reader PACE PIN 1 channel and maps card-refusal errors.
+  private static func openPin1Channel(
+    on channel: SmartCardChannel,
+    entered: consuming Pin1?,
+    allowCachedPin1: Bool,
+    token: Token
+  ) throws -> OrganizationCardOpening.Pin1Opening {
     do {
-      opening = try OrganizationCardOpening.pin1(
+      return try OrganizationCardOpening.pin1(
         over: channel,
-        entered: try Self.typedPin1(enteredPin),
+        entered: entered,
         serial: token.chipSerial,
         records: OrganizationCardOpening.Pin1Records(
           memory: Pin1Memory.shared,
           rejected: CredentialMemory.rejectedPins,
-          owner: token.pin1Owner)
+          owner: token.pin1Owner,
+          readerInsertion: token.readerInsertion,
+          allowCachedPin1: allowCachedPin1
+        )
       )
     } catch OrganizationCardOpening.Pin1Unsettled.entryRequired {
       TokenLog.info("sign: PIN 1 entry required")
@@ -54,24 +96,6 @@ internal enum OrganizationSignature {
     } catch let failure as PaceEstablishment.Failure {
       throw Self.refusal(failure, pin: .pin1)
     }
-    let operations = opening.opened.operations
-    let serial = token.chipSerial
-    guard try operations.readChipSerial() == serial else {
-      TokenLog.error("sign: card in the slot is not the token's card")
-      throw TokenError.signRefused
-    }
-    TokenLog.info("sign: PIN 1 opened the channel; MSE:SET + PSO:CDS")
-    let raw = try operations.computeAuthenticationSignature(
-      overDigest: request.digest,
-      algorithm: request.algorithm,
-      expectedSignatureLength: request.expectedSignatureLength
-    )
-    let signature = try ReaderSignature.checkedWireSignature(
-      from: raw, request: request, token: token)
-    if let acceptance = opening.acceptance {
-      Pin1Memory.shared.commit(acceptance, after: opening.opened.pinState)
-    }
-    return signature
   }
 
   /// A qualified signature with the PIN 2-gated key.

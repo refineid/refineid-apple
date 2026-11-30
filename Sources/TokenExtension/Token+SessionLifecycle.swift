@@ -64,7 +64,8 @@ extension Token {
     slotStateObservation = smartCard.slot.observe(\.state, options: [.new]) {
       [
         held = heldSession, serial = chipSerial, owner = pin1Owner,
-        keepsPin1 = interface.keepsPin1BeyondToken, id = tokenID
+        keepsPin1 = interface.keepsPin1BeyondToken,
+        insertion = readerInsertion, id = tokenID
       ] observed, change in
       let state = change.newValue ?? observed.state
       TokenLog.trace("slotState: token=\(id) state=\(state)")
@@ -76,7 +77,11 @@ extension Token {
       guard state == .missing || state == .empty else { return }
       held.release(reason: state == .missing ? .slotMissing : .cardRemoved)
       if !keepsPin1 {
-        Pin1Memory.shared.clear(serial: serial, ownedBy: owner)
+        if let insertion {
+          Pin1Memory.shared.clear(serial: serial, forReaderInsertion: insertion)
+        } else {
+          Pin1Memory.shared.clear(serial: serial, ownedBy: owner)
+        }
       }
     }
   }

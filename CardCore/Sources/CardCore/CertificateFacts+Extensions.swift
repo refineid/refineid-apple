@@ -12,7 +12,10 @@ extension CertificateFacts {
     internal var subjectKeyIdentifier = SubjectKeyIdentifier.absent
     internal var timestampingUsage = TimestampingUsage.absent
     internal var basicConstraints = BasicConstraints.absent
-    internal var timestampingKeyUsage = TimestampingKeyUsage.absent
+    internal var sawKeyUsage = false
+    internal var timestampingKeyUsage = KeyUsageVerdict.absent
+    internal var authenticationKeyUsage = KeyUsageVerdict.absent
+    internal var authenticationExtendedKeyUsage = KeyUsageVerdict.absent
   }
 
   /// What one extension says about the timestamping EKU.
@@ -38,32 +41,32 @@ extension CertificateFacts {
     /// The extension is malformed or duplicated.
     case invalid
 
-    /// A timestamp signer cannot be a CA.
+    /// An end-entity certificate cannot be a CA.
     ///
     /// Malformed profile fields fail closed; an omitted BasicConstraints
     /// extension denotes an end entity.
-    internal var isPermittedTimestampSigner: Bool {
+    internal var isNonAuthority: Bool {
       self == .absent || self == .endEntity
     }
   }
 
-  /// The KeyUsage status relevant to signing an RFC 3161 token.
-  internal enum TimestampingKeyUsage: Equatable {
-    /// KeyUsage is optional for an RFC 3161 end-entity certificate.
+  /// The KeyUsage or ExtendedKeyUsage verdict for a certificate profile check.
+  internal enum KeyUsageVerdict: Equatable {
+    /// The extension is absent.
     case absent
 
-    /// The usage permits signing but not CA or CRL signing.
+    /// The extension authorizes the checked leaf role without forbidden roles.
     case compatible
 
-    /// The usage lacks signing permission or asserts a CA/CRL role.
+    /// The extension lacks required permission or asserts a forbidden role.
     case incompatible
 
     /// The extension is malformed or duplicated.
     case invalid
 
-    /// An omitted KeyUsage does not itself restrict signing; when present,
-    /// it must authorize a leaf signature and not a CA function.
-    internal var isPermittedTimestampSigner: Bool {
+    /// An omitted extension does not itself restrict the checked leaf role;
+    /// when present, it must be compatible.
+    internal var isAbsentOrCompatible: Bool {
       self == .absent || self == .compatible
     }
   }
@@ -75,9 +78,9 @@ extension CertificateFacts {
   }
 
   /// The high two KeyUsage positions authorize a normal leaf signature.
-  private static let digitalSignatureKeyUsageBit =
+  internal static let digitalSignatureKeyUsageBit =
     UInt8(1) << (UInt8.bitWidth - 1)
-  private static let contentCommitmentKeyUsageBit =
+  internal static let contentCommitmentKeyUsageBit =
     Self.digitalSignatureKeyUsageBit >> UInt8(1)
 
   /// The CA and CRL-signing KeyUsage positions are unsuitable for a TSA leaf.
@@ -171,38 +174,37 @@ extension CertificateFacts {
         facts.basicConstraints = .invalid
       }
     }
-    if let keyUsage = Self.timestampingKeyUsage(of: entry, in: der) {
-      if facts.timestampingKeyUsage == .absent {
-        facts.timestampingKeyUsage = keyUsage
+    if let keyUsage = Self.keyUsageProfiles(of: entry, in: der) {
+      if !facts.sawKeyUsage {
+        facts.sawKeyUsage = true
+        facts.timestampingKeyUsage = keyUsage.timestamping
+        facts.authenticationKeyUsage = keyUsage.authentication
       } else {
         facts.timestampingKeyUsage = .invalid
+        facts.authenticationKeyUsage = .invalid
+      }
+    }
+    if let authEku = Self.authenticationExtendedKeyUsage(of: entry, in: der) {
+      if facts.authenticationExtendedKeyUsage == .absent {
+        facts.authenticationExtendedKeyUsage = authEku
+      } else {
+        facts.authenticationExtendedKeyUsage = .invalid
       }
     }
   }
 
-  /// Adds URLs found in one AIA or CRL-distribution-points extension.
   private static func addAccessFacts(
     from entry: DerReader.Element,
     der: Data,
     to facts: inout ExtensionFacts
   ) {
-    if let value = Self.extensionValue(
-      entry,
-      identifier: SignOids.authorityInfoAccess,
-      in: der
-    ) {
+    if let value = Self.extensionValue(entry, identifier: SignOids.authorityInfoAccess, in: der) {
       let found = Self.urls(in: value, der: der)
       facts.issuers.append(contentsOf: found.issuers)
       facts.responders.append(contentsOf: found.ocsp)
     }
-    if let value = Self.extensionValue(
-      entry,
-      identifier: SignOids.crlDistributionPoints,
-      in: der
-    ) {
-      facts.revocationLists.append(
-        contentsOf: Self.distributionPointUrls(in: value, der: der)
-      )
+    if let value = Self.extensionValue(entry, identifier: SignOids.crlDistributionPoints, in: der) {
+      facts.revocationLists.append(contentsOf: Self.distributionPointUrls(in: value, der: der))
     }
   }
 
@@ -287,35 +289,44 @@ extension CertificateFacts {
     return reader.isAtEnd ? .certificateAuthority : .invalid
   }
 
-  /// KeyUsage in one extension, or nil when it is another OID.
-  private static func timestampingKeyUsage(
+  /// KeyUsage verdicts in one extension, or nil when it is another OID.
+  private static func keyUsageProfiles(
     of entry: DerReader.Element,
     in der: Data
-  ) -> TimestampingKeyUsage? {
+  ) -> (timestamping: KeyUsageVerdict, authentication: KeyUsageVerdict)? {
     guard
       let value = Self.extensionPayload(
         entry, identifier: SignOids.keyUsage, in: der
       )
     else { return nil }
-    guard case .value(let encoded) = value else { return .invalid }
+    guard case .value(let encoded) = value else { return (.invalid, .invalid) }
     var wrapped = DerReader(encoded)
     guard
       let bits = wrapped.next(),
       bits.tag == DerValues.tagBitString,
       wrapped.isAtEnd
-    else { return .invalid }
+    else { return (.invalid, .invalid) }
     let content = wrapped.contentData(of: bits)
     guard
       let unusedBits = content.first,
       unusedBits < UInt8.bitWidth,
       let usages = content.dropFirst().first,
       let lastUsageByte = content.last
-    else { return .invalid }
+    else { return (.invalid, .invalid) }
     let unusedMask = UInt8.max >> (UInt8.bitWidth - Int(unusedBits))
-    guard lastUsageByte & unusedMask == 0 else { return .invalid }
+    guard lastUsageByte & unusedMask == 0 else { return (.invalid, .invalid) }
     let permitsSignature = usages & Self.timestampSigningUsageMask != 0
     let assertsCaRole = usages & Self.certificateAuthorityUsageMask != 0
-    return permitsSignature && !assertsCaRole ? .compatible : .incompatible
+    let timestamping: KeyUsageVerdict =
+      permitsSignature && !assertsCaRole ? .compatible : .incompatible
+    let authentication = Self.authenticationKeyUsageVerdict(
+      content: content,
+      unusedBits: unusedBits,
+      usages: usages,
+      lastUsageByte: lastUsageByte,
+      assertsCaRole: assertsCaRole
+    )
+    return (timestamping, authentication)
   }
 
   /// Parses one named certificate extension while preserving malformed

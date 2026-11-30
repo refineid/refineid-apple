@@ -26,11 +26,30 @@ extension OrganizationCardOpening {
     /// The token an accepted value is held for.
     public let owner: Pin1Memory.Owner
 
-    /// Records over `memory`, `rejected` and `owner`.
-    public init(memory: Pin1Memory, rejected: RejectedPinMemory, owner: Pin1Memory.Owner) {
+    /// Originating reader insertion generation, or `nil` for contactless tokens.
+    public let readerInsertion: Pin1Memory.ReaderInsertion?
+
+    /// Originating contactless lifecycle epoch, or `nil` for reader tokens.
+    public let contactlessEpoch: Pin1Memory.LifecycleEpoch?
+
+    /// Whether cached accepted PIN 1 reuse is permitted when `entered` is nil.
+    public let allowCachedPin1: Bool
+
+    /// Records over `memory`, `rejected`, `owner`, and optional lifecycle/cache policy.
+    public init(
+      memory: Pin1Memory,
+      rejected: RejectedPinMemory,
+      owner: Pin1Memory.Owner,
+      readerInsertion: Pin1Memory.ReaderInsertion? = nil,
+      contactlessEpoch: Pin1Memory.LifecycleEpoch? = nil,
+      allowCachedPin1: Bool = true
+    ) {
       self.memory = memory
       self.rejected = rejected
       self.owner = owner
+      self.readerInsertion = readerInsertion
+      self.contactlessEpoch = contactlessEpoch
+      self.allowCachedPin1 = allowCachedPin1
     }
   }
 
@@ -42,6 +61,9 @@ extension OrganizationCardOpening {
 
     /// The typed PIN's acceptance; nil when the held PIN opened it.
     public let acceptance: Pin1Memory.Acceptance?
+
+    /// True ONLY when PACE succeeded using a freshly entered PIN (never memory).
+    public let usedEnteredPin: Bool
   }
 
   /// PACE with the PIN 1 an operation spends: `entered` when the holder
@@ -66,7 +88,10 @@ extension OrganizationCardOpening {
       spending = .entered
 
     case .none:
-      guard let held = records.memory.checkoutAccepted(serial: serial) else {
+      guard
+        records.allowCachedPin1,
+        let held = Self.checkoutHeldPin1(serial: serial, records: records)
+      else {
         throw Pin1Unsettled.entryRequired
       }
       pin = held
@@ -78,7 +103,15 @@ extension OrganizationCardOpening {
     }
     let acceptance =
       spending == .entered
-      ? records.memory.acceptance(of: pin, serial: serial, owner: records.owner) : nil
+      ? records.memory.acceptance(
+        of: pin,
+        boundTo: Pin1Memory.AcceptanceTarget(
+          serial: serial,
+          owner: records.owner,
+          readerInsertion: records.readerInsertion,
+          contactlessEpoch: records.contactlessEpoch
+        )
+      ) : nil
     let opened: Opened
     do {
       opened = try Self.opened(
@@ -93,7 +126,21 @@ extension OrganizationCardOpening {
     }
     records.memory.retain(after: opened.pinState, serial: serial)
     try opened.operations.selectCardApplication()
-    return Pin1Opening(opened: opened, acceptance: acceptance)
+    return Pin1Opening(
+      opened: opened,
+      acceptance: acceptance,
+      usedEnteredPin: spending == .entered
+    )
+  }
+
+  private static func checkoutHeldPin1(serial: ChipSerial, records: Pin1Records) -> Pin1? {
+    if let insertion = records.readerInsertion {
+      return records.memory.checkoutAccepted(serial: serial, forReaderInsertion: insertion)
+    }
+    if let epoch = records.contactlessEpoch {
+      return records.memory.checkoutAccepted(serial: serial, forContactlessEpoch: epoch)
+    }
+    return records.memory.checkoutAccepted(serial: serial)
   }
 
   /// Drops what `failure` shows the card no longer accepts, and returns
