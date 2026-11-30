@@ -88,19 +88,32 @@ extension Pin1Memory {
   public func holdsLeasedCandidate(
     serial: ChipSerial,
     leaseID: UUID,
+    forContactlessEpoch epoch: LifecycleEpoch? = nil,
     now: Date = Date()
   ) -> Bool {
     storage.withLock { current in
-      guard let entry = current.leasedCandidates[leaseID] else { return false }
-      if let epoch = entry.contactlessEpoch {
+      guard let entry = current.leasedCandidates[leaseID], entry.serial == serial else {
+        return false
+      }
+      if let expectedEpoch = epoch {
         guard
           current.activeReaderEpochs[serial] == nil,
-          (current.cardEpochs[serial] ?? 0) == epoch
+          (current.cardEpochs[serial] ?? 0) == expectedEpoch.value
+        else {
+          return false
+        }
+        if let entryEpoch = entry.contactlessEpoch, entryEpoch != expectedEpoch.value {
+          return false
+        }
+      } else if let entryEpoch = entry.contactlessEpoch {
+        guard
+          current.activeReaderEpochs[serial] == nil,
+          (current.cardEpochs[serial] ?? 0) == entryEpoch
         else {
           return false
         }
       }
-      return entry.serial == serial && entry.expiresAt > now
+      return entry.expiresAt > now
     }
   }
 

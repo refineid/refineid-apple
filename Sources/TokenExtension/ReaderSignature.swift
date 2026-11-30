@@ -170,6 +170,7 @@ internal enum ReaderSignature {
       raw = try Self.signAssumingVerifiedSession(
         operations: operations,
         cachedPin: cachedPin,
+        pinPolicy: pinPolicy,
         request: request,
         token: token
       )
@@ -205,6 +206,7 @@ internal enum ReaderSignature {
   private static func signAssumingVerifiedSession(
     operations: CardOperations,
     cachedPin: consuming Pin1,
+    pinPolicy: PinPolicy,
     request: SignRequest,
     token: Token
   ) throws -> Data {
@@ -219,16 +221,16 @@ internal enum ReaderSignature {
       where statusWord == .securityNotSatisfied
     {
       TokenLog.info("sign: card reported security not satisfied; falling back to VERIFY PIN1")
-      let unleasedPolicy = PinPolicy(
+      let fallbackPolicy = PinPolicy(
         enteredPin: nil,
-        allowCachedPin1: true,
-        beforePinCommand: PinPolicy.unguarded,
-        beforeSignCommand: PinPolicy.unguarded
+        allowCachedPin1: pinPolicy.allowCachedPin1,
+        beforePinCommand: pinPolicy.beforePinCommand,
+        beforeSignCommand: pinPolicy.beforeSignCommand
       )
       return try Self.verifyAndComputeSignature(
         operations: operations,
         pin1: cachedPin,
-        pinPolicy: unleasedPolicy,
+        pinPolicy: fallbackPolicy,
         request: request,
         token: token
       )

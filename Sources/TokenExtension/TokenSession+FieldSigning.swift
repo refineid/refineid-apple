@@ -97,9 +97,7 @@ extension TokenSession {
     disposition: WebEidTokenSignPolicy.Disposition,
     request: SignRequest
   ) throws -> Data {
-    let verifiedFreshBoundPin =
-      authorized.origin == .leasedCandidate || authorized.origin == .prompt
-    let signature = try performedInField(
+    let outcome = try performedInField(
       token: token,
       authorized: authorized,
       disposition: disposition,
@@ -107,18 +105,19 @@ extension TokenSession {
     )
     if let receipt = WebEidTokenSignPolicy.makeReceiptIfEligible(
       disposition: disposition,
-      verifiedFreshBoundPin: verifiedFreshBoundPin,
+      verifiedFreshBoundPin: outcome.verifiedEnteredPin,
       signingDigest: request.digest,
-      signature: signature,
+      signature: outcome.signature,
       certificateSHA256: token.leafCertificateSHA256
     ) {
       guard writeFreshPinReceipt(receipt) else {
+        clearPendingSign(for: token.chipSerial, disposition: disposition)
         TokenLog.error("sign: failed to persist Web eID fresh-PIN receipt")
         throw TKError(.communicationError)
       }
     }
     clearPendingSign(for: token.chipSerial, disposition: disposition)
-    return signature
+    return outcome.signature
   }
 
   private func validateContactlessCardMode(for token: Token) throws {
@@ -224,12 +223,16 @@ extension TokenSession {
     case .matched(let lease):
       return Pin1Memory.shared.holdsLeasedCandidate(
         serial: token.chipSerial,
-        leaseID: lease.leaseID
+        leaseID: lease.leaseID,
+        forContactlessEpoch: epoch
       ) || prompt != nil
 
     case .unleased:
       return Pin1Memory.shared.holdsAccepted(serial: token.chipSerial, forContactlessEpoch: epoch)
-        || Pin1Memory.shared.holdsUnleasedCandidate(serial: token.chipSerial)
+        || Pin1Memory.shared.holdsUnleasedCandidate(
+          serial: token.chipSerial,
+          forContactlessEpoch: epoch
+        )
         || prompt != nil
 
     case .indeterminate, .terminated:
@@ -307,7 +310,7 @@ extension TokenSession {
     authorized: consuming AuthorizedPin1,
     disposition: WebEidTokenSignPolicy.Disposition,
     request: SignRequest
-  ) throws -> Data {
+  ) throws -> FieldSignature.Outcome {
     let origin = authorized.origin
     let pin1 = authorized.pin1
     let guardCheck = makeLeaseGuard(

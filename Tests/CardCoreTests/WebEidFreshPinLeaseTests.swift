@@ -108,17 +108,31 @@ internal struct WebEidFreshPinLeaseTests {
     #expect(store.revokeMatchingLeases(cancellationKeyHash: cancelHash) == 1)
     #expect(store.inspectLeases(matchingDigest: digestB, now: { now }).matchedTerminatedLease)
 
+    // Cancellation tombstone blocks subsequent writeLease and hides an active lease crash-safely.
+    let crashHash = WebEidFreshPinLease.cancellationKeyHash(
+      requestId: "req-crash", origin: "https://tara.ria.ee", tabId: 8
+    )
+    let preCancelLease = WebEidFreshPinLease(
+      leaseID: UUID(), signingDigest: digestA,
+      expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds),
+      cancellationKeyHash: crashHash
+    )
+    #expect(store.recordCancellation(cancellationKeyHash: crashHash, now: { now }) == 0)
+    #expect(store.writeLease(preCancelLease, now: { now }) == .cancelled)
+
     // Inaccessible parent directory must fail closed (.failClosed / .storageFailure), not .empty.
-    let lockedParent = try Self.makeTempDirectory()
-    defer {
-      _ = chmod(lockedParent.path, Self.restorableDirMode)
-      try? FileManager.default.removeItem(at: lockedParent)
+    if geteuid() != 0 {
+      let lockedParent = try Self.makeTempDirectory()
+      defer {
+        _ = chmod(lockedParent.path, Self.restorableDirMode)
+        try? FileManager.default.removeItem(at: lockedParent)
+      }
+      let nested = lockedParent.appendingPathComponent("bridge", isDirectory: true)
+      let lockedStore = WebEidFreshPinLeaseStore(directory: nested)
+      #expect(chmod(lockedParent.path, Self.inaccessibleDirMode) == 0)
+      #expect(lockedStore.inspectLeases(now: { now }) == .failClosed)
+      #expect(lockedStore.revokeLease(leaseID: UUID()) == .storageFailure)
     }
-    let nested = lockedParent.appendingPathComponent("bridge", isDirectory: true)
-    let lockedStore = WebEidFreshPinLeaseStore(directory: nested)
-    #expect(chmod(lockedParent.path, Self.inaccessibleDirMode) == 0)
-    #expect(lockedStore.inspectLeases(now: { now }) == .failClosed)
-    #expect(lockedStore.revokeLease(leaseID: UUID()) == .storageFailure)
   }
 
   @Test("Corrupt, missing/null state, mismatched filename, and duplicate leases withhold match")
@@ -204,6 +218,8 @@ internal struct WebEidFreshPinLeaseTests {
     #expect(store.writeLease(lease, now: { now }) == .written)
     #expect(!store.writeReceipt(wrongDigestReceipt, now: { now }))
     #expect(store.writeReceipt(receipt, now: { now }))
+    // Second writeReceipt before takeReceipt must refuse overwrite.
+    #expect(!store.writeReceipt(receipt, now: { now }))
     // Exact expiry boundary refuses takeReceipt.
     #expect(store.takeReceipt(leaseID: lease.leaseID, now: { expiresAt }) == nil)
 

@@ -56,6 +56,38 @@ internal struct WebEidTokenSignPolicyTests {
     #expect(!WebEidTokenSignPolicy.acceptsPrompt(bindingA, for: .matched(leaseB)))
     #expect(!WebEidTokenSignPolicy.acceptsPrompt(bindingA, for: .unleased))
     #expect(!WebEidTokenSignPolicy.acceptsPrompt(bindingA, for: .indeterminate))
+    #expect(!WebEidTokenSignPolicy.acceptsPrompt(bindingA, for: .terminated))
+
+    let unleasedBinding = WebEidTokenPromptBinding.bind(atBegin: emptySnap, atFinish: emptySnap)
+    #expect(unleasedBinding == .unleased)
+    #expect(WebEidTokenSignPolicy.acceptsPrompt(unleasedBinding, for: .unleased))
+    #expect(!WebEidTokenSignPolicy.acceptsPrompt(unleasedBinding, for: .matched(leaseA)))
+    #expect(
+      WebEidTokenPromptBinding.bind(atBegin: .failClosed, atFinish: .failClosed) == .ambiguous
+    )
+  }
+
+  @Test("Policy evaluates fail-closed, foreign-digest, and concurrent multi-lease as indeterminate")
+  internal func policyEvaluatesFailClosedForeignAndMultiLeaseAsIndeterminate() throws {
+    let dir = try Self.makeTempDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = WebEidFreshPinLeaseStore(directory: dir)
+    let now = Date()
+    let expiry = now.addingTimeInterval(Self.deadlineSeconds)
+    let digestA = Data([0xAA, 0xBB])
+    let digestB = Data([0xCC, 0xDD])
+    let leaseA = WebEidFreshPinLease(leaseID: UUID(), signingDigest: digestA, expiresAt: expiry)
+    let leaseB = WebEidFreshPinLease(leaseID: UUID(), signingDigest: digestB, expiresAt: expiry)
+    #expect(store.writeLease(leaseA, now: { now }) == .written)
+    #expect(WebEidTokenSignPolicy.evaluate(snapshot: .failClosed) == .indeterminate)
+
+    let foreignSnap = store.inspectLeases(matchingDigest: digestB, now: { now })
+    #expect(WebEidTokenSignPolicy.evaluate(snapshot: foreignSnap) == .indeterminate)
+
+    #expect(store.writeLease(leaseB, now: { now }) == .written)
+    let multiSnap = store.inspectLeases(matchingDigest: digestA, now: { now })
+    #expect(WebEidTokenSignPolicy.evaluate(snapshot: multiSnap) == .indeterminate)
+    #expect(WebEidTokenPromptBinding.bind(atBegin: multiSnap, atFinish: multiSnap) == .ambiguous)
   }
 
   @Test("Token sign policy mints receipt only for matched lease, fresh PIN, and matching digest")
@@ -76,6 +108,12 @@ internal struct WebEidTokenSignPolicyTests {
         ) == nil
       )
     }
+    #expect(
+      WebEidTokenSignPolicy.makeReceiptIfEligible(
+        disposition: .matched(leaseA), verifiedFreshBoundPin: false,
+        signingDigest: digestA, signature: sig, certificateSHA256: certHash
+      ) == nil
+    )
     #expect(
       WebEidTokenSignPolicy.makeReceiptIfEligible(
         disposition: .matched(leaseA), verifiedFreshBoundPin: true,

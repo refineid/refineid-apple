@@ -90,6 +90,10 @@ internal struct WebEidTokenSelectorTests {
     let ownRapp = WebEidTokenSelector.Candidate(
       tokenID: Self.remoteCard, slotTransport: .nonReader, isAuthenticationIdentity: true
     )
+    let ownLocalUnresolved = WebEidTokenSelector.Candidate(
+      tokenID: Self.localCardC, slotTransport: .nonReader,
+      isAuthenticationIdentity: false, isUnresolved: true
+    )
 
     #expect(WebEidTokenSelector.select(from: [ownRapp]) == .fallbackToApp)
     #expect(WebEidTokenSelector.select(from: [ownUnknownTransport]) == .selected(index: 0))
@@ -98,6 +102,7 @@ internal struct WebEidTokenSelectorTests {
     #expect(WebEidTokenSelector.select(from: [ownRapp, ownReader]) == .selected(index: 1))
     #expect(WebEidTokenSelector.select(from: [ownReader, ownSecondReader]) == .fallbackToApp)
     #expect(WebEidTokenSelector.select(from: [ownUnknownTransport, ownReader]) == .fallbackToApp)
+    #expect(WebEidTokenSelector.select(from: [ownReader, ownLocalUnresolved]) == .fallbackToApp)
   }
 
   @Test("Error disposition classifies Security, LocalAuthentication, and CryptoTokenKit codes")

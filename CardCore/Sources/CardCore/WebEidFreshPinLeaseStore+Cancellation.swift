@@ -120,6 +120,7 @@ extension WebEidFreshPinLeaseStore {
       return lease.leaseID == leaseID
         && lease.state == .active
         && lease.expiresAt > currentNow
+        && !Self.isLeaseCancelledLocked(lease, in: directory, now: currentNow)
         && lease.matches(signingDigest: signingDigest)
     } ?? false
   }

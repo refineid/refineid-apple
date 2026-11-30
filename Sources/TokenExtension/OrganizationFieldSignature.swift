@@ -36,7 +36,7 @@ internal struct OrganizationFieldSignature {
     origin: AuthorizedPin1.Origin,
     policy: FieldSignature.Policy,
     request: SignRequest
-  ) throws -> Data {
+  ) throws -> FieldSignature.Outcome {
     guard OrganizationCardSupport.isEnabled else {
       throw TokenError.organizationUnsupported
     }
@@ -64,7 +64,10 @@ internal struct OrganizationFieldSignature {
     } else if origin == .candidate {
       Pin1Memory.shared.clearCandidate(serial: serial)
     }
-    return signature
+    return FieldSignature.Outcome(
+      signature: signature,
+      verifiedEnteredPin: opening.usedEnteredPin
+    )
   }
 
   /// Opens the organization card channel and translates transport/PACE failures.

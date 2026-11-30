@@ -17,6 +17,13 @@ internal struct FieldSignature {
     internal let beforeSignCommand: () throws -> Void
   }
 
+  /// Completed contactless signature paired with proof of whether a freshly
+  /// entered PIN was actually verified on card for this ceremony.
+  internal struct Outcome {
+    internal let signature: Data
+    internal let verifiedEnteredPin: Bool
+  }
+
   /// The token this signature belongs to, and the source of everything
   /// the prime already read: the leaf public key and the card serial.
   private let token: Token
@@ -69,7 +76,7 @@ internal struct FieldSignature {
     origin: AuthorizedPin1.Origin,
     policy: Policy,
     request: SignRequest
-  ) throws -> Data {
+  ) throws -> Outcome {
     // Claim the channel for this powered field, preparing it if the hold was
     // passive. A lease serializes the secure-messaging counter across signatures.
     do {
@@ -82,12 +89,16 @@ internal struct FieldSignature {
         channel: lease.channel,
         numbering: lease.cardNumbering ?? token.cardNumbering
       )
-      return try sign(
+      let signature = try sign(
         using: operations,
         pin1: pin1,
         origin: origin,
         policy: policy,
         request: request
+      )
+      return Outcome(
+        signature: signature,
+        verifiedEnteredPin: origin == .leasedCandidate || origin == .prompt
       )
     } catch PaceEstablishment.Failure.authenticationTokenMismatch {
       token.revokeAutomaticIdentityAfterCanRejection()

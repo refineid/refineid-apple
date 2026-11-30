@@ -259,6 +259,7 @@ public final class WebEidFreshPinLeaseStore: Sendable {
         lease.leaseID == receipt.leaseID,
         lease.state == .active,
         lease.expiresAt > currentNow,
+        !Self.isLeaseCancelledLocked(lease, in: directory, now: currentNow),
         lease.digestSHA256 == receipt.digestSHA256
       else {
         return false
@@ -287,7 +288,8 @@ public final class WebEidFreshPinLeaseStore: Sendable {
         let lease = Self.decodeLease(at: leaseURL),
         lease.leaseID == leaseID,
         lease.state == .active,
-        lease.expiresAt > currentNow
+        lease.expiresAt > currentNow,
+        !Self.isLeaseCancelledLocked(lease, in: directory, now: currentNow)
       else {
         return nil
       }
@@ -296,6 +298,7 @@ public final class WebEidFreshPinLeaseStore: Sendable {
         let data = Self.readPrivateData(at: receiptURL),
         let receipt = Self.decodeReceipt(from: data),
         receipt.leaseID == leaseID,
+        receipt.digestSHA256 == lease.digestSHA256,
         let consumedEncoded = try? JSONEncoder().encode(lease.consumed()),
         Self.writePrivateReplacing(consumedEncoded, to: leaseURL)
       else {

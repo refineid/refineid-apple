@@ -204,23 +204,51 @@ internal struct Pin1MemoryRemovalTests {
     #expect(!readerSeesNfcPin)
   }
 
-  @Test("Explicit clear(serial:) and clearAll() invalidate in-flight acceptances")
+  @Test("Explicit clear, clearAccepted, clear(ownedBy:), and clearAll invalidate in-flight commits")
   internal func explicitClearAndClearAllInvalidateInFlightAcceptances() throws {
     let memory = Pin1Memory()
     let card = try Self.serial("SYNTHETIC-A")
-    let insertion = memory.recordReaderInsertion(serial: card)
+    let owner = Pin1Memory.Owner()
+    let firstInsertion = memory.recordReaderInsertion(serial: card)
     let beforeClear = try Self.makeAcceptance(
-      digits: Self.digits, serial: card, readerInsertion: insertion, in: memory
+      digits: Self.digits, serial: card, readerInsertion: firstInsertion, in: memory
     )
     memory.clear(serial: card)
     memory.commit(beforeClear)
     #expect(!memory.holdsAccepted(serial: card))
 
-    let beforeClearAll = try Self.makeAcceptance(
-      digits: Self.otherDigits, serial: card, readerInsertion: insertion, in: memory
+    let secondInsertion = memory.recordReaderInsertion(serial: card)
+    let beforeClearAccepted = try Self.makeAcceptance(
+      digits: Self.digits, serial: card, readerInsertion: secondInsertion, in: memory
     )
+    memory.clearAccepted(serial: card)
+    memory.commit(beforeClearAccepted)
+    #expect(!memory.holdsAccepted(serial: card))
+
+    let thirdInsertion = memory.recordReaderInsertion(serial: card)
+    let maybeOwned = memory.acceptance(
+      of: Self.pin(Self.otherDigits),
+      boundTo: Pin1Memory.AcceptanceTarget(
+        serial: card, owner: owner, readerInsertion: thirdInsertion
+      ),
+      after: .verified
+    )
+    let ownedAcceptance = try #require(maybeOwned)
+    memory.clear(serial: card, ownedBy: owner)
+    memory.commit(ownedAcceptance)
+    #expect(!memory.holdsAccepted(serial: card))
+
+    let nfcEpoch = memory.recordContactlessAcquisition(serial: card)
+    let maybeBeforeClearAll = memory.acceptance(
+      of: Self.pin(Self.otherDigits),
+      boundTo: Pin1Memory.AcceptanceTarget(
+        serial: card, owner: owner, contactlessEpoch: nfcEpoch
+      ),
+      after: .verified
+    )
+    let beforeClearAll = try #require(maybeBeforeClearAll)
     memory.clearAll()
     memory.commit(beforeClearAll)
-    #expect(!memory.holdsAccepted(serial: card))
+    #expect(!memory.holdsAccepted(serial: card, forContactlessEpoch: nfcEpoch))
   }
 }

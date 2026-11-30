@@ -50,7 +50,7 @@ public enum WebEidTokenSignPolicy {
     if snapshot.hasIncompleteInspection {
       return .indeterminate
     }
-    if let lease = snapshot.matchedLease {
+    if let lease = snapshot.matchedLease, snapshot.activeLeaseIDs.count == 1 {
       return .matched(lease)
     }
     if snapshot.hasActiveLease {

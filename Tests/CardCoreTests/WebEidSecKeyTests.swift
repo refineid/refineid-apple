@@ -153,10 +153,16 @@ internal struct WebEidSecKeyTests {
       )
     )
     let algorithm = try #require(WebEidCrypto.secKeyAuthenticationAlgorithm(for: .ecdsaP384))
-    var tampered = try Self.signPayload(signedPayload, with: privateKey, algorithm: algorithm)
+    let validSig = try Self.signPayload(signedPayload, with: privateKey, algorithm: algorithm)
+    var tampered = validSig
     tampered[tampered.count - 1] ^= 0x01
     #expect(
       Self.verifyResponse(origin: origin, certificateDER: certDER, signature: tampered) == nil
+    )
+    #expect(
+      Self.verifyResponse(
+        origin: origin, certificateDER: certDER, signature: validSig + Data([0x00])
+      ) == nil
     )
   }
 

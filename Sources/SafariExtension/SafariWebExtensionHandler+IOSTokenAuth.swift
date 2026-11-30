@@ -234,6 +234,7 @@
 
       case .fallbackToApp(let remaining):
         active.cancelTimeout()
+        active.authContext.invalidate()
         Self.traceDebug(.iosSecKeyFallback)
         Self.forwardToContainingApp(
           command: request.command,
@@ -257,6 +258,14 @@
     private static func deliverTimeout(_ active: ActiveNativeAuth) {
       // Dismiss the native PIN UI immediately before bounded lease revocation.
       active.authContext.invalidate()
+      if let key = active.key {
+        let cancelHash = WebEidFreshPinLease.cancellationKeyHash(
+          requestId: key.requestId,
+          origin: key.origin,
+          tabId: key.tabId
+        )
+        _ = WebEidFreshPinLeaseStore.shared.recordCancellation(cancellationKeyHash: cancelHash)
+      }
       active.revokeActiveLease()
       Self.traceDebug(.iosSecKeyAuth(errorCode: .userTimeout))
       Self.completeError(
@@ -304,6 +313,7 @@
         Self.deliverTimeout(active)
 
       case .proceed(let remaining):
+        active.authContext.invalidate()
         Self.traceDebug(.iosSecKeyFallback)
         Self.forwardToContainingApp(
           command: request.command,

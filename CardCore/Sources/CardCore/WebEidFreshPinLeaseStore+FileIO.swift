@@ -233,6 +233,8 @@ extension WebEidFreshPinLeaseStore {
     try? JSONDecoder().decode(WebEidFreshPinReceipt.self, from: data)
   }
 
+  /// Read-only check for an unexpired cross-process cancellation tombstone
+  /// (safe under both shared and exclusive locks; expired files are swept under `LOCK_EX`).
   internal static func hasActiveCancellationLocked(
     in directory: URL,
     cancellationKeyHash: Data,
@@ -250,12 +252,26 @@ extension WebEidFreshPinLeaseStore {
       guard let record = try? JSONDecoder().decode(CancellationRecord.self, from: bytes) else {
         return true
       }
-      if record.expiresAt <= now {
-        unlink(url.path)
-        return false
-      }
-      return true
+      return record.expiresAt > now
     }
+  }
+
+  internal static func isLeaseCancelledLocked(
+    _ lease: WebEidFreshPinLease,
+    in directory: URL,
+    now: Date
+  ) -> Bool {
+    guard
+      let cancelHash = lease.cancellationKeyHash,
+      cancelHash.count == WebEidValues.freshPinDigestByteCount
+    else {
+      return false
+    }
+    return Self.hasActiveCancellationLocked(
+      in: directory,
+      cancellationKeyHash: cancelHash,
+      now: now
+    )
   }
 
   internal static func evaluateLeaseFiles(
@@ -279,7 +295,10 @@ extension WebEidFreshPinLeaseStore {
         hasIncompleteInspection = true
         continue
       }
-      if lease.state != .active || lease.expiresAt <= now {
+      if lease.state != .active
+        || lease.expiresAt <= now
+        || Self.isLeaseCancelledLocked(lease, in: directory, now: now)
+      {
         terminatedLeaseIDs.insert(lease.leaseID)
         if let signingDigest, lease.matches(signingDigest: signingDigest) {
           matchedTerminatedLease = true

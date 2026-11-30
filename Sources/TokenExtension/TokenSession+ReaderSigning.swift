@@ -45,11 +45,15 @@ extension TokenSession {
       else {
         return false
       }
-      return Pin1Memory.shared.holdsLeasedCandidate(serial: serial, leaseID: pendingLease)
+      return Pin1Memory.shared.holdsLeasedCandidate(
+        serial: serial,
+        leaseID: pendingLease,
+        forContactlessEpoch: epoch
+      )
     }
     return Pin1Memory.shared.holdsAccepted(serial: serial, forContactlessEpoch: epoch)
       || (PendingSigningState.shared.isPendingSign(serial: serial, leaseID: nil)
-        && Pin1Memory.shared.holdsUnleasedCandidate(serial: serial))
+        && Pin1Memory.shared.holdsUnleasedCandidate(serial: serial, forContactlessEpoch: epoch))
   }
 
   internal func recordPendingSignForField(
@@ -148,6 +152,7 @@ extension TokenSession {
       certificateSHA256: token.leafCertificateSHA256
     ) {
       guard writeFreshPinReceipt(receipt) else {
+        clearPendingSign(for: token.chipSerial, disposition: disposition)
         TokenLog.error("sign: failed to persist Web eID fresh-PIN receipt")
         throw TKError(.communicationError)
       }

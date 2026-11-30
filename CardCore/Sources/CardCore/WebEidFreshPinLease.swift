@@ -124,15 +124,21 @@ public struct WebEidFreshPinLease: Codable, Equatable, Sendable {
     self.cancellationKeyHash = decodedCancelHash
   }
 
-  /// Computes a canonical 32-byte SHA-256 hash of `(requestId, origin, tabId)`
-  /// for cross-process cancellation lookup.
+  /// Computes a canonical length-prefixed 32-byte SHA-256 hash of
+  /// `(requestId, origin, tabId)` for cross-process cancellation lookup.
   public static func cancellationKeyHash(
     requestId: String,
     origin: String,
     tabId: Int?
   ) -> Data {
-    let tabField = tabId.map(String.init) ?? "none"
-    let payload = Data("\(requestId)\u{00}\(origin)\u{00}\(tabField)".utf8)
+    let fields = [requestId, origin, tabId.map(String.init) ?? "none"]
+    var payload = Data()
+    for field in fields {
+      let bytes = Data(field.utf8)
+      var length = UInt32(bytes.count).bigEndian
+      withUnsafeBytes(of: &length) { raw in payload.append(contentsOf: raw) }
+      payload.append(bytes)
+    }
     return Data(SHA256.hash(data: payload))
   }
 

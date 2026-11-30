@@ -177,9 +177,23 @@ extension Pin1Memory {
     }
   }
 
-  /// Drops this card's value when it is accepted, keeping a staged candidate.
+  /// Whether `serial` holds a staged unleased candidate valid for contactless `epoch`.
+  public func holdsUnleasedCandidate(
+    serial: ChipSerial,
+    forContactlessEpoch epoch: LifecycleEpoch
+  ) -> Bool {
+    storage.withLock { current in
+      current.activeReaderEpochs[serial] == nil
+        && (current.cardEpochs[serial] ?? 0) == epoch.value
+        && current.entries[serial]?.isCandidate == true
+    }
+  }
+
+  /// Drops this card's value when it is accepted, keeping a staged candidate,
+  /// and advances the card's clear generation so in-flight acceptances fail closed.
   public func clearAccepted(serial: ChipSerial) {
     storage.withLock { current in
+      current.clearGenerations[serial] = (current.clearGenerations[serial] ?? 0) &+ 1
       if current.entries[serial]?.isAccepted == true {
         current.entries[serial] = nil
       }
@@ -222,9 +236,11 @@ extension Pin1Memory {
     }
   }
 
-  /// Drops this card's accepted value when `owner` committed it.
+  /// Drops this card's accepted value when `owner` committed it, advancing
+  /// its clear generation so any in-flight acceptance fails closed.
   public func clear(serial: ChipSerial, ownedBy owner: Owner) {
     storage.withLock { current in
+      current.clearGenerations[serial] = (current.clearGenerations[serial] ?? 0) &+ 1
       if current.entries[serial]?.state == .accepted(owner: owner) {
         current.entries[serial] = nil
       }

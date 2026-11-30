@@ -130,30 +130,46 @@ internal struct WebEidCoordinatorGateTests {
     let expectedRemaining = Double(Self.deadlineSeconds)
     #expect(earlyCancelGate.claimCancellation() == .proceed(remainingSeconds: expectedRemaining))
     #expect(earlyCancelGate.claimCancellation() == .alreadyClaimed)
+
+    let preDeadlineClock = OSAllocatedUnfairLock(initialState: start)
+    let preDeadlineGate = WebEidCompletionGate(
+      deadline: start + .seconds(Self.deadlineSeconds),
+      now: { preDeadlineClock.withLock { $0 } }
+    )
+    #expect(
+      preDeadlineGate.claimIfWithinDeadline() == .proceed(remainingSeconds: expectedRemaining)
+    )
+    #expect(preDeadlineGate.isFinished)
+    #expect(preDeadlineGate.claimIfWithinDeadline() == .alreadyClaimed)
+    #expect(preDeadlineGate.claimCancellation() == .alreadyClaimed)
+    preDeadlineClock.withLock { $0 = start + .seconds(Self.pastDeadlineSeconds) }
+    #expect(!preDeadlineGate.claimTimeout())
   }
 
   @Test("Completion gate allows exactly one winner under concurrent timeout, cancel, and finish")
   internal func completionGateConcurrentRaceSingleWinner() {
     let start = ContinuousClock.now
-    let raceGate = WebEidCompletionGate(
-      deadline: start + .seconds(Self.deadlineSeconds),
-      now: { start + .seconds(Self.pastDeadlineSeconds) }
-    )
-    let winners = OSAllocatedUnfairLock(initialState: 0)
-    DispatchQueue.concurrentPerform(iterations: Self.concurrentRaceIterations) { index in
-      let won: Bool =
-        switch index % Self.racerBranchCount {
-        case 0:
-          raceGate.claimTimeout()
-        case 1:
-          raceGate.claimIfWithinDeadline() != .alreadyClaimed
-        default:
-          raceGate.claimCancellation() != .alreadyClaimed
+    for raceNow in [start, start + .seconds(Self.pastDeadlineSeconds)] {
+      let raceGate = WebEidCompletionGate(
+        deadline: start + .seconds(Self.deadlineSeconds),
+        now: { raceNow }
+      )
+      let winners = OSAllocatedUnfairLock(initialState: 0)
+      DispatchQueue.concurrentPerform(iterations: Self.concurrentRaceIterations) { index in
+        let won: Bool =
+          switch index % Self.racerBranchCount {
+          case 0:
+            raceGate.claimTimeout()
+          case 1:
+            raceGate.claimIfWithinDeadline() != .alreadyClaimed
+          default:
+            raceGate.claimCancellation() != .alreadyClaimed
+          }
+        if won {
+          winners.withLock { $0 += 1 }
         }
-      if won {
-        winners.withLock { $0 += 1 }
       }
+      #expect(winners.withLock { $0 } == 1)
     }
-    #expect(winners.withLock { $0 } == 1)
   }
 }

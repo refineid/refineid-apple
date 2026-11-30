@@ -15,35 +15,47 @@ internal struct WebEidLeasedCandidateTests {
   private static let digits = "1234"
   private static let otherDigits = "654321"
   private static let leaseTtlSeconds: TimeInterval = 60
-  private static let shortAutoExpirySeconds: TimeInterval = 0.08
-  private static let autoExpiryPollSleepMicroseconds: useconds_t = 20_000
-  private static let autoExpiryMaxPolls = 50
+  private static let shortAutoExpirySeconds: TimeInterval = 0.15
+  private static let autoExpiryPollMilliseconds: UInt64 = 25
+  private static let autoExpiryMaxPolls = 80
 
   private static func serial(_ value: String) throws -> ChipSerial {
     try #require(ChipSerial(value: value))
   }
 
-  @Test("Leased candidates are single-use, epoch-checked, isolated from mTLS, and auto-expire")
-  internal func leasedCandidateSingleUseEpochIsolationAndIdleExpiry() throws {
+  @Test("Leased candidates isolate bidirectionally from mTLS and enforce single-use")
+  internal func leasedCandidateBidirectionalIsolationAndSingleUse() throws {
     let memory = Pin1Memory()
     let cardA = try Self.serial("SYNTHETIC-A")
     let leaseLive = UUID()
-    let leaseShort = UUID()
     let now = Date()
     let nfcEpoch = memory.recordContactlessAcquisition(serial: cardA)
 
-    #expect(
-      memory.stageCandidate(
-        digits: Self.digits, serial: cardA, operationID: UUID(), forContactlessEpoch: nfcEpoch
-      )
-    )
+    // Reverse isolation: leased Web eID candidate is invisible to unleased mTLS checkout.
     let liveTarget = Pin1Memory.LeasedTarget(
       serial: cardA, operationID: UUID(), leaseID: leaseLive,
       expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds), contactlessEpoch: nfcEpoch
     )
     #expect(memory.stageLeasedCandidate(digits: Self.otherDigits, for: liveTarget, now: now))
+    #expect(!memory.holdsUnleasedCandidate(serial: cardA, forContactlessEpoch: nfcEpoch))
+    let leakedCandidate = present(
+      memory.checkoutCandidate(serial: cardA, forContactlessEpoch: nfcEpoch)
+    )
+    let leakedAccepted = present(
+      memory.checkoutAccepted(serial: cardA, forContactlessEpoch: nfcEpoch)
+    )
+    #expect(!leakedCandidate && !leakedAccepted)
+
+    // Forward isolation: unleased and leased candidates never disturb one another.
+    #expect(
+      memory.stageCandidate(
+        digits: Self.digits, serial: cardA, operationID: UUID(), forContactlessEpoch: nfcEpoch
+      )
+    )
     let wrongLease = present(
-      memory.takeLeasedCandidate(serial: cardA, leaseID: UUID(), now: now)
+      memory.takeLeasedCandidate(
+        serial: cardA, leaseID: UUID(), forContactlessEpoch: nfcEpoch, now: now
+      )
     )
     let firstTake = present(
       memory.takeLeasedCandidate(
@@ -56,28 +68,72 @@ internal struct WebEidLeasedCandidateTests {
       )
     )
     #expect(!wrongLease && firstTake && !secondTake)
-    #expect(memory.holdsUnleasedCandidate(serial: cardA))
+    #expect(memory.holdsUnleasedCandidate(serial: cardA, forContactlessEpoch: nfcEpoch))
+  }
 
-    // Short-TTL leased candidate is zeroized automatically while idle.
-    let shortTarget = Pin1Memory.LeasedTarget(
-      serial: cardA, operationID: UUID(), leaseID: leaseShort,
-      expiresAt: Date().addingTimeInterval(Self.shortAutoExpirySeconds),
-      contactlessEpoch: nfcEpoch
+  @Test("Leased candidates reject expired inputs, clamp distantFuture TTL, and check epochs")
+  internal func leasedCandidateClampingAndEpochChecks() throws {
+    let memory = Pin1Memory()
+    let cardA = try Self.serial("SYNTHETIC-A")
+    let leaseClamped = UUID()
+    let now = Date()
+    let nfcEpoch = memory.recordContactlessAcquisition(serial: cardA)
+
+    let expiredTarget = Pin1Memory.LeasedTarget(
+      serial: cardA, operationID: UUID(), leaseID: UUID(),
+      expiresAt: now, contactlessEpoch: nfcEpoch
     )
-    #expect(memory.stageLeasedCandidate(digits: Self.otherDigits, for: shortTarget))
-    var cleared = false
-    for _ in 0..<Self.autoExpiryMaxPolls {
-      if !memory.holdsLeasedCandidate(serial: cardA, leaseID: leaseShort, now: .distantPast) {
-        cleared = true
-        break
-      }
-      usleep(Self.autoExpiryPollSleepMicroseconds)
-    }
-    #expect(cleared)
+    #expect(!memory.stageLeasedCandidate(digits: Self.otherDigits, for: expiredTarget, now: now))
+    let clampedTarget = Pin1Memory.LeasedTarget(
+      serial: cardA, operationID: UUID(), leaseID: leaseClamped,
+      expiresAt: .distantFuture, contactlessEpoch: nfcEpoch
+    )
+    #expect(memory.stageLeasedCandidate(digits: Self.otherDigits, for: clampedTarget, now: now))
+    let pastMax = now.addingTimeInterval(
+      WebEidValues.maximumBridgeTimeoutSeconds + WebEidValues.responseDeliveryGraceSeconds + 1
+    )
+    let tookExpired = present(
+      memory.takeLeasedCandidate(
+        serial: cardA, leaseID: leaseClamped, forContactlessEpoch: nfcEpoch, now: pastMax
+      )
+    )
+    #expect(!tookExpired)
 
     // Reader insertion rejects stale NFC candidate staging bound to the old epoch.
     _ = memory.recordReaderInsertion(serial: cardA)
-    #expect(!memory.stageLeasedCandidate(digits: Self.otherDigits, for: liveTarget, now: now))
+    let staleTarget = Pin1Memory.LeasedTarget(
+      serial: cardA, operationID: UUID(), leaseID: UUID(),
+      expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds), contactlessEpoch: nfcEpoch
+    )
+    #expect(!memory.stageLeasedCandidate(digits: Self.otherDigits, for: staleTarget, now: now))
+  }
+
+  @Test("Short-TTL leased candidate zeroizes automatically while idle")
+  internal func leasedCandidateIdleAutoExpiry() async throws {
+    let memory = Pin1Memory()
+    let cardA = try Self.serial("SYNTHETIC-A")
+    let leaseShort = UUID()
+    let nfcEpoch = memory.recordContactlessAcquisition(serial: cardA)
+    let shortStart = Date()
+    let shortTarget = Pin1Memory.LeasedTarget(
+      serial: cardA, operationID: UUID(), leaseID: leaseShort,
+      expiresAt: shortStart.addingTimeInterval(Self.shortAutoExpirySeconds),
+      contactlessEpoch: nfcEpoch
+    )
+    #expect(
+      memory.stageLeasedCandidate(digits: Self.otherDigits, for: shortTarget, now: shortStart)
+    )
+    var cleared = false
+    for _ in 0..<Self.autoExpiryMaxPolls {
+      if !memory.holdsLeasedCandidate(
+        serial: cardA, leaseID: leaseShort, forContactlessEpoch: nfcEpoch, now: .distantPast
+      ) {
+        cleared = true
+        break
+      }
+      try await Task.sleep(for: .milliseconds(Self.autoExpiryPollMilliseconds))
+    }
+    #expect(cleared)
   }
 
   private func present(_ candidate: consuming Pin1?) -> Bool {

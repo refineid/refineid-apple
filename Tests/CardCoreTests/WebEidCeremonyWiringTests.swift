@@ -206,7 +206,11 @@ internal struct WebEidCeremonyWiringTests {
       calledSign = true
       return .failure(NSError(domain: NSOSStatusErrorDomain, code: Int(errSecItemNotFound)))
     }
-    if case .error(let code, _) = preCancelled { #expect(code == .userCancelled) }
+    if case .error(let code, _) = preCancelled {
+      #expect(code == .userCancelled)
+    } else {
+      Issue.record("expected userCancelled for pre-cancelled request, got \(preCancelled)")
+    }
     #expect(!calledSign)
 
     let liveFixture = try Self.makeFixture()
@@ -221,6 +225,44 @@ internal struct WebEidCeremonyWiringTests {
       #expect(code == .userCancelled)
     } else {
       Issue.record("expected userCancelled instead of fallback after revoke, got \(midRevoke)")
+    }
+  }
+
+  @Test("Runner withholds token and cleans receipt when deadline passes mid-sign")
+  internal func runnerWithholdsTokenAndCleansReceiptOnMidSignTimeout() throws {
+    let dir = try Self.makeTempDirectory()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = WebEidFreshPinLeaseStore(directory: dir)
+    let fixture = try Self.makeFixture()
+    let start = ContinuousClock.now
+    let clock = OSAllocatedUnfairLock(initialState: start)
+    let gate = WebEidCompletionGate(
+      deadline: start + .seconds(Self.deadlineSeconds),
+      now: { clock.withLock { $0 } }
+    )
+    var seenLeaseID: UUID?
+    let outcome = WebEidNativeCeremonyRunner.run(
+      request: fixture.request,
+      dependencies: .init(leaseStore: store, gate: gate)
+    ) { lease, payload, algorithm in
+      seenLeaseID = lease.leaseID
+      let result = Self.signResult(fixture.key, payload: payload, algorithm: algorithm)
+      if case .success(let sig) = result {
+        let receipt = WebEidFreshPinReceipt(
+          leaseID: lease.leaseID, signingDigest: fixture.expectedDigest,
+          signature: sig, certificateSHA256: Data(SHA256.hash(data: fixture.request.certificateDER))
+        )
+        #expect(store.writeReceipt(receipt))
+      }
+      clock.withLock { $0 = start + .seconds(Self.deadlineSeconds + 1) }
+      return result
+    }
+    if case .timedOut = outcome {
+      let snap = store.inspectLeases(matchingDigest: fixture.expectedDigest)
+      #expect(!snap.hasActiveLease && snap.matchedTerminatedLease)
+      #expect(store.takeReceipt(leaseID: try #require(seenLeaseID)) == nil)
+    } else {
+      Issue.record("expected timedOut after mid-sign deadline crossing, got \(outcome)")
     }
   }
 }
