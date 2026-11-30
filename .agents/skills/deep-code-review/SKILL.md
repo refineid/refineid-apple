@@ -53,7 +53,7 @@ Keep review proportional to risk:
 - **Standard review (1 non-author reviewer)**: non-trivial code changes and
   dependency changes that add new crates/sources, change features or
   overrides, or require code edits outside the deep-review categories.
-- **Deep review (2+ distinct non-author families)**: protocol, cryptography,
+- **Deep review (2+ premier reviewers)**: protocol, cryptography,
   concurrency, state-machine, security-critical, signing, release-integrity,
   or shared cross-platform contract changes.
 
@@ -61,11 +61,18 @@ Filter candidates first by family independence (excluding every family that
 authored any part of the diff, every reviewer family already counted for the
 diff, and any model with uncertain training organization; human-only authorship
 excludes no family), maintainer/environment authorization, and availability.
-Fill required slots from eligible premier families first. Use fallback
-harnesses (`command claude`, `opencode`, or `muse`) only per unfilled required
-slot when no eligible premier family remains available, selecting the strongest
-listed model from a non-authoring, not-yet-counted family. Never merge
-unreviewed if the required minimum cannot be met.
+Fill required slots from eligible distinct premier families first, ensuring at
+least one reviewer comes from a family distinct from every authoring family.
+For deep reviews, if only one distinct premier family is available (for example
+due to third-party quota or outage), a distinct fresh-context premier variant
+of the authoring family (such as `gemini-4-carbon-high` or
+`gemini-4-argon-high` reviewing `gemini-4-neon` work, or vice versa, from an
+isolated empty directory with zero shared context) may fill the second premier
+slot before falling back to secondary harnesses (`command claude`, `opencode`,
+or `muse`, selecting the strongest listed non-usage-billed / included-quota
+model from a non-authoring, not-yet-counted family -- NEVER invoke usage-based
+billed models such as `muse-wonder-1.0`). Never merge unreviewed if the
+required minimum cannot be met.
 
 ## Procedure
 

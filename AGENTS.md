@@ -370,16 +370,23 @@ record for RAPP and its applications.
 - Deep reviews -- protocol, cryptography, concurrency, state-machine,
   security-critical, signing, or shared cross-platform contract
   changes (and any change whose tier is unclear) -- require at least
-  two reviewers from distinct non-author families. Run all available
-  eligible premier families in parallel; if fewer than two eligible
-  premier families are available, fill the remaining required slot from
-  the fallback list below.
+  two premier reviewers: prefer distinct non-author families first,
+  with at least one reviewer from a family distinct from every
+  authoring family. Run all available eligible premier families in
+  parallel; if only one distinct premier family is available (for
+  example due to quota or outage), a distinct fresh-context premier
+  variant of the authoring family (such as `gemini-4-carbon-high` or
+  `gemini-4-argon-high` reviewing `gemini-4-neon` work, or vice versa,
+  from an isolated empty directory with zero shared context) may fill
+  the second premier slot before falling back to secondary harnesses
+  below.
 - Premier reviewers (as of 2026-11; pick families distinct from every
   authoring family at the strongest available reasoning tier):
   - **Anthropic**: `agy` with `claude-opus-5-5-high`
     (Claude Opus 5.5 / High).
   - **Google**: `agy` with `gemini-4-carbon-high` (or
-    `gemini-4-neon-xhigh` / `gemini-4-neon-high` if ranked higher).
+    `gemini-4-neon-xhigh` / `gemini-4-neon-high` / `gemini-4-argon-high`
+    as distinct variants).
   - **OpenAI**: `codex exec` with `--model gpt-6.2-astra
     -c model_reasoning_effort=xhigh` (GPT-6.2-Astra / xhigh;
     maintainer-authorized for this project when installed and within
@@ -391,12 +398,15 @@ record for RAPP and its applications.
   of using weaker reviewers while premier models are available.
 - Filter candidates first by family independence, authorization, and
   availability, and fill required slots from eligible premier families
-  first. Use fallback harnesses -- `claude`, `opencode`, or `muse` --
-  only per unfilled required slot when no eligible premier family
-  remains available due to missing CLI, authorization, quota, outage,
-  or same-family exclusion, selecting the strongest listed model whose
+  first (with a distinct fresh-context premier variant allowed for the
+  second deep-review slot as noted above). Use fallback harnesses --
+  `claude`, `opencode`, or `muse` -- only per unfilled required slot
+  when no eligible premier family remains available due to missing CLI,
+  authorization, quota, outage, or same-family exclusion, selecting
+  the strongest listed non-usage-billed / included-quota model whose
   training organization differs from every authoring family and from
-  every reviewer family already counted for the diff. If the required
+  every reviewer family already counted for the diff. Never invoke
+  usage-based billed models such as `muse-wonder-1.0`. If the required
   minimum of independent reviewers (one for standard review, two for
   deep review) cannot be met, stop and report to the owner instead of
   merging unreviewed.
