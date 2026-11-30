@@ -67,6 +67,7 @@ internal struct OrganizationFieldSignature {
     return FieldSignature.Outcome(
       signature: signature,
       verifiedEnteredPin: opening.usedEnteredPin
+        && (origin == .leasedCandidate || origin == .prompt)
     )
   }
 
@@ -95,18 +96,18 @@ internal struct OrganizationFieldSignature {
       throw TokenError.authenticationRequired
     } catch OrganizationCardOpening.Pin1Unsettled.knownRejected {
       throw TokenError.pinAlreadyRejected
-    } catch SmartCardChannel.TransportError.responseTimedOut {
-      if origin == .candidate { Pin1Memory.shared.clearCandidate(serial: serial) }
-      throw TokenError.cardCommandOutcomeUncertain
     } catch let failure as PaceEstablishment.Failure {
       // A handshake that broke part way may have spent a try the card
       // returns only on completion: drop ONLY an unleased candidate.
       if origin == .candidate { Pin1Memory.shared.clearCandidate(serial: serial) }
       let refusal = OrganizationSignature.refusal(failure, pin: .pin1)
       throw refusal is PaceEstablishment.Failure ? TokenError.signRefused : refusal
-    } catch {
+    } catch let error as SecureMessagingChannel.Failure {
       if origin == .candidate { Pin1Memory.shared.clearCandidate(serial: serial) }
       throw error
+    } catch {
+      if origin == .candidate { Pin1Memory.shared.clearCandidate(serial: serial) }
+      throw TokenError.cardCommandOutcomeUncertain
     }
   }
 
@@ -129,7 +130,13 @@ internal struct OrganizationFieldSignature {
         algorithm: request.algorithm,
         expectedSignatureLength: request.expectedSignatureLength
       )
-    } catch SmartCardChannel.TransportError.responseTimedOut {
+    } catch let error as SecureMessagingChannel.Failure {
+      throw error
+    } catch CardOperationError.sessionUnavailable {
+      throw TokenError.cardCommandOutcomeUncertain
+    } catch let error as CardOperationError {
+      throw error
+    } catch {
       throw TokenError.cardCommandOutcomeUncertain
     }
     guard

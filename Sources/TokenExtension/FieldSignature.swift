@@ -144,34 +144,43 @@ internal struct FieldSignature {
       fingerprint: fingerprint,
       origin: origin
     )
-    // The card verified the PIN: hold as accepted when allowed and permitted
-    // by the probe; clear ONLY an unleased candidate (never touch unleased
-    // candidates during a `.leasedCandidate` Web eID ceremony).
-    if let acceptance {
-      Pin1Memory.shared.commit(acceptance)
-    } else if origin == .candidate {
+    if origin == .candidate {
       Pin1Memory.shared.clearCandidate(serial: serial)
     }
     try policy.beforeSignCommand()
-    let raw: Data
-    do {
-      raw = try operations.computeAuthenticationSignature(
-        overDigest: request.digest,
-        algorithm: request.algorithm,
-        expectedSignatureLength: request.expectedSignatureLength
-      )
-    } catch SmartCardChannel.TransportError.responseTimedOut {
-      // PSO:CDS was dispatched; its card outcome is uncertain, so fail closed
-      // instead of mapping the lost response to a retap or app handoff.
-      throw TokenError.cardCommandOutcomeUncertain
-    }
+    let raw = try computeSignature(using: operations, request: request)
     guard
       let signature = request.wireSignature(from: raw),
       request.isSatisfied(by: signature, from: token.leafPublicKey)
     else {
       throw TokenError.signatureMalformed
     }
+    if let acceptance {
+      Pin1Memory.shared.commit(acceptance)
+    }
     return signature
+  }
+
+  private func computeSignature(using operations: CardOperations, request: SignRequest) throws
+    -> Data
+  {
+    do {
+      return try operations.computeAuthenticationSignature(
+        overDigest: request.digest,
+        algorithm: request.algorithm,
+        expectedSignatureLength: request.expectedSignatureLength
+      )
+    } catch let error as SecureMessagingChannel.Failure {
+      throw error
+    } catch CardOperationError.sessionUnavailable {
+      throw TokenError.cardCommandOutcomeUncertain
+    } catch let error as CardOperationError {
+      throw error
+    } catch {
+      // PSO:CDS was dispatched; any transport loss has an uncertain card
+      // outcome, so fail closed instead of recording a retap.
+      throw TokenError.cardCommandOutcomeUncertain
+    }
   }
 
   private func verifyFieldPin1(
@@ -191,16 +200,12 @@ internal struct FieldSignature {
     } catch CardOperationError.credentialInvalidated {
       TokenLog.error("sign: PIN1 invalidated")
       throw TokenError.signRefused
-    } catch SmartCardChannel.TransportError.responseTimedOut {
-      if origin == .candidate {
-        Pin1Memory.shared.clearCandidate(serial: token.chipSerial)
-      }
-      throw TokenError.cardCommandOutcomeUncertain
-    } catch {
-      if origin == .candidate {
-        Pin1Memory.shared.clearCandidate(serial: token.chipSerial)
-      }
+    } catch let error as SecureMessagingChannel.Failure {
+      if origin == .candidate { Pin1Memory.shared.clearCandidate(serial: token.chipSerial) }
       throw error
+    } catch {
+      if origin == .candidate { Pin1Memory.shared.clearCandidate(serial: token.chipSerial) }
+      throw TokenError.cardCommandOutcomeUncertain
     }
   }
 }
