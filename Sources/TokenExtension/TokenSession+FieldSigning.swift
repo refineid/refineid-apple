@@ -45,27 +45,19 @@ extension TokenSession {
       )
       throw TKError(.authenticationNeeded)
     }
-    try requireActiveField(token: token, disposition: disposition, prompt: boundPrompt)
+    try requireActiveField(
+      token: token, disposition: disposition, digest: request.digest, prompt: boundPrompt
+    )
     try verifyLeaseStillActiveBeforeSpendingPin(
-      disposition: disposition,
-      digest: request.digest,
-      serial: token.chipSerial
+      disposition: disposition, digest: request.digest, serial: token.chipSerial
     )
     let authorized = try claimAuthorizedPin(
-      token: token,
-      disposition: disposition,
-      prompt: boundPrompt
+      token: token, disposition: disposition, prompt: boundPrompt
     )
-    TokenLog.trace(
-      "sign: authorization elapsedMs="
-        + TraceTiming.milliseconds(authorizationStarted.duration(to: ContinuousClock.now))
-        + " session=\(sessionID)"
-    )
+    let elapsed = TraceTiming.milliseconds(authorizationStarted.duration(to: ContinuousClock.now))
+    TokenLog.trace("sign: authorization elapsedMs=\(elapsed) session=\(sessionID)")
     return try finishFieldSign(
-      token: token,
-      authorized: authorized,
-      disposition: disposition,
-      request: request
+      token: token, authorized: authorized, disposition: disposition, request: request
     )
   }
 
@@ -120,43 +112,20 @@ extension TokenSession {
     return outcome.signature
   }
 
-  private func validateContactlessCardMode(for token: Token) throws {
-    #if os(iOS)
-      guard
-        token.unsealing.contactlessKind
-          == ContactlessCardKindStore.load()
-          .gated(organizationSupported: OrganizationCardSupport.isEnabled)
-      else {
-        #if DEBUG
-          DevErrorLog.report("NFC signature refused: card mode changed", source: .tokenExtension)
-        #endif
-        throw TKError(.tokenNotFound)
-      }
-    #endif
-  }
-
-  private func verifyLeaseStillActiveBeforeSpendingPin(
-    disposition: WebEidTokenSignPolicy.Disposition,
-    digest: Data,
-    serial: ChipSerial
-  ) throws {
-    guard case .matched(let lease) = disposition else { return }
-    guard isLeaseStillActive(lease, matchingDigest: digest) else {
-      Pin1Memory.shared.removeLeasedCandidates(leaseIDs: [lease.leaseID])
-      PendingSigningState.shared.clear(serial: serial, leaseID: lease.leaseID)
-      TokenLog.notice("sign: Web eID lease revoked or expired before VERIFY - cancelling")
-      throw TKError(.canceledByUser)
-    }
-  }
-
   private func requireActiveField(
     token: Token,
     disposition: WebEidTokenSignPolicy.Disposition,
+    digest: Data,
     prompt: CollectedPrompt?
   ) throws {
     let slotState = token.smartCard.slot.state
     guard slotState == .validCard, token.heldSession.isAvailable else {
-      promotePromptForPendingField(token: token, disposition: disposition, prompt: prompt)
+      try promotePromptForPendingField(
+        token: token,
+        disposition: disposition,
+        digest: digest,
+        prompt: prompt
+      )
       recordPendingSignForField(token: token, disposition: disposition)
       TokenLog.notice(
         "sign: contactless card absent (slotState=\(slotState.rawValue)) "
@@ -166,7 +135,12 @@ extension TokenSession {
       throw TKError(.tokenNotFound)
     }
     guard token.heldSession.waitForAvailable(timeout: Self.heldSessionWaitSeconds) else {
-      promotePromptForPendingField(token: token, disposition: disposition, prompt: prompt)
+      try promotePromptForPendingField(
+        token: token,
+        disposition: disposition,
+        digest: digest,
+        prompt: prompt
+      )
       recordPendingSignForField(token: token, disposition: disposition)
       TokenLog.notice(
         "sign: retained field unavailable before verify (released or expired) - tokenNotFound session=\(sessionID)"
@@ -178,8 +152,9 @@ extension TokenSession {
   private func promotePromptForPendingField(
     token: Token,
     disposition: WebEidTokenSignPolicy.Disposition,
+    digest: Data,
     prompt: CollectedPrompt?
-  ) {
+  ) throws {
     guard
       let prompt,
       let epoch = token.contactlessEpoch,
@@ -189,6 +164,11 @@ extension TokenSession {
     }
     switch disposition {
     case .matched(let lease):
+      guard isLeaseStillActive(lease, matchingDigest: digest) else {
+        Pin1Memory.shared.removeLeasedCandidates(leaseIDs: [lease.leaseID])
+        PendingSigningState.shared.clear(serial: token.chipSerial, leaseID: lease.leaseID)
+        throw TKError(.canceledByUser)
+      }
       let target = Pin1Memory.LeasedTarget(
         serial: token.chipSerial,
         operationID: prompt.operationID,

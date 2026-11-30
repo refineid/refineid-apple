@@ -125,7 +125,6 @@ public enum WebEidNativeCeremonyRunner {
     let lease: WebEidFreshPinLease
     switch Self.publishLease(
       prepared: prepared,
-      remaining: remaining,
       request: request,
       dependencies: dependencies
     ) {
@@ -165,10 +164,13 @@ public enum WebEidNativeCeremonyRunner {
 
   private static func publishLease(
     prepared: PreparedLeaseInput,
-    remaining: TimeInterval,
     request: Request,
     dependencies: Dependencies
   ) -> LeasePublishOutcome {
+    let remaining = dependencies.gate.remainingSeconds()
+    guard remaining > 0 else {
+      return .failed(dependencies.gate.claimTimeout() ? .timedOut : .alreadyClaimed)
+    }
     let lease = WebEidFreshPinLease(
       leaseID: UUID(),
       signingDigest: prepared.expectedDigest,

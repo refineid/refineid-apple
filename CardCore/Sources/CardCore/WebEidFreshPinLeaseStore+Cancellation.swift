@@ -35,6 +35,26 @@ extension WebEidFreshPinLeaseStore {
     return revokedCount
   }
 
+  private static func isLeaseFileRevokedOrCorruptLocked(in directory: URL, leaseID: UUID) -> Bool {
+    let leaseURL = Self.leaseFileURL(in: directory, leaseID: leaseID)
+    switch Self.readPrivateFile(at: leaseURL) {
+    case .missing:
+      return false
+
+    case .unreadable:
+      return true
+
+    case .data(let bytes):
+      guard
+        let lease = try? JSONDecoder().decode(WebEidFreshPinLease.self, from: bytes),
+        lease.leaseID == leaseID
+      else {
+        return true
+      }
+      return lease.state == .revoked
+    }
+  }
+
   /// Leaves a terminal tombstone (`revoked` or already `consumed`) on disk on
   /// ceremony exit so delayed CTK retries for the same digest abort instead of
   /// falling back to cached mTLS, until swept after expiry + grace.
@@ -42,8 +62,9 @@ extension WebEidFreshPinLeaseStore {
     _ = revokeLease(leaseID: leaseID)
   }
 
-  /// Removes only this ceremony's immutable lease file under the exclusive lock.
-  public func removeLease(leaseID: UUID) {
+  /// Removes only this ceremony's immutable lease file under the exclusive lock
+  /// (internal test helper; production code preserves terminal tombstones via `terminateLease`).
+  internal func removeLease(leaseID: UUID) {
     guard
       let directory = resolvedDirectory(),
       Self.directoryStatus(at: directory) == .exists
@@ -140,14 +161,8 @@ extension WebEidFreshPinLeaseStore {
     }
     return Self.withStoreLock(in: directory, exclusive: false) {
       let currentNow = now()
-      if let leaseID {
-        let leaseURL = Self.leaseFileURL(in: directory, leaseID: leaseID)
-        if let lease = Self.decodeLease(at: leaseURL),
-          lease.leaseID == leaseID,
-          lease.state == .revoked
-        {
-          return true
-        }
+      if let leaseID, Self.isLeaseFileRevokedOrCorruptLocked(in: directory, leaseID: leaseID) {
+        return true
       }
       if let cancellationKeyHash,
         cancellationKeyHash.count == WebEidValues.freshPinDigestByteCount,

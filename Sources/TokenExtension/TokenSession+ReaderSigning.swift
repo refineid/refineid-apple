@@ -56,6 +56,35 @@ extension TokenSession {
         && Pin1Memory.shared.holdsUnleasedCandidate(serial: serial, forContactlessEpoch: epoch))
   }
 
+  internal func validateContactlessCardMode(for token: Token) throws {
+    #if os(iOS)
+      guard
+        token.unsealing.contactlessKind
+          == ContactlessCardKindStore.load()
+          .gated(organizationSupported: OrganizationCardSupport.isEnabled)
+      else {
+        #if DEBUG
+          DevErrorLog.report("NFC signature refused: card mode changed", source: .tokenExtension)
+        #endif
+        throw TKError(.tokenNotFound)
+      }
+    #endif
+  }
+
+  internal func verifyLeaseStillActiveBeforeSpendingPin(
+    disposition: WebEidTokenSignPolicy.Disposition,
+    digest: Data,
+    serial: ChipSerial
+  ) throws {
+    guard case .matched(let lease) = disposition else { return }
+    guard isLeaseStillActive(lease, matchingDigest: digest) else {
+      Pin1Memory.shared.removeLeasedCandidates(leaseIDs: [lease.leaseID])
+      PendingSigningState.shared.clear(serial: serial, leaseID: lease.leaseID)
+      TokenLog.notice("sign: Web eID lease revoked or expired before VERIFY - cancelling")
+      throw TKError(.canceledByUser)
+    }
+  }
+
   internal func recordPendingSignForField(
     token: Token,
     disposition: WebEidTokenSignPolicy.Disposition

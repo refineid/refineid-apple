@@ -142,6 +142,13 @@ extension Pin1Memory {
         if let entryEpoch = entry.contactlessEpoch, entryEpoch != expectedEpoch.value {
           return nil
         }
+      } else if let entryEpoch = entry.contactlessEpoch {
+        guard
+          current.activeReaderEpochs[serial] == nil,
+          (current.cardEpochs[serial] ?? 0) == entryEpoch
+        else {
+          return nil
+        }
       }
       current.leasedCandidates[leaseID] = nil
       self.rescheduleExpiryTimerLocked(&current, now: now)
@@ -166,16 +173,11 @@ extension Pin1Memory {
   }
 
   /// Drops only leased candidates whose own lease expiry has passed and
-  /// reschedules the background expiry timer only when entries changed.
+  /// reschedules the background expiry timer whenever entries changed or
+  /// remaining candidates have no armed timer.
   public func purgeExpiredLeasedCandidates(now: Date = Date()) {
     storage.withLock { current in
-      let before = current.leasedCandidates.count
-      current.leasedCandidates = current.leasedCandidates.filter { _, entry in
-        entry.expiresAt > now
-      }
-      if current.leasedCandidates.count != before {
-        self.rescheduleExpiryTimerLocked(&current, now: now)
-      }
+      self.purgeExpiredLeasedCandidatesLocked(&current, now: now, forceReschedule: false)
     }
   }
 
@@ -229,9 +231,30 @@ extension Pin1Memory {
     let timer = DispatchSource.makeTimerSource(queue: Self.expiryQueue)
     timer.schedule(deadline: .now() + delay)
     timer.setEventHandler { [weak self] in
-      self?.purgeExpiredLeasedCandidates()
+      self?.purgeExpiredFromTimer()
     }
     current.expiryTimer = timer
     timer.resume()
+  }
+
+  private func purgeExpiredFromTimer() {
+    storage.withLock { current in
+      self.purgeExpiredLeasedCandidatesLocked(&current, now: Date(), forceReschedule: true)
+    }
+  }
+
+  private func purgeExpiredLeasedCandidatesLocked(
+    _ current: inout Storage,
+    now: Date,
+    forceReschedule: Bool
+  ) {
+    let before = current.leasedCandidates.count
+    current.leasedCandidates = current.leasedCandidates.filter { _, entry in
+      entry.expiresAt > now
+    }
+    let changed = current.leasedCandidates.count != before
+    if changed || (forceReschedule && !current.leasedCandidates.isEmpty) {
+      rescheduleExpiryTimerLocked(&current, now: now)
+    }
   }
 }

@@ -175,6 +175,7 @@ internal struct WebEidFreshPinLeaseTests {
       #expect(chmod(url.path, mode_t(WebEidValues.bridgeFilePermissions)) == 0)
       let snap = store.inspectLeases(matchingDigest: digest, now: { now })
       #expect(snap.hasIncompleteInspection && snap.matchedLease == nil)
+      #expect(store.isCancelledOrRevoked(leaseID: fileID, cancellationKeyHash: nil, now: { now }))
       try FileManager.default.removeItem(at: url)
     }
 

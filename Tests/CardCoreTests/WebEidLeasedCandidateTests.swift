@@ -99,8 +99,18 @@ internal struct WebEidLeasedCandidateTests {
     )
     #expect(!tookExpired)
 
-    // Reader insertion rejects stale NFC candidate staging bound to the old epoch.
+    // Reader insertion rejects both stale NFC staging and nil-epoch take of an NFC candidate.
+    let staleTakeID = UUID()
+    let beforeReader = Pin1Memory.LeasedTarget(
+      serial: cardA, operationID: UUID(), leaseID: staleTakeID,
+      expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds), contactlessEpoch: nfcEpoch
+    )
+    #expect(memory.stageLeasedCandidate(digits: Self.otherDigits, for: beforeReader, now: now))
     _ = memory.recordReaderInsertion(serial: cardA)
+    let staleNilEpochTake = present(
+      memory.takeLeasedCandidate(serial: cardA, leaseID: staleTakeID, now: now)
+    )
+    #expect(!staleNilEpochTake)
     let staleTarget = Pin1Memory.LeasedTarget(
       serial: cardA, operationID: UUID(), leaseID: UUID(),
       expiresAt: now.addingTimeInterval(Self.leaseTtlSeconds), contactlessEpoch: nfcEpoch

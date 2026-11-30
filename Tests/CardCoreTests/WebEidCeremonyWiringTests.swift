@@ -106,17 +106,14 @@ internal struct WebEidCeremonyWiringTests {
 
   @Test("Runner rejects missing, revoked, and field-mismatched receipts as nativeFatal")
   internal func ceremonyRunnerFailsClosedOnMissingRevokedAndMismatchedReceipts() throws {
-    let dir = try Self.makeTempDirectory()
-    defer { try? FileManager.default.removeItem(at: dir) }
-    let store = WebEidFreshPinLeaseStore(directory: dir)
     let fixture = try Self.makeFixture()
     let start = ContinuousClock.now
     let validCertHash = Data(SHA256.hash(data: fixture.request.certificateDER))
-    let cases: [(WebEidFreshPinLease, Data) -> Void] = [
-      { _, _ in
+    let cases: [(WebEidFreshPinLeaseStore, WebEidFreshPinLease, Data) -> Void] = [
+      { _, _, _ in
         // Missing receipt after SecKeyCreateSignature succeeded.
       },
-      { lease, sig in
+      { store, lease, sig in
         let rec = WebEidFreshPinReceipt(
           leaseID: lease.leaseID, signingDigest: fixture.expectedDigest,
           signature: sig, certificateSHA256: validCertHash
@@ -124,14 +121,14 @@ internal struct WebEidCeremonyWiringTests {
         #expect(store.writeReceipt(rec))
         #expect(store.revokeLease(leaseID: lease.leaseID) == .revoked)
       },
-      { lease, sig in
+      { store, lease, sig in
         let wrongSig = WebEidFreshPinReceipt(
           leaseID: lease.leaseID, signingDigest: fixture.expectedDigest,
           signature: sig + Data([0x00]), certificateSHA256: validCertHash
         )
         #expect(store.writeReceipt(wrongSig))
       },
-      { lease, sig in
+      { store, lease, sig in
         let wrongCert = WebEidFreshPinReceipt(
           leaseID: lease.leaseID, signingDigest: fixture.expectedDigest,
           signature: sig, certificateSHA256: Data(SHA256.hash(data: Data([0x30, 0x00])))
@@ -140,14 +137,20 @@ internal struct WebEidCeremonyWiringTests {
       },
     ]
     for inject in cases {
+      let dir = try Self.makeTempDirectory()
+      defer { try? FileManager.default.removeItem(at: dir) }
+      let store = WebEidFreshPinLeaseStore(directory: dir)
+      var ranSign = false
       let outcome = WebEidNativeCeremonyRunner.run(
         request: fixture.request,
         dependencies: .init(leaseStore: store, gate: Self.makeGate(start: start))
       ) { lease, payload, algorithm in
+        ranSign = true
         let result = Self.signResult(fixture.key, payload: payload, algorithm: algorithm)
-        if case .success(let sig) = result { inject(lease, sig) }
+        if case .success(let sig) = result { inject(store, lease, sig) }
         return result
       }
+      #expect(ranSign)
       if case .error(let code, _) = outcome {
         #expect(code == .nativeFatal)
       } else {
