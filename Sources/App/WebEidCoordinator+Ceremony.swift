@@ -90,6 +90,8 @@
         return .failure(error)
       }
 
+      guard !activeCancelled else { return .failure(Self.cancelledError) }
+      guard Date() < request.expiresAt else { return .failure(Self.timeoutError) }
       retryMessage = nil
       let execution = await execute(
         command: request.command,
