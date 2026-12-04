@@ -13,13 +13,29 @@
     @Test
     internal func usesNativeEndianJSONFrameAndRecognizesCleanEndOfStream() throws {
       let pipe = Pipe()
-      try FirefoxWebEidHost.writeFrame(["command": "quit"], to: pipe.fileHandleForWriting)
+      try FirefoxWebEidFrame.write(["command": "quit"], to: pipe.fileHandleForWriting)
       try pipe.fileHandleForWriting.close()
 
-      let body = try #require(FirefoxWebEidHost.readFrame(from: pipe.fileHandleForReading))
+      let body = try #require(FirefoxWebEidFrame.read(from: pipe.fileHandleForReading))
       let request = try #require(JSONSerialization.jsonObject(with: body) as? [String: String])
       #expect(request == ["command": "quit"])
-      #expect(try FirefoxWebEidHost.readFrame(from: pipe.fileHandleForReading) == nil)
+      #expect(try FirefoxWebEidFrame.read(from: pipe.fileHandleForReading) == nil)
+    }
+
+    @Test
+    internal func presenceSurvivesBridgeSweepAndClearsWhenReleased() throws {
+      let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      let bridge = parent.appendingPathComponent(WebEidValues.bridgeDirectoryName)
+      try FileManager.default.createDirectory(at: bridge, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(at: parent) }
+      let store = WebEidBridgeStore(directory: bridge)
+
+      let lease = try #require(WebEidAppPresence.claim(in: store))
+      #expect(try WebEidAppPresence.coordinatorIsRunning(in: store))
+      store.sweepStaleFiles(now: .distantFuture)
+      #expect(try WebEidAppPresence.coordinatorIsRunning(in: store))
+      try lease.close()
+      #expect(try !WebEidAppPresence.coordinatorIsRunning(in: store))
     }
 
     @Test
@@ -36,7 +52,7 @@
         try pipe.fileHandleForWriting.write(contentsOf: header + body)
         try pipe.fileHandleForWriting.close()
         #expect(throws: WebEidError.self) {
-          try FirefoxWebEidHost.readFrame(from: pipe.fileHandleForReading)
+          try FirefoxWebEidFrame.read(from: pipe.fileHandleForReading)
         }
       }
     }

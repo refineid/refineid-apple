@@ -3059,6 +3059,12 @@ private func installFirefoxWebEidHost() {
     "allowed_extensions": [extensionIdentifier],
   ]
   for location in [systemManifest, manifest] {
+    let linkDestination = try? releaseFileManager.destinationOfSymbolicLink(atPath: location.path)
+    let isSymbolicLink = linkDestination != nil
+    guard !isSymbolicLink else {
+      installNote(scope, "Firefox Web eID host already belongs to another installation")
+      return
+    }
     guard releaseFileManager.fileExists(atPath: location.path) else { continue }
     let existing = (try? Data(contentsOf: location)).flatMap {
       try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
@@ -3086,7 +3092,7 @@ private func installFirefoxWebEidHost() {
     try releaseFileManager.linkItem(at: staged, to: manifest)
     installNote(scope, "Firefox Web eID host registered")
   } catch {
-    releaseFail("could not register Firefox Web eID: \(error.localizedDescription)")
+    installNote(scope, "could not register Firefox Web eID: \(error.localizedDescription)")
   }
 }
 

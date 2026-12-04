@@ -53,8 +53,9 @@ The macOS MVP release delivers local smart card reader support only.
 The development macOS installer registers `eu.webeid` for the official
 Firefox Web eID add-on. If another installation already owns that name,
 the installer reports the conflict and preserves the existing registration.
-Firefox starts the signed RefineID executable and receives the version
-handshake over local standard input and output. For authentication, the
+Firefox starts RefineID in native messaging mode and receives the
+version handshake over local standard input and output. The host runs
+without AppKit and wakes the GUI app when its consent coordinator is absent. For authentication, the
 host accepts the official add-on identifier and checks the calling
 Firefox process signature. The validated origin and challenge go to
 RefineID's local App Group bridge. The app displays the origin, obtains

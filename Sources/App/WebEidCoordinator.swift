@@ -51,6 +51,7 @@
     private let store = WebEidBridgeStore.shared
     private var notificationToken: Int32 = Constants.uninitializedToken
     private var cancellationToken: Int32 = Constants.uninitializedToken
+    private var guiPresence: FileHandle?
     private var cancellationRequested = false
     private var activeNonce: UUID?
     private var activeExpiresAt: Date?
@@ -94,17 +95,30 @@
           self?.checkBrowserCancellation()
         }
       }
-      #if DEBUG
-        if cancellationStatus != NOTIFY_STATUS_OK {
+      if cancellationStatus != NOTIFY_STATUS_OK {
+        #if DEBUG
           DevErrorLog.report("Web eID could not subscribe to browser cancellations", source: .app)
-        }
-      #endif
+        #endif
+      }
+      do {
+        guiPresence = try WebEidAppPresence.claim(in: store)
+        #if DEBUG
+          if guiPresence == nil {
+            DevErrorLog.report("Web eID GUI presence is held by another process", source: .app)
+          }
+        #endif
+      } catch {
+        #if DEBUG
+          DevErrorLog.report("Web eID could not publish GUI presence", source: .app)
+        #endif
+      }
       drainPendingRequests()
     }
 
     private func checkBrowserCancellation() {
       guard let activeNonce, store.isCancelled(nonce: activeNonce) else { return }
-      cancelActiveRequest()
+      cancellationRequested = true
+      WebEidNativeAlert.abortActiveAlert()
     }
 
     /// Cancels any active Web eID ceremony immediately (for example on app quit)

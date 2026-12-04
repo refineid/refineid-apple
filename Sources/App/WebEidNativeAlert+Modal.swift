@@ -68,12 +68,14 @@
       }
     }
 
+    private static let cancellationCheckIntervalSeconds: TimeInterval = 0.1
+
     // MARK: Static Functions
 
     internal static func runWithDeadline(
       _ alert: NSAlert,
       options: ModalOptions,
-      isCancelled: () -> Bool
+      isCancelled: @escaping @MainActor () -> Bool
     ) -> ModalOutcome {
       let remaining = options.expiresAt.timeIntervalSinceNow
       guard remaining > 0 else { return .timedOut }
@@ -101,6 +103,20 @@
       }
       RunLoop.main.add(deadlineTimer, forMode: .common)
       defer { deadlineTimer.invalidate() }
+
+      let cancellationTimer = Timer(
+        timeInterval: cancellationCheckIntervalSeconds,
+        repeats: true
+      ) { _ in
+        MainActor.assumeIsolated {
+          if isCancelled() {
+            modalGuard.clearAndDisableField()
+            modalGuard.requestAbort()
+          }
+        }
+      }
+      RunLoop.main.add(cancellationTimer, forMode: .common)
+      defer { cancellationTimer.invalidate() }
 
       let presenceCancellable =
         options.observeCardRemoval
