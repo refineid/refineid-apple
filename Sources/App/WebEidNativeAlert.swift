@@ -110,7 +110,7 @@
     /// (never revealable) for PIN 1 or PIN 2 entry.
     internal static func requestPin(
       _ prompt: PinPrompt,
-      isCancelled: () -> Bool
+      isCancelled: @escaping @MainActor () -> Bool
     ) -> PinOutcome {
       let alert = NSAlert()
       alert.messageText = prompt.title
@@ -168,7 +168,7 @@
     /// `get-signing-certificate` consent or retrying card insertion).
     internal static func requestConfirmation(
       _ prompt: ConfirmPrompt,
-      isCancelled: () -> Bool
+      isCancelled: @escaping @MainActor () -> Bool
     ) -> ConfirmOutcome {
       let alert = NSAlert()
       alert.messageText = prompt.title
@@ -205,7 +205,7 @@
       origin: String,
       message: String,
       expiresAt: Date,
-      isCancelled: () -> Bool
+      isCancelled: @escaping @MainActor () -> Bool
     ) {
       let alert = NSAlert()
       alert.alertStyle = .warning

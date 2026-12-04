@@ -8,7 +8,9 @@ import SwiftUI
 #endif
 
 /// Application entry point: one small status surface on every platform.
-@main
+#if !os(macOS)
+  @main
+#endif
 internal struct RefineIDApp: App {
   #if os(macOS) && FEATURE_CONTACTLESS
     /// Keeps the quit-time observer alive for the process's lifetime.

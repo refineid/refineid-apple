@@ -48,6 +48,31 @@ The macOS MVP release delivers local smart card reader support only.
 - **Single application plist.** macOS uses `Config/RefineID-Store-Info.plist`
   across all build configurations.
 
+## Firefox Web eID authentication
+
+The development macOS installer registers `eu.webeid` for the official
+Firefox Web eID add-on. If another installation already owns that name,
+the installer reports the conflict and preserves the existing registration.
+Firefox starts RefineID in native messaging mode and receives the
+version handshake over local standard input and output. The host runs
+without AppKit and wakes the GUI app when its consent coordinator is absent. For authentication, the
+host accepts the official add-on identifier and checks the calling
+Firefox process signature. The validated origin and challenge go to
+RefineID's local App Group bridge. The app displays the origin, obtains
+the holder's consent, and returns the signed authentication response.
+
+The browser controls request creation and cancellation. The native host
+reports its version and one result over the browser connection. The app
+controls card access and receives the request deadline and cancellation
+state. As in the [RAPP STPA loss and hazard record](https://github.com/refineid/refineid-core/blob/main/doc/security/stpa-rapp.md#losses),
+a stale or substituted request could use the card without current consent
+(H-1), duplicated delivery could repeat an operation (H-2), and a silent
+failure could leave the holder unable to log in (H-5). The bridge binds
+each request and response to one generated nonce and expires the request.
+The app checks cancellation and expiry before the card operation and
+aborts the active prompt when notified of a browser disconnect. The host
+reports handshake, command, and timeout errors through the Web eID protocol.
+
 ## The window
 
 The status window (`StatusView`) is sized to its content. In the macOS MVP,

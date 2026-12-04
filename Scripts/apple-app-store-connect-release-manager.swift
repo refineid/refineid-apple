@@ -3034,6 +3034,68 @@ private func installPurgeStaleRegistrationsCommand(_ arguments: [String]) {
   }
 }
 
+private func installFirefoxWebEidHost() {
+  let scope = "install-macos"
+  let hostName = "eu.webeid"
+  // The official Firefox add-on uses this host name and extension ID.
+  let extensionIdentifier = "{e68418bc-f2b0-4459-a9ea-3e72b6751b07}"
+  let hostDirectoryPath = "Library/Application Support/Mozilla/NativeMessagingHosts"
+  let home = releaseFileManager.homeDirectoryForCurrentUser
+  let hostDirectory = home.appendingPathComponent(hostDirectoryPath, isDirectory: true)
+  let manifestFilename = hostName + ".json"
+  let manifest = hostDirectory.appendingPathComponent(manifestFilename)
+  let systemManifest = URL(fileURLWithPath: "/", isDirectory: true)
+    .appendingPathComponent(hostDirectoryPath, isDirectory: true)
+    .appendingPathComponent(manifestFilename)
+  guard let host = Bundle(url: installMacTarget)?.executableURL else {
+    releaseFail("could not locate the installed Firefox Web eID executable")
+  }
+
+  let registration: [String: Any] = [
+    "name": hostName,
+    "description": "RefineID Web eID native application",
+    "path": host.path,
+    "type": "stdio",
+    "allowed_extensions": [extensionIdentifier],
+  ]
+  for location in [systemManifest, manifest] {
+    let linkDestination = try? releaseFileManager.destinationOfSymbolicLink(atPath: location.path)
+    let isSymbolicLink = linkDestination != nil
+    guard !isSymbolicLink else {
+      installNote(scope, "Firefox Web eID host already belongs to another installation")
+      return
+    }
+    guard releaseFileManager.fileExists(atPath: location.path) else { continue }
+    let existing = (try? Data(contentsOf: location)).flatMap {
+      try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+    }
+    guard existing?["name"] as? String == hostName,
+      existing?["path"] as? String == host.path,
+      existing?["type"] as? String == "stdio",
+      existing?["allowed_extensions"] as? [String] == [extensionIdentifier]
+    else {
+      installNote(scope, "Firefox Web eID host already belongs to another installation")
+      return
+    }
+  }
+  if releaseFileManager.fileExists(atPath: manifest.path) {
+    installNote(scope, "Firefox Web eID host already registered")
+    return
+  }
+  do {
+    try releaseFileManager.createDirectory(at: hostDirectory, withIntermediateDirectories: true)
+    let staged = hostDirectory.appendingPathComponent("." + UUID().uuidString)
+    defer { try? releaseFileManager.removeItem(at: staged) }
+    let bytes = try JSONSerialization.data(
+      withJSONObject: registration, options: [.prettyPrinted, .sortedKeys])
+    try bytes.write(to: staged, options: .withoutOverwriting)
+    try releaseFileManager.linkItem(at: staged, to: manifest)
+    installNote(scope, "Firefox Web eID host registered")
+  } catch {
+    installNote(scope, "could not register Firefox Web eID: \(error.localizedDescription)")
+  }
+}
+
 /// `install-macos`: builds, verifies and installs RefineID into
 /// /Applications, the only place a copy may live, then launches it.
 ///
@@ -3134,6 +3196,7 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
     installKillMacApp()
   }
   installPurgeStaleRegistrations(scope: "install-macos", dryRun: false)
+  installFirefoxWebEidHost()
   if cardInserted {
     installRemintInsertedCard()
   }

@@ -6,9 +6,9 @@
   import Foundation
   import notify
 
-  /// Receives Web eID requests written by `RefineIDSafariExtension` into the
+  /// Receives requests written by the Web eID browser entry points into the
   /// shared App Group bridge, runs one interactive native macOS alert ceremony
-  /// at a time, and delivers the signed response or error back to Safari.
+  /// at a time, and delivers the signed response or error back to the caller.
   @MainActor
   internal final class WebEidCoordinator {
     // MARK: Nested Types
@@ -22,7 +22,7 @@
 
     internal static let shared = WebEidCoordinator()
 
-    /// Whether the Safari Web eID extension launched the app purely to show a
+    /// Whether a Web eID browser request launched the app purely to show a
     /// Web eID prompt, so the main status window should stay closed.
     ///
     /// Checks the shared App Group bridge in addition to launch arguments
@@ -39,7 +39,9 @@
 
     // MARK: Properties
 
-    internal var activeCancelled = false
+    internal var activeCancelled: Bool {
+      cancellationRequested || activeNonce.map { store.isCancelled(nonce: $0) } == true
+    }
 
     /// Whether a Web eID prompt or card operation is currently in progress.
     internal var hasActiveRequest: Bool {
@@ -48,6 +50,9 @@
 
     private let store = WebEidBridgeStore.shared
     private var notificationToken: Int32 = Constants.uninitializedToken
+    private var cancellationToken: Int32 = Constants.uninitializedToken
+    private var guiPresence: FileHandle?
+    private var cancellationRequested = false
     private var activeNonce: UUID?
     private var activeExpiresAt: Date?
     private var activeDelivered = false
@@ -64,7 +69,7 @@
     // MARK: Functions
 
     /// Registers the Darwin notification listener and drains any request
-    /// waiting from a cold launch triggered by Safari.
+    /// waiting from a browser-triggered cold launch.
     internal func start() {
       guard !started, !RefineIDApp.hostsUnitTests else { return }
       let status = notify_register_dispatch(
@@ -81,15 +86,47 @@
       } else {
         startFallbackPolling()
       }
+      let cancellationStatus = notify_register_dispatch(
+        WebEidValues.cancelNotification,
+        &cancellationToken,
+        DispatchQueue.main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated {
+          self?.checkBrowserCancellation()
+        }
+      }
+      if cancellationStatus != NOTIFY_STATUS_OK {
+        #if DEBUG
+          DevErrorLog.report("Web eID could not subscribe to browser cancellations", source: .app)
+        #endif
+      }
+      do {
+        guiPresence = try WebEidAppPresence.claim(in: store)
+        #if DEBUG
+          if guiPresence == nil {
+            DevErrorLog.report("Web eID GUI presence is held by another process", source: .app)
+          }
+        #endif
+      } catch {
+        #if DEBUG
+          DevErrorLog.report("Web eID could not publish GUI presence", source: .app)
+        #endif
+      }
       drainPendingRequests()
     }
 
+    private func checkBrowserCancellation() {
+      guard let activeNonce, store.isCancelled(nonce: activeNonce) else { return }
+      cancellationRequested = true
+      WebEidNativeAlert.abortActiveAlert()
+    }
+
     /// Cancels any active Web eID ceremony immediately (for example on app quit)
-    /// and synchronously delivers `ERR_WEBEID_USER_CANCELLED` to Safari before
+    /// and synchronously delivers `ERR_WEBEID_USER_CANCELLED` to the browser before
     /// aborting any active Web eID alert.
     internal func cancelActiveRequest() {
       guard let nonce = activeNonce, let expiresAt = activeExpiresAt else { return }
-      activeCancelled = true
+      cancellationRequested = true
       if !activeDelivered {
         activeDelivered = true
         deliver(
@@ -125,7 +162,10 @@
     }
 
     private func handle(_ request: WebEidBridgeRequest) {
-      guard request.expiresAt > Date() else { return }
+      guard request.expiresAt > Date(), !store.isCancelled(nonce: request.nonce) else {
+        store.removeCancellation(nonce: request.nonce)
+        return
+      }
       if case .status = request.command {
         deliver(
           WebEidBridgeResponse(
@@ -157,7 +197,7 @@
       activeNonce = request.nonce
       activeExpiresAt = request.expiresAt
       activeDelivered = false
-      activeCancelled = false
+      cancellationRequested = false
       activeTask = Task { [weak self] in
         guard let self else { return }
         let result = await runCeremony(for: request)
@@ -172,12 +212,14 @@
     ) {
       guard activeNonce == nonce else { return }
       let alreadyDelivered = activeDelivered
+      let wasCancelled = activeCancelled
+      store.removeCancellation(nonce: nonce)
       activeNonce = nil
       activeExpiresAt = nil
       activeDelivered = false
-      activeCancelled = false
+      cancellationRequested = false
       activeTask = nil
-      if !alreadyDelivered {
+      if !alreadyDelivered, !wasCancelled {
         let response: WebEidBridgeResponse =
           switch result {
           case .success(let payload):
