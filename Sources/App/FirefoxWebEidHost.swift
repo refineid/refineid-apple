@@ -170,10 +170,11 @@
       return try awaitResponse(for: request, store: store, input: input, state: state)
     }
 
-    private static func launchContainingAppIfNeeded(store: WebEidBridgeStore) throws -> LaunchResult
-    {
-      let launch = LaunchResult()
-      guard try !WebEidAppPresence.coordinatorIsRunning(in: store) else { return launch }
+    private static func launchContainingAppIfNeeded(
+      store: WebEidBridgeStore,
+      state: ConnectionState
+    ) throws {
+      guard try !WebEidAppPresence.coordinatorIsRunning(in: store) else { return }
 
       // Keep the host out of AppKit and Launch Services so it cannot be
       // mistaken for the GUI instance that owns the consent prompt.
