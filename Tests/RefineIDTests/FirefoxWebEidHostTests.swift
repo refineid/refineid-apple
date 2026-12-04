@@ -16,8 +16,10 @@
       try FirefoxWebEidFrame.write(["command": "quit"], to: pipe.fileHandleForWriting)
       try pipe.fileHandleForWriting.close()
 
-      let body = try #require(FirefoxWebEidFrame.read(from: pipe.fileHandleForReading))
-      let request = try #require(JSONSerialization.jsonObject(with: body) as? [String: String])
+      let received = try FirefoxWebEidFrame.read(from: pipe.fileHandleForReading)
+      let body = try #require(received)
+      let object = try JSONSerialization.jsonObject(with: body)
+      let request = try #require(object as? [String: String])
       #expect(request == ["command": "quit"])
       #expect(try FirefoxWebEidFrame.read(from: pipe.fileHandleForReading) == nil)
     }
@@ -30,7 +32,8 @@
       defer { try? FileManager.default.removeItem(at: parent) }
       let store = WebEidBridgeStore(directory: bridge)
 
-      let lease = try #require(WebEidAppPresence.claim(in: store))
+      let claimed = try WebEidAppPresence.claim(in: store)
+      let lease = try #require(claimed)
       #expect(try WebEidAppPresence.coordinatorIsRunning(in: store))
       store.sweepStaleFiles(now: .distantFuture)
       #expect(try WebEidAppPresence.coordinatorIsRunning(in: store))
