@@ -15,8 +15,9 @@
   /// The browser exchanges length-prefixed JSON. Interactive requests go
   /// through the app's existing origin-bound consent ceremony.
   internal enum FirefoxWebEidHost {
-    private final class LaunchResult: Sendable {
-      let failed = Mutex(false)
+    private final class ConnectionState: Sendable {
+      let launchFailed = Mutex(false)
+      let cancelled = Mutex(false)
     }
 
     private static let manifestName = "eu.webeid.json"
@@ -151,7 +152,8 @@
         expiresAt: now.addingTimeInterval(WebEidValues.defaultUserInteractionTimeoutSeconds),
         command: command
       )
-      let signals = cancellationSources(for: request, store: store)
+      let state = ConnectionState()
+      let signals = cancellationSources(for: request, store: store, state: state)
       defer { signals.forEach { $0.cancel() } }
       guard store.writeRequest(request) else {
         throw WebEidError(code: .nativeFatal, message: "RefineID Web eID bridge is unavailable")
@@ -159,14 +161,13 @@
       defer { store.removeRequest(nonce: request.nonce) }
       notify_post(WebEidValues.requestNotification)
 
-      let launch: LaunchResult
       do {
-        launch = try launchContainingAppIfNeeded(store: store)
+        try launchContainingAppIfNeeded(store: store, state: state)
       } catch {
-        cancel(request, store: store)
+        cancel(request, store: store, state: state)
         throw WebEidError(code: .nativeFatal, message: "RefineID could not be opened")
       }
-      return try awaitResponse(for: request, store: store, input: input, launch: launch)
+      return try awaitResponse(for: request, store: store, input: input, state: state)
     }
 
     private static func launchContainingAppIfNeeded(store: WebEidBridgeStore) throws -> LaunchResult
@@ -187,20 +188,21 @@
       launcher.standardError = FileHandle.nullDevice
       launcher.terminationHandler = { process in
         if process.terminationStatus != EXIT_SUCCESS {
-          launch.failed.withLock { $0 = true }
+          state.launchFailed.withLock { $0 = true }
         }
       }
       try launcher.run()
-      return launch
     }
 
     private static func cancellationSources(
-      for request: WebEidBridgeRequest, store: WebEidBridgeStore
+      for request: WebEidBridgeRequest,
+      store: WebEidBridgeStore,
+      state: ConnectionState
     ) -> [any DispatchSourceSignal] {
       [SIGTERM, SIGINT, SIGHUP].map { number in
         signal(number, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-        source.setEventHandler { cancel(request, store: store) }
+        source.setEventHandler { cancel(request, store: store, state: state) }
         source.resume()
         return source
       }
@@ -211,36 +213,44 @@
       for request: WebEidBridgeRequest,
       store: WebEidBridgeStore,
       input: FileHandle,
-      launch: LaunchResult
+      state: ConnectionState
     ) throws -> [String: Any] {
       var browser = pollfd(fd: input.fileDescriptor, events: Int16(POLLIN), revents: 0)
       while Date() < request.expiresAt {
         let ready = poll(&browser, watchedDescriptorCount, responsePollMilliseconds)
         if ready < 0, errno == EINTR { continue }
-        guard ready == 0, !store.isCancelled(nonce: request.nonce) else {
-          cancel(request, store: store)
+        guard ready == 0, !state.cancelled.withLock({ $0 }) else {
+          cancel(request, store: store, state: state)
           throw WebEidError(code: .userCancelled, message: "Firefox Web eID connection closed")
         }
         if let response = store.takeResponse(nonce: request.nonce) {
           if let error = response.error { throw error }
           return response.toExtensionDictionary()
         }
-        if launch.failed.withLock({ $0 }) {
-          cancel(request, store: store)
+        if state.launchFailed.withLock({ $0 }) {
+          cancel(request, store: store, state: state)
           throw WebEidError(code: .nativeFatal, message: "RefineID could not be opened")
         }
       }
-      cancel(request, store: store)
+      cancel(request, store: store, state: state)
       throw WebEidError(code: .userTimeout, message: "Firefox Web eID request timed out")
     }
 
-    private static func cancel(_ request: WebEidBridgeRequest, store: WebEidBridgeStore) {
-      if !store.writeCancellation(nonce: request.nonce) {
-        #if DEBUG
-          DevErrorLog.report("Firefox Web eID could not record cancellation", source: .app)
-        #endif
+    private static func cancel(
+      _ request: WebEidBridgeRequest,
+      store: WebEidBridgeStore,
+      state: ConnectionState
+    ) {
+      state.cancelled.withLock { cancelled in
+        guard !cancelled else { return }
+        if !store.writeCancellation(nonce: request.nonce) {
+          #if DEBUG
+            DevErrorLog.report("Firefox Web eID could not record cancellation", source: .app)
+          #endif
+        }
+        notify_post(WebEidValues.cancelNotification)
+        cancelled = true
       }
-      notify_post(WebEidValues.cancelNotification)
     }
   }
 
