@@ -9,19 +9,53 @@
 
   @testable import RefineIDTestHost
 
-  internal struct FirefoxWebEidHostTests {
+  internal struct WebEidNativeHostTests {
+    private static let executable = "RefineID"
+    private static let firefoxManifest = "/browser/NativeMessagingHosts/eu.webeid.json"
+    private static let firefoxAddon = "{e68418bc-f2b0-4459-a9ea-3e72b6751b07}"
+    private static let chromeOrigin = "chrome-extension://ncibgoaomkmdpilpocfeponihegamlic/"
+
+    @Test
+    internal func recognizesEachOfficialAddOnLaunchShape() {
+      #expect(
+        WebEidNativeInvocation(arguments: [
+          Self.executable, Self.firefoxManifest, Self.firefoxAddon,
+        ])
+          == .host(.firefox))
+      #expect(
+        WebEidNativeInvocation(arguments: [Self.executable, Self.chromeOrigin]) == .host(.chrome))
+      #expect(WebEidNativeInvocation(arguments: [Self.executable]) == .application)
+      #expect(
+        WebEidNativeInvocation(arguments: [Self.executable, WebEidValues.webEidLaunchArgument])
+          == .application)
+    }
+
+    @Test
+    internal func rejectsUnrecognizedExtensionsWithoutOpeningTheApp() {
+      let unrecognizedCallers = [
+        [Self.firefoxManifest],
+        [Self.firefoxManifest, Self.chromeOrigin],
+        ["chrome-extension://another-extension/"],
+        [Self.chromeOrigin + "unexpected"],
+      ]
+      for caller in unrecognizedCallers {
+        #expect(
+          WebEidNativeInvocation(arguments: [Self.executable] + caller) == .unrecognizedExtension)
+      }
+    }
+
     @Test
     internal func usesNativeEndianJSONFrameAndRecognizesCleanEndOfStream() throws {
       let pipe = Pipe()
-      try FirefoxWebEidFrame.write(["command": "quit"], to: pipe.fileHandleForWriting)
+      try WebEidNativeFrame.write(["command": "quit"], to: pipe.fileHandleForWriting)
       try pipe.fileHandleForWriting.close()
 
-      let received = try FirefoxWebEidFrame.read(from: pipe.fileHandleForReading)
+      let received = try WebEidNativeFrame.read(from: pipe.fileHandleForReading)
       let body = try #require(received)
       let object = try JSONSerialization.jsonObject(with: body)
       let request = try #require(object as? [String: String])
       #expect(request == ["command": "quit"])
-      #expect(try FirefoxWebEidFrame.read(from: pipe.fileHandleForReading) == nil)
+      #expect(try WebEidNativeFrame.read(from: pipe.fileHandleForReading) == nil)
     }
 
     @Test
@@ -55,7 +89,7 @@
         try pipe.fileHandleForWriting.write(contentsOf: header + body)
         try pipe.fileHandleForWriting.close()
         #expect(throws: WebEidError.self) {
-          try FirefoxWebEidFrame.read(from: pipe.fileHandleForReading)
+          try WebEidNativeFrame.read(from: pipe.fileHandleForReading)
         }
       }
     }

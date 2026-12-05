@@ -9,11 +9,16 @@
   internal enum RefineIDEntryPoint {
     @MainActor
     internal static func main() {
-      if FirefoxWebEidHost.isNativeInvocation(CommandLine.arguments) {
-        FirefoxWebEidHost.run(arguments: CommandLine.arguments)
-        return
+      switch WebEidNativeInvocation(arguments: CommandLine.arguments) {
+      case .application:
+        RefineIDApp.main()
+      case .host(let browser):
+        WebEidNativeHost.run(browser: browser)
+      case .unrecognizedExtension:
+        #if DEBUG
+          DevErrorLog.report("Browser Web eID refused an unrecognized add-on", source: .app)
+        #endif
       }
-      RefineIDApp.main()
     }
   }
 
