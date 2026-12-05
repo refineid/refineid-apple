@@ -285,14 +285,25 @@ for the intended next action.
 
 ### macOS scope
 
-The candidate ships local card authentication, activation, PIN management and
-document signing only: the remote card over RAPP is gated off, so
-`REFINEID_REMOTE_CARD` is set in no macOS configuration in
-`Config/Features.xcconfig`. SCS is in no macOS build;
-verify a saved SCS opt-in cannot start a listener or request certificate
-trust. The archive carries the local token extension only, with no server
-entitlement, no Bluetooth, and no local-network or Bonjour declarations;
-`inspect-archive` checks these. iOS scope is unchanged.
+The Mac candidate supports local card authentication, activation, PIN
+management, and in-app document signing over a USB card reader. The archive
+embeds the local token extension and the RefineID Safari extension. Safari is
+the browser in scope for Web eID. Chrome and Firefox registration belongs to
+the development installer. The archive inspector checks the embedded
+extensions and their entitlements.
+
+The Mac configurations in `Config/Features.xcconfig` disable SCS and remote
+card use. The Mac candidate has the expected client entitlements and omits the
+network server, Bluetooth, and local-network declarations. Verify that saved
+preferences cannot enable SCS or remote card use. iOS scope follows the
+[iOS product plan](ios-product-plan.md).
+
+### Internal and external testing
+
+Upload one standard TestFlight candidate. Use the internal group for the
+clean-install check. Once it passes, use the same build identifier to submit
+the build for external TestFlight review. After Apple approves it, use the
+external group to collect EstEID 2018 and additional USB reader coverage.
 
 ### Screenshot visibility
 
@@ -348,6 +359,9 @@ submitted by running the same command again once that review ends.
 Test the exact uploaded build. At minimum, retain evidence for:
 
 - Installation and first launch on a clean Mac.
+- Enable the RefineID extension in Safari and complete an Eesti.ee login with
+  a real EstEID 2025 card in a USB reader. Verify that cancelling the prompt
+  ends that request and removing the card prevents further authentication.
 - Upgrade from the previous public build.
 - Removal and driver disappearance.
 - Apple Silicon and Intel when both remain supported.

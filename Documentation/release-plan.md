@@ -22,26 +22,26 @@ in its TestFlight and App Store builds. Its scope is controlled by
 
 Ship a small, trustworthy macOS App Store product named **RefineID**.
 
-The macOS release carries contact-card authentication, management, and
-document signing only: no remote card over RAPP, no contactless reader,
-and no signed document verification. It includes the CryptoTokenKit
-smart-card extension, contact reading through an attached reader,
-authentication, card activation, PIN management, and local document
-signing. SCS is excluded from every macOS build configuration. iOS
-retains its existing features, including built-in NFC, the remote card,
-and signed document verification. The first candidate is for TestFlight;
-App Review submission remains a separate release action. App Store and
-TestFlight stay the main channel; Xcode Cloud builds come later, and a
-notarized DMG with a Homebrew cask only if someone asks.
+The macOS release supports contact USB card readers, card management, and
+in-app document signing. It embeds the CryptoTokenKit smart-card extension and
+the RefineID Safari Web eID extension. Safari is the browser in scope for the
+first Mac App Store release. The development installer registers Chrome and
+Firefox separately. The Store and TestFlight installation flows use the bundled
+Safari extension.
 
-User story is:
+The first candidate goes to internal TestFlight for clean-install testing.
+After that check passes, submit the same build for external TestFlight review.
+Public App Store submission is a separate release action. The App Store and
+TestFlight are the main distribution channels. Xcode Cloud comes later, and
+the notarized DMG and Homebrew cask are produced on request. iOS scope is set
+by the [iOS product plan](ios-product-plan.md).
 
-1. Install RefineID from the Mac App Store.
-2. Insert supported Finnish identity card into a reader.
-3. Open RefineID and see that the extension, reader, and card are available.
-4. See PIN1, PIN2, and PUK retry state.
-5. Use the card's authentication certificate in a system CryptoTokenKit client.
-6. Enter PIN1 through the system authentication flow when required.
+On a clean Mac, insert a supported card in a USB reader and check its identity
+and retry state in RefineID. Finnish cardholders can authenticate through a
+compatible CryptoTokenKit client. For Estonian Web eID, enable the RefineID
+extension in Safari and use an EstEID 2025 card to sign in at Eesti.ee. Use
+external testing to collect real-card results for EstEID 2018 and additional
+readers.
 
 ## Product
 
@@ -54,7 +54,10 @@ User story is:
 - Virtual ID Card demonstration mode, entered from the View menu, enabling App Reviewers to exercise all card management and signing flows without physical hardware.
 - Supported-card, reader, extension, and application version status.
 - Display of PIN1, PIN2, and PUK attempts remaining.
-- Publication of the card's PIN1 authentication identity to macOS for browser/TLS use.
+- Publication of the card's PIN1 authentication identity to macOS for TLS
+  clients.
+- Estonian card authentication through RefineID's bundled Safari Web eID
+  extension, with EstEID 2025 as the initial real-card acceptance profile.
 - PIN1-gated authentication signatures for the explicitly supported card and
   key profiles.
 - A memory-only, card-bound PIN1 convenience cache.
@@ -65,7 +68,7 @@ User story is:
   gated behind a per-signature PIN2 prompt with no cache. (PIN2 identities
   are excluded from WebKit/browser client certificate evaluation).
 - Clear no-card, unsupported-card, low-retry, locked-card, and uncertain-state
-  guidance in Finnish, Swedish, and English.
+  guidance in English, Estonian, Finnish, and Swedish.
 
 ### Excluded
 
@@ -90,8 +93,8 @@ User story is:
 - Rust libraries, Rust runtime code, helper executables, daemons, or privileged
   helpers in the App Store artifact.
 - Stored handwritten-signature display.
-- Safari extensions, browser shells, Internet relays, macOS NFC, telemetry,
-  analytics, accounts, and cloud services.
+- Chrome and Firefox Web eID registration, browser shells, Internet relays,
+  macOS NFC, telemetry, analytics, accounts, and cloud services.
 
 ### Remote card
 
@@ -134,18 +137,19 @@ the release owner on September 27. This is established policy, not an open gate.
 | Milestone | Outcome |
 | --- | --- |
 | M4 - Candidate evidence | Inspect the exact release-manager candidate, review changed paths and existing evidence, and resolve identified policy or verification gaps. |
-| M5 - TestFlight | Distribute that inspected candidate through the release manager and record feedback. |
+| M5 - TestFlight | Use one inspected build for internal testing and, after clean-install acceptance, external TestFlight review and testing. Record feedback for the exact build. |
 | M6 - App Store | Submit the tested candidate with reviewed metadata; release automatically on approval under the standing owner policy. |
 
 ## Architecture
 
-The shipping macOS archive embeds the local smart-card token extension
-only; the remote-card extension returns with the remote card:
+The macOS archive embeds the local smart-card token extension and the
+Safari Web eID extension.
 
 ```text
 RefineID.app
 |-- Contents/MacOS/RefineID
 |-- Contents/PlugIns/RefineIDTokenExtension.appex
+|-- Contents/PlugIns/RefineIDSafariExtension.appex
 `-- Contents/Resources/...
 ```
 
