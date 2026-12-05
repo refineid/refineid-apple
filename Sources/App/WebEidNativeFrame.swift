@@ -6,16 +6,16 @@
   import CardCore
   import Foundation
 
-  /// Reads and writes Web eID messages using Firefox's native messaging format.
-  internal enum FirefoxWebEidFrame {
+  /// Reads and writes Web eID messages using the browser native messaging format.
+  internal enum WebEidNativeFrame {
     // The Web eID native application caps the framed JSON request at 8 KiB.
     private static let maximumRequestBytes = 8_192
-    // Firefox uses an unsigned 32-bit length in native byte order.
+    // Native messaging uses an unsigned 32-bit length in native byte order.
     private static let lengthBytes = MemoryLayout<UInt32>.size
 
     private static let invalidFrame = WebEidError(
       code: .nativeInvalidArgument,
-      message: "Invalid Firefox native message frame"
+      message: "Invalid browser native message frame"
     )
 
     internal static func read(from handle: FileHandle) throws -> Data? {

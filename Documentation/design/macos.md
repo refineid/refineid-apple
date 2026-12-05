@@ -48,18 +48,18 @@ The macOS MVP release delivers local smart card reader support only.
 - **Single application plist.** macOS uses `Config/RefineID-Store-Info.plist`
   across all build configurations.
 
-## Firefox Web eID authentication
+## Browser Web eID authentication
 
 The development macOS installer registers `eu.webeid` for the official
-Firefox Web eID add-on. If another installation already owns that name,
-the installer reports the conflict and preserves the existing registration.
-Firefox starts RefineID in native messaging mode and receives the
-version handshake over local standard input and output. The host runs
-without AppKit and wakes the GUI app when its consent coordinator is absent. For authentication, the
-host accepts the official add-on identifier and checks the calling
-Firefox process signature. The validated origin and challenge go to
-RefineID's local App Group bridge. The app displays the origin, obtains
-the holder's consent, and returns the signed authentication response.
+Firefox and Google Chrome Web eID add-ons. If another installation already
+owns the host name in a browser, the installer reports the conflict and
+preserves the existing registration for that browser. Each browser starts
+RefineID in native messaging mode, and the host checks the launch argument
+and the calling browser's signature before sending the version handshake.
+The validated origin and challenge go to RefineID's local App Group
+bridge. The host wakes the GUI app when its consent coordinator is absent.
+The app displays the origin, obtains the holder's consent, and returns
+the signed authentication response.
 
 The browser controls request creation and cancellation. The native host
 reports its version and one result over the browser connection. The app

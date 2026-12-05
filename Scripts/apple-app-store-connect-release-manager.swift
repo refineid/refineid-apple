@@ -3034,21 +3034,49 @@ private func installPurgeStaleRegistrationsCommand(_ arguments: [String]) {
   }
 }
 
-private func installFirefoxWebEidHost() {
+private enum WebEidHostRegistration: String, CaseIterable {
+  case chrome = "Chrome"
+  case firefox = "Firefox"
+
+  var userDirectory: String {
+    switch self {
+    case .firefox: "Library/Application Support/Mozilla/NativeMessagingHosts"
+    case .chrome: "Library/Application Support/Google/Chrome/NativeMessagingHosts"
+    }
+  }
+
+  var systemDirectory: String {
+    switch self {
+    case .firefox: userDirectory
+    case .chrome: "Library/Google/Chrome/NativeMessagingHosts"
+    }
+  }
+
+  // Extension identifiers are assigned by the official add-on stores.
+  var allowlist: (key: String, entries: [String]) {
+    switch self {
+    case .firefox:
+      ("allowed_extensions", ["{e68418bc-f2b0-4459-a9ea-3e72b6751b07}"])
+    case .chrome:
+      ("allowed_origins", ["chrome-extension://ncibgoaomkmdpilpocfeponihegamlic/"])
+    }
+  }
+}
+
+private func installWebEidHost(_ browser: WebEidHostRegistration) {
   let scope = "install-macos"
+  let label = browser.rawValue + " Web eID"
   let hostName = "eu.webeid"
-  // The official Firefox add-on uses this host name and extension ID.
-  let extensionIdentifier = "{e68418bc-f2b0-4459-a9ea-3e72b6751b07}"
-  let hostDirectoryPath = "Library/Application Support/Mozilla/NativeMessagingHosts"
+  let allowlist = browser.allowlist
   let home = releaseFileManager.homeDirectoryForCurrentUser
-  let hostDirectory = home.appendingPathComponent(hostDirectoryPath, isDirectory: true)
+  let hostDirectory = home.appendingPathComponent(browser.userDirectory, isDirectory: true)
   let manifestFilename = hostName + ".json"
   let manifest = hostDirectory.appendingPathComponent(manifestFilename)
   let systemManifest = URL(fileURLWithPath: "/", isDirectory: true)
-    .appendingPathComponent(hostDirectoryPath, isDirectory: true)
+    .appendingPathComponent(browser.systemDirectory, isDirectory: true)
     .appendingPathComponent(manifestFilename)
   guard let host = Bundle(url: installMacTarget)?.executableURL else {
-    releaseFail("could not locate the installed Firefox Web eID executable")
+    releaseFail("could not locate the installed Web eID executable")
   }
 
   let registration: [String: Any] = [
@@ -3056,13 +3084,13 @@ private func installFirefoxWebEidHost() {
     "description": "RefineID Web eID native application",
     "path": host.path,
     "type": "stdio",
-    "allowed_extensions": [extensionIdentifier],
+    allowlist.key: allowlist.entries,
   ]
   for location in [systemManifest, manifest] {
     let linkDestination = try? releaseFileManager.destinationOfSymbolicLink(atPath: location.path)
     let isSymbolicLink = linkDestination != nil
     guard !isSymbolicLink else {
-      installNote(scope, "Firefox Web eID host already belongs to another installation")
+      installNote(scope, "\(label) host already belongs to another installation")
       return
     }
     guard releaseFileManager.fileExists(atPath: location.path) else { continue }
@@ -3072,14 +3100,14 @@ private func installFirefoxWebEidHost() {
     guard existing?["name"] as? String == hostName,
       existing?["path"] as? String == host.path,
       existing?["type"] as? String == "stdio",
-      existing?["allowed_extensions"] as? [String] == [extensionIdentifier]
+      existing?[allowlist.key] as? [String] == allowlist.entries
     else {
-      installNote(scope, "Firefox Web eID host already belongs to another installation")
+      installNote(scope, "\(label) host already belongs to another installation")
       return
     }
   }
   if releaseFileManager.fileExists(atPath: manifest.path) {
-    installNote(scope, "Firefox Web eID host already registered")
+    installNote(scope, "\(label) host already registered")
     return
   }
   do {
@@ -3090,9 +3118,9 @@ private func installFirefoxWebEidHost() {
       withJSONObject: registration, options: [.prettyPrinted, .sortedKeys])
     try bytes.write(to: staged, options: .withoutOverwriting)
     try releaseFileManager.linkItem(at: staged, to: manifest)
-    installNote(scope, "Firefox Web eID host registered")
+    installNote(scope, "\(label) host registered")
   } catch {
-    installNote(scope, "could not register Firefox Web eID: \(error.localizedDescription)")
+    installNote(scope, "could not register \(label): \(error.localizedDescription)")
   }
 }
 
@@ -3196,7 +3224,7 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
     installKillMacApp()
   }
   installPurgeStaleRegistrations(scope: "install-macos", dryRun: false)
-  installFirefoxWebEidHost()
+  WebEidHostRegistration.allCases.forEach(installWebEidHost)
   if cardInserted {
     installRemintInsertedCard()
   }

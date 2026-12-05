@@ -10,50 +10,30 @@
   import Security
   import Synchronization
 
-  /// Serves one Firefox Web eID native messaging connection.
+  /// Serves one Browser Web eID native messaging connection.
   ///
   /// The browser exchanges length-prefixed JSON. Interactive requests go
   /// through the app's existing origin-bound consent ceremony.
-  internal enum FirefoxWebEidHost {
+  internal enum WebEidNativeHost {
     private final class ConnectionState: Sendable {
       let launchFailed = Mutex(false)
       let cancelled = Mutex(false)
     }
 
-    private static let manifestName = "eu.webeid.json"
-    private static let extensionIdentifier = "{e68418bc-f2b0-4459-a9ea-3e72b6751b07}"
-    private static let manifestArgumentIndex = 1
-    private static let extensionArgumentIndex = 2
-    private static let firefoxRequirement =
-      #"anchor apple generic and identifier "org.mozilla.firefox" and certificate leaf[subject.OU] = "43AQ936H96""#
     private static let responsePollMilliseconds: Int32 = 100
     private static let watchedDescriptorCount: nfds_t = 1
 
     private static let invalidFrame = WebEidError(
       code: .nativeInvalidArgument,
-      message: "Invalid Firefox native message frame"
+      message: "Invalid browser native message frame"
     )
 
-    internal static func isNativeInvocation(_ arguments: [String]) -> Bool {
-      guard arguments.indices.contains(manifestArgumentIndex) else { return false }
-      return URL(fileURLWithPath: arguments[manifestArgumentIndex]).lastPathComponent
-        == manifestName
-    }
-
     @MainActor
-    internal static func run(arguments: [String]) {
-      guard arguments.indices.contains(extensionArgumentIndex),
-        arguments[extensionArgumentIndex] == extensionIdentifier
-      else {
-        #if DEBUG
-          DevErrorLog.report("Firefox Web eID refused an unrecognized add-on", source: .app)
-        #endif
-        return
-      }
-      guard isFirefoxParent() else {
+    internal static func run(browser: WebEidNativeInvocation.Browser) {
+      guard parentMatches(browser.requirement) else {
         #if DEBUG
           DevErrorLog.report(
-            "Firefox Web eID refused a parent other than signed Firefox", source: .app)
+            "Browser Web eID refused an unrecognized browser process", source: .app)
         #endif
         return
       }
@@ -61,7 +41,7 @@
       let input = FileHandle.standardInput
       guard let output = isolateProtocolOutput() else {
         #if DEBUG
-          DevErrorLog.report("Firefox Web eID could not reserve its output stream", source: .app)
+          DevErrorLog.report("Browser Web eID could not reserve its output stream", source: .app)
         #endif
         return
       }
@@ -72,35 +52,35 @@
     @MainActor
     private static func serveConnection(input: FileHandle, output: FileHandle) {
       do {
-        try FirefoxWebEidFrame.write(
+        try WebEidNativeFrame.write(
           WebEidResponsePayload.status(version: WebEidValues.compatibleProtocolVersion)
             .toDictionary(),
           to: output
         )
-        guard let body = try FirefoxWebEidFrame.read(from: input) else {
+        guard let body = try WebEidNativeFrame.read(from: input) else {
           #if DEBUG
-            DevErrorLog.report("Firefox Web eID connection closed before a command", source: .app)
+            DevErrorLog.report("Browser Web eID connection closed before a command", source: .app)
           #endif
           return
         }
         guard let message = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
         else { throw invalidFrame }
         let response = try respond(to: message, input: input)
-        try FirefoxWebEidFrame.write(response, to: output)
+        try WebEidNativeFrame.write(response, to: output)
       } catch let error as WebEidError {
         #if DEBUG
-          DevErrorLog.report("Firefox Web eID failed: \(error.code.rawValue)", source: .app)
+          DevErrorLog.report("Browser Web eID failed: \(error.code.rawValue)", source: .app)
         #endif
         do {
-          try FirefoxWebEidFrame.write(error.responseDictionary(), to: output)
+          try WebEidNativeFrame.write(error.responseDictionary(), to: output)
         } catch {
           #if DEBUG
-            DevErrorLog.report("Firefox Web eID could not write an error reply", source: .app)
+            DevErrorLog.report("Browser Web eID could not write an error reply", source: .app)
           #endif
         }
       } catch {
         #if DEBUG
-          DevErrorLog.report("Firefox Web eID stream I/O failed", source: .app)
+          DevErrorLog.report("Browser Web eID stream I/O failed", source: .app)
         #endif
       }
     }
@@ -115,7 +95,7 @@
       return FileHandle(fileDescriptor: protocolDescriptor, closeOnDealloc: true)
     }
 
-    private static func isFirefoxParent() -> Bool {
+    private static func parentMatches(_ requirementText: String) -> Bool {
       let parent = getppid()
       let attributes = [kSecGuestAttributePid as String: parent] as CFDictionary
       var process: SecCode?
@@ -123,7 +103,7 @@
       guard
         SecCodeCopyGuestWithAttributes(nil, attributes, [], &process) == errSecSuccess,
         let process,
-        SecRequirementCreateWithString(firefoxRequirement as CFString, [], &requirement)
+        SecRequirementCreateWithString(requirementText as CFString, [], &requirement)
           == errSecSuccess,
         let requirement
       else { return false }
@@ -140,7 +120,7 @@
       guard case .authenticate = command else {
         throw WebEidError(
           code: .nativeInvalidArgument,
-          message: "Firefox Web eID supports authentication"
+          message: "Browser Web eID supports authentication"
         )
       }
 
@@ -222,7 +202,7 @@
         if ready < 0, errno == EINTR { continue }
         guard ready == 0, !state.cancelled.withLock({ $0 }) else {
           cancel(request, store: store, state: state)
-          throw WebEidError(code: .userCancelled, message: "Firefox Web eID connection closed")
+          throw WebEidError(code: .userCancelled, message: "Browser Web eID connection closed")
         }
         if let response = store.takeResponse(nonce: request.nonce) {
           if let error = response.error { throw error }
@@ -234,7 +214,7 @@
         }
       }
       cancel(request, store: store, state: state)
-      throw WebEidError(code: .userTimeout, message: "Firefox Web eID request timed out")
+      throw WebEidError(code: .userTimeout, message: "Browser Web eID request timed out")
     }
 
     private static func cancel(
@@ -246,7 +226,7 @@
         guard !cancelled else { return }
         if !store.writeCancellation(nonce: request.nonce) {
           #if DEBUG
-            DevErrorLog.report("Firefox Web eID could not record cancellation", source: .app)
+            DevErrorLog.report("Browser Web eID could not record cancellation", source: .app)
           #endif
         }
         notify_post(WebEidValues.cancelNotification)
