@@ -335,6 +335,41 @@ private let lifecycleDriver = #"""
       FileHandle.standardOutput.write(Data("synthetic-signal-ready\n".utf8))
       DispatchSemaphore(value: lifecycleSemaphoreValue).wait()
     }
+  case "safari-configuration":
+    let pointKey = "NSExtensionPointIdentifier"
+    let handlerKey = "NSExtensionPrincipalClass"
+    let storyboardKey = "NSExtensionMainStoryboard"
+    let attributesKey = "NSExtensionAttributes"
+    let configuration: [String: Any] = [
+      pointKey: "com.apple.Safari.web-extension",
+      handlerKey: "RefineIDSafariExtension.SafariWebExtensionHandler",
+    ]
+    var incorrectPoint = configuration
+    incorrectPoint[pointKey] = "com.apple.ctk-tokens"
+    var missingPoint = configuration
+    missingPoint.removeValue(forKey: pointKey)
+    var missingHandler = configuration
+    missingHandler.removeValue(forKey: handlerKey)
+    var incorrectHandler = configuration
+    incorrectHandler[handlerKey] = "Unexpected.Handler"
+    var conflictingStoryboard = configuration
+    conflictingStoryboard[storyboardKey] = "Main"
+    var optionalAttributes = configuration
+    optionalAttributes[attributesKey] = [String: Any]()
+    var malformedAttributes = configuration
+    malformedAttributes[attributesKey] = "Unexpected"
+    guard releaseSafariExtensionConfigurationIsValid(in: ["NSExtension": configuration]),
+      releaseSafariExtensionConfigurationIsValid(in: ["NSExtension": optionalAttributes]),
+      !releaseSafariExtensionConfigurationIsValid(in: [:]),
+      !releaseSafariExtensionConfigurationIsValid(in: ["NSExtension": "Unexpected"]),
+      !releaseSafariExtensionConfigurationIsValid(in: ["NSExtension": incorrectPoint]),
+      !releaseSafariExtensionConfigurationIsValid(in: ["NSExtension": missingPoint]),
+      !releaseSafariExtensionConfigurationIsValid(in: ["NSExtension": missingHandler]),
+      !releaseSafariExtensionConfigurationIsValid(in: ["NSExtension": incorrectHandler]),
+      !releaseSafariExtensionConfigurationIsValid(in: ["NSExtension": conflictingStoryboard]),
+      !releaseSafariExtensionConfigurationIsValid(in: ["NSExtension": malformedAttributes])
+    else { releaseFail("Safari archive configuration did not match expectations") }
+    print("synthetic-safari-configuration-ok")
   default:
     releaseFail("unknown synthetic mode")
   }
@@ -369,6 +404,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     fail("could not compile lifecycle fixture:\n\(compiled.output)")
   }
   let cases: [(String, Int32, String, Int32?)] = [
+    ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),
     ("capture-failure", rejectedExitStatus, "FAIL: command failed:", nil),

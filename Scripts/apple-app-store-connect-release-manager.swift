@@ -437,7 +437,7 @@ private func releaseDiscoveryAIDs(_ plistURL: URL) -> [String]? {
   return nil
 }
 
-private func releaseExtensionConfiguration(
+private func releaseTokenExtensionConfiguration(
   at plistURL: URL
 ) -> (point: String, attributes: [String: Any]) {
   let plist = releasePlist(at: plistURL)
@@ -448,6 +448,21 @@ private func releaseExtensionConfiguration(
     releaseFail("\(plistURL.path): incomplete NSExtension configuration")
   }
   return (point, attributes)
+}
+
+private func releaseSafariExtensionConfigurationIsValid(in plist: [String: Any]) -> Bool {
+  guard let configuration = plist["NSExtension"] as? [String: Any],
+    configuration["NSExtensionPointIdentifier"] as? String == "com.apple.Safari.web-extension",
+    configuration["NSExtensionPrincipalClass"] as? String
+      == "RefineIDSafariExtension.SafariWebExtensionHandler",
+    configuration["NSExtensionMainStoryboard"] == nil
+  else {
+    return false
+  }
+  if let attributes = configuration["NSExtensionAttributes"] {
+    return attributes is [String: Any]
+  }
+  return true
 }
 
 private func inspectReleaseArchive(_ archive: URL) {
@@ -954,7 +969,7 @@ private func inspectReleaseArchive(_ archive: URL) {
     releaseNote("no document-viewer, BDOC or Settings.bundle artifacts on macOS")
   }
 
-  let readerConfiguration = releaseExtensionConfiguration(at: layout.tokenPlist)
+  let readerConfiguration = releaseTokenExtensionConfiguration(at: layout.tokenPlist)
   guard readerConfiguration.point == "com.apple.ctk-tokens",
     readerConfiguration.attributes["com.apple.ctk.class-id"] as? String
       == "fi.refineid.ReFineID.token",
@@ -966,7 +981,7 @@ private func inspectReleaseArchive(_ archive: URL) {
     releaseFail("direct-reader CryptoTokenKit extension configuration is incorrect")
   }
   if layout.hasRapp {
-    let rappConfiguration = releaseExtensionConfiguration(at: layout.rappPlist)
+    let rappConfiguration = releaseTokenExtensionConfiguration(at: layout.rappPlist)
     guard rappConfiguration.point == "com.apple.ctk-tokens",
       rappConfiguration.attributes["com.apple.ctk.class-id"] as? String
         == "fi.refineid.ReFineID.rapp-token",
@@ -979,9 +994,9 @@ private func inspectReleaseArchive(_ archive: URL) {
     releaseNote("reader and RAPP CryptoTokenKit drivers are distinct")
   }
   if layout.hasSafari {
-    let safariConfiguration = releaseExtensionConfiguration(at: layout.safariPlist)
-    guard safariConfiguration.point == "com.apple.Safari.web-extension" else {
-      releaseFail("Safari Web eID extension point configuration is incorrect")
+    let safariPlist = releasePlist(at: layout.safariPlist)
+    guard releaseSafariExtensionConfigurationIsValid(in: safariPlist) else {
+      releaseFail("Safari Web eID extension point or handler configuration is incorrect")
     }
     releaseNote("Safari Web eID extension configuration verified")
   }
