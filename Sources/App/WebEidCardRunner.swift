@@ -138,8 +138,9 @@ internal enum WebEidCardRunner {
         (try? operations.readCardPinLengths()) ?? CardPinLengths.notListed(numbering: numbering)
       let role = credentialRole(for: command)
       let probe = role.flatMap { try? operations.probeRetryCounter(role: $0) }
+      let limit = numbering.pristineRetryAllowance
       let verdict =
-        probe.map(RetryFloor.evaluate(probeOutcome:))
+        probe.map { RetryFloor.evaluate(probeOutcome: $0, maximumAttempts: limit) }
         ?? (role == nil ? .proceed : .refuseUnreadable)
       let requiresPin2Change: Bool
       if usesSigningCertificate {
