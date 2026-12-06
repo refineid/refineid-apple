@@ -23,16 +23,23 @@ public enum RetryFloor {
   /// (zero/blocked still proceeds so the card answers truthfully without spending a try).
   public static let minimumAttemptsToProceed: UInt8 = Constants.minimumAttemptsToProceed
 
-  /// Decides from one fresh reading.
+  /// Decides from one fresh reading against the card profile's `maximumAttempts`
+  /// (five on FINEID, three on Estonian eID).
   ///
   /// Pass nil when the state could not be read or did not parse - the
-  /// verdict then fails closed.
+  /// verdict then fails closed. Any reading above `maximumAttempts` is
+  /// impossible for the profile and also fails closed as `.refuseUnreadable`.
   ///
   /// Freshness is the caller's obligation: the reading must come from the
   /// same exclusive card transaction that will carry the PIN command,
   /// immediately before it.
-  public static func evaluate(freshReading: RetryCount?) -> RetryFloorVerdict {
-    guard let reading = freshReading else { return .refuseUnreadable }
+  public static func evaluate(
+    freshReading: RetryCount?,
+    maximumAttempts: UInt8 = RetryCount.pristineAllowance
+  ) -> RetryFloorVerdict {
+    guard let reading = freshReading, reading.attemptsRemaining <= maximumAttempts else {
+      return .refuseUnreadable
+    }
     if !reading.isBlocked, reading.attemptsRemaining < Constants.minimumAttemptsToProceed {
       return .refuseLowAttempts
     }
@@ -52,10 +59,13 @@ public enum RetryFloor {
   /// their verified flag survives re-selecting the application, so
   /// every signature after the first in one session probes as
   /// verified.
-  public static func evaluate(probeOutcome: RetryProbeOutcome) -> RetryFloorVerdict {
+  public static func evaluate(
+    probeOutcome: RetryProbeOutcome,
+    maximumAttempts: UInt8 = RetryCount.pristineAllowance
+  ) -> RetryFloorVerdict {
     switch probeOutcome {
     case .remaining(let reading):
-      return evaluate(freshReading: reading)
+      return evaluate(freshReading: reading, maximumAttempts: maximumAttempts)
 
     case .invalidated, .locked, .verified:
       return .proceed
@@ -72,11 +82,12 @@ public enum RetryFloor {
   /// verified carries no count, so it refuses as unreadable.
   public static func evaluate(
     probeOutcome: RetryProbeOutcome,
-    presenting role: CredentialRole
+    presenting role: CredentialRole,
+    maximumAttempts: UInt8 = RetryCount.pristineAllowance
   ) -> RetryFloorVerdict {
     if role == .puk, probeOutcome == .verified {
       return .refuseUnreadable
     }
-    return evaluate(probeOutcome: probeOutcome)
+    return evaluate(probeOutcome: probeOutcome, maximumAttempts: maximumAttempts)
   }
 }

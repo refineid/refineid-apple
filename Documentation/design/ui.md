@@ -133,20 +133,22 @@ The rules every RefineID screen follows, on the Mac, iPhone and iPad.
   the one where the letter's code is the PUK and the one where both
   PINs ship preset to it; "activation code" is not used.
 - **Both PINs blocked.** When PIN 1 and PIN 2 are both blocked and the
-  PUK is not at one or two tries, card management offers one form in place
+  PUK is not at one try left, card management offers one form in place
   of "Reset Basic PIN 1" and "Reset Signature PIN 2": groups headed
   "PUK", "Basic PIN 1" and "Signature PIN 2", laid out as the
   activation form, and a "Reset" button. It resets PIN 1, then PIN 2 only if PIN 1 was reset, with the
   one PUK entry, on any card that does not await activation.
 - **At no tries left the command goes to the card.** One rule holds for
   PIN 1, PIN 2, the PUK and the activation PIN: a command that could
-  spend a try is refused at two or one tries left and at an unreadable
-  counter, and a PUK reported verified reads as unreadable. A reading of
+  spend a try is refused at one try left (the last attempt) and at an
+  unreadable counter (including counts above the card profile's retry
+  limit), and a PUK reported verified reads as unreadable. A reading of
   none left or blocked goes through: the card answers for itself and
   spends nothing, and the software cannot know which code the holder has
   in hand, so it must not close a recovery the card would allow. The
   card's answer reaches the holder as blocked, with the PUK as the way
-  back. The counter row may read a credential as blocked before any
+  back (gated solely by the PUK's own counter, regardless of PIN1/PIN2
+  tries). The counter row may read a credential as blocked before any
   prompt, as information, since that reading sends no credential; no
   button is disabled by it. A button that is off while every entry is valid
   says why beside it, in the words the refusal itself uses.

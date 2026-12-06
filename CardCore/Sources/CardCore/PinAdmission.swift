@@ -65,7 +65,10 @@ public enum PinAdmission: Equatable, Sendable {
       self = spending == .entered ? .proceed : .credentialBlocked
 
     case .remaining, .verified:
-      let verdict = RetryFloor.evaluate(probeOutcome: probe)
+      let verdict = RetryFloor.evaluate(
+        probeOutcome: probe,
+        maximumAttempts: pristineAllowance
+      )
       if verdict != .proceed {
         self = .retryFloor(verdict)
       } else if spending == .heldPin1,
