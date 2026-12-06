@@ -177,17 +177,22 @@ not leave room for a diagnostic APDU before VERIFY and the signature, so it uses
 only the PIN1 the holder explicitly stored. A confirmed rejection immediately
 revokes that automatic identity. It still never probes PIN2 or PUK.
 
-- Three or more attempts remaining: the CTK operation may proceed.
-- One or two attempts remaining: refuse before prompting for or sending the PIN.
+- Two or more attempts remaining (within the card profile's retry limit):
+  the CTK operation may proceed.
+- One attempt remaining (the last try): refuse before prompting for or
+  sending the PIN.
 - Zero attempts remaining: report the credential as blocked and allow PUK
-  recovery. A blocked PIN cannot spend another PIN attempt; its blocked state
-  must not prevent an unblock operation using an eligible PUK.
-- Missing, malformed, stale, or unreadable retry state: reject attempt to talk to card.
+  recovery. A blocked PIN cannot spend another PIN attempt; its blocked
+  state (or any PIN1/PIN2 try count) must not prevent an unblock
+  operation using an eligible PUK.
+- Missing, malformed, stale, out-of-range, or unreadable retry state:
+  reject attempt to talk to card.
 - The PUK, before a reset or an activation that presents it, and a preset
-  activation PIN before the change that presents it: refuse at one or two
-  attempts remaining and at unreadable state; at zero or blocked, send the
-  command and let the card answer. It spends nothing, and the software cannot
-  tell a PUK from an activation PIN in the holder's hand.
+  activation PIN before the change that presents it: refuse at one
+  attempt remaining (the last try) and at unreadable state; at zero or
+  blocked, send the command and let the card answer. It spends nothing,
+  and the software cannot tell a PUK from an activation PIN in the
+  holder's hand.
 - CTK has no expert override.
 
 If a wrong PIN1 sent at three attempts leaves two attempts, clear positive PIN1
