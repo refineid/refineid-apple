@@ -5,11 +5,11 @@ retry counters, and credential storage across macOS and iOS.
 
 ## Core rules
 
-The rules below reflect the project rules in [AGENTS.md](../../AGENTS.md)
-(Rule #1, Rule #2, and Rule #4; Rule #3 governs commit comments rather
-than security, and Rule #5 governs error visibility in development builds).
+The rules below follow [AGENTS.md](../../AGENTS.md) and the shared custody
+contract in `refineid-core`
+([credential-custody.md](https://github.com/refineid/refineid-core/blob/main/doc/security/credential-custody.md)).
 
-1. **PIN codes never travel over any network (Rule #1).**
+1. **PIN codes never travel over any network.**
    - PIN 1 and PIN 2 never leave the device where the card or reader is
      physically connected.
    - When accessed via Remote Access (served over RAPP), the remote card
@@ -18,14 +18,14 @@ than security, and Rule #5 governs error visibility in development builds).
      is performed on-card. PIN 2 prompts for qualified document signatures
      appear strictly on the custodian device's physical screen (the phone
      display during RAPP).
-2. **Zero PIN and PIN-length logging across all environments (Rule #2).**
+2. **Zero PIN and PIN-length logging across all environments.**
    - Never log, trace, display, or format PIN bytes, candidate PIN lengths
      (e.g. `\(pin.count)`), or development PIN role identifiers in log sinks,
      audit records, test attachments, or error strings. Standard role names
      ("PIN 1", "PIN 2") may appear in UI copy and error events, but never values
      or lengths.
    - Never commit test PINs or card secrets.
-3. **Keychain storage namespace (Rule #4).**
+3. **Keychain storage namespace.**
    - Every keychain service created by the app or its extensions begins with
      `fi.refineid`.
    - Wiping `fi.refineid` cleanly forgets all software-generated state (pairings,
@@ -34,24 +34,22 @@ than security, and Rule #5 governs error visibility in development builds).
 
 ## PIN 1: Authentication and login
 
-PIN 1 authorizes client authentication (TLS client certificates in Safari
-and third-party apps via CryptoTokenKit).
+PIN 1 authorizes client authentication (TLS client certificates via
+CryptoTokenKit and Web eID authentication in supported browsers).
 
-- **Token custody.** PIN 1 is held in memory by the minting token extension
-  to allow seamless Safari authentication.
+- **Process memory only.** PIN 1 is held only in volatile process memory by the
+  handling app or token extension while the card stays present. It is never
+  written to Keychain, disk, user defaults, or shared extension storage, and
+  does not survive process exit, card removal, or device restart.
 - **Supplied to card.** PIN 1 is supplied locally to the card on the custodian
   device; verification is performed on-card.
-- **Five-try limit rule.** PIN 1 custody starts and continues *only* while
-  the card reports the maximum try limit (5 tries remaining). If the card
-  reports fewer than 5 tries remaining (indicating a prior failed verification
-  attempt or degraded retry counter), PIN 1 custody is immediately dropped.
+- **Full-retry-limit rule.** PIN 1 is held in memory *only* while the card
+  reports its profile's full retry limit (5 tries on FINEID, 3 tries on
+  Estonian eID) or verified in session. If the card reports fewer tries
+  remaining, held PIN 1 is dropped immediately.
 - **Recovery of custody.** A subsequent successful interactive PIN 1
   presentation against the card resets the card's native hardware counter back
-  to 5, at which point token extension custody can be re-established.
-- **Keychain protection.** Stored PIN 1 data is saved with
-  `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, non-synchronizable, never
-  displayed, and never in iCloud or backups. No biometric prompt gates storing
-  PIN 1 (possession of the unlocked device plus card authorizes authentication).
+  to its full limit, at which point memory caching can resume.
 
 ## PIN 2: Qualified electronic signatures
 
@@ -61,7 +59,7 @@ the card's non-repudiation key.
 - **On-device entry only.** A PIN 2 prompt is presented strictly on the
   physical screen of the card-holding custodian device (e.g. the phone's
   display when accessed via RAPP). PIN 2 is never entered on or transmitted
-  to a remote computer (Rule #1).
+  to a remote computer.
 - **Volatile memory caching for document piles.** When a cardholder drops a
   pile of documents to be signed together, PIN 2 is entered once and held
   in volatile memory only for the duration of that signing pile.
