@@ -243,14 +243,25 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
 
     var macInput = sendSequenceCounter
     macInput.append(Self.padded(parts.header))
-    macInput.append(cryptogramObject)
-    macInput.append(expectedLengthObject)
+    let macMessage: Data
+    if cryptogramObject.isEmpty, expectedLengthObject.isEmpty {
+      // BSI TR-03110-3 section F.3 / ISO/IEC 7816-4 section 10.2.3:
+      // pad the command header unconditionally, and pad the protected
+      // data objects (DO'87'/DO'85' and DO'97') only when at least one
+      // is present. A Case 1 command has neither object; appending an
+      // extra padding block makes strict cards (Idemia Cosmo X) answer 6988.
+      macMessage = macInput
+    } else {
+      macInput.append(cryptogramObject)
+      macInput.append(expectedLengthObject)
+      macMessage = Self.padded(macInput)
+    }
     guard
       let macObject = DerTlvRecord.encoded(
         tag: PaceValues.macTag,
         value: try AesCmac.secureMessagingTag(
           key: macKey,
-          message: Self.padded(macInput)
+          message: macMessage
         )
       )
     else {
