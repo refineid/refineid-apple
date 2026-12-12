@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from typing import NoReturn
 
 import RunAppleTests as apple_runner
 
@@ -30,12 +31,59 @@ def step(title: str) -> None:
     print(f"\n=== {title} ===")
 
 
-def fail(message: str) -> None:
+def fail(message: str) -> NoReturn:
     print(f"\nTEST GATE FAILED: {message}", file=sys.stderr)
     sys.exit(1)
 
 
-def find_first_iphone_simulator() -> str:
+def select_iphone_simulator_destination(data: dict[str, object]) -> str:
+    devices_by_runtime = data.get("devices")
+    if not isinstance(devices_by_runtime, dict):
+        fail("simctl returned unexpected device list format")
+
+    stale_records: list[str] = []
+    for runtime in devices_by_runtime.values():
+        if not isinstance(runtime, list):
+            continue
+        for device in runtime:
+            if not isinstance(device, dict):
+                continue
+            name = str(device.get("name", ""))
+            if "iPhone" not in name:
+                continue
+            if device.get("isAvailable") is False:
+                continue
+            udid = str(device.get("udid", "")).strip()
+            data_path_raw = device.get("dataPath")
+            data_path = (
+                Path(data_path_raw) if isinstance(data_path_raw, str) and data_path_raw else None
+            )
+            if data_path is None or not data_path.is_dir():
+                stale_records.append(
+                    f"{name} ({udid or 'no-udid'}): missing {data_path_raw or 'dataPath'}"
+                )
+                continue
+            if udid:
+                return f"platform=iOS Simulator,id={udid}"
+            return f"platform=iOS Simulator,name={name}"
+
+    if stale_records:
+        details = "; ".join(stale_records)
+        fail(
+            "All available iPhone simulator records have missing data directories: "
+            f"{details}. "
+            "Repair CoreSimulator by removing stale devices (`xcrun simctl delete unavailable` "
+            "or recreating broken simulators) and ensuring an iPhone simulator exists in "
+            "Xcode Settings > Platforms or via `xcrun simctl create`."
+        )
+
+    fail(
+        "No iPhone simulator is available to run RefineIDTests. "
+        "Install one in Xcode's Settings > Platforms, or run this tier on a Mac that has one."
+    )
+
+
+def find_iphone_simulator_destination() -> str:
     try:
         res = subprocess.run(
             ["xcrun", "simctl", "list", "devices", "available", "-j"],
@@ -46,19 +94,10 @@ def find_first_iphone_simulator() -> str:
         if res.returncode != 0:
             fail(f"simctl failed with exit code {res.returncode}")
         data = json.loads(res.stdout)
-        for runtime in data.get("devices", {}).values():
-            for device in runtime:
-                name = device.get("name", "")
-                if "iPhone" in name:
-                    return str(name)
     except Exception as e:
         fail(f"failed to query simulator devices: {e}")
 
-    fail(
-        "No iPhone simulator is available to run RefineIDTests. "
-        "Install one in Xcode's Settings > Platforms, or run this tier on a Mac that has one."
-    )
-    return ""
+    return select_iphone_simulator_destination(data)
 
 
 derived_data = Path("build/DerivedData")
@@ -145,7 +184,12 @@ def run_command(
 
 
 def check_testing_tools() -> None:
-    for script in ("TestRunAppleTests.py", "TestCheckTestFrameworks.py", "TestTartUITests.py"):
+    for script in (
+        "TestRunAppleTests.py",
+        "TestCheckTestFrameworks.py",
+        "TestTartUITests.py",
+        "TestTestGate.py",
+    ):
         run_command(
             [sys.executable, "-B", f"Scripts/{script}"], "Testing-tool regression checks failed."
         )
@@ -323,7 +367,7 @@ def main() -> None:
         )
 
         step("7. Running unit test suite (RefineIDTests on the iOS simulator)")
-        sim_name = find_first_iphone_simulator()
+        sim_destination = find_iphone_simulator_destination()
         run_command(
             [
                 sys.executable,
@@ -333,7 +377,7 @@ def main() -> None:
                 "-scheme",
                 "RefineID",
                 "-destination",
-                f"platform=iOS Simulator,name={sim_name}",
+                sim_destination,
                 "-only-testing:RefineIDTests",
                 "-quiet",
             ],
@@ -385,7 +429,7 @@ def main() -> None:
                 "-scheme",
                 "RefineID",
                 "-destination",
-                f"platform=iOS Simulator,name={sim_name}",
+                sim_destination,
                 "-only-testing:CardCoreTests/RappBleAppearanceWatcherTests",
                 "-only-testing:CardCoreTests/CardCanOfferTests",
                 "-quiet",
