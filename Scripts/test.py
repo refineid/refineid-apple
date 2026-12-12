@@ -6,7 +6,8 @@
 # Usage:
 #   Scripts/test.py           # default: runs PR tier
 #   Scripts/test.py commit    # fast pre-commit tier (whitespace check + lint)
-#   Scripts/test.py pr        # PR / pre-push tier (lint, package tests, iOS build, unit tests, DSS)
+#   Scripts/test.py pr        # fast per-push tier (lint, SPM, iOS build, macOS unit tests)
+#   Scripts/test.py release   # full release matrix (pr + iOS simulator, DSS, DMG/ASC CLI)
 #   Scripts/test.py nfc-signing # retained-field lifecycle and PACE regression tests
 #   Scripts/test.py macos-mvp # localized local-card UI checks
 #   Scripts/test.py repeat <suite> [filter] [max_repetitions] # RappEngine, PKCS11Bridge, or Xcode
@@ -14,6 +15,7 @@
 from __future__ import annotations
 
 import atexit
+from collections.abc import Callable
 from datetime import UTC, datetime
 import json
 import os
@@ -21,10 +23,51 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 from typing import NoReturn
 
 import RunAppleTests as apple_runner
+
+DEFAULT_CACHE_ROOT = Path(tempfile.gettempdir()) / f"refineid-apple-cache-{os.getuid()}"
+
+
+class GateStepError(RuntimeError):
+    """Raised when a single gate step fails under a StepCollector."""
+
+
+class StepCollector:
+    """Runs independent gate steps, collecting every failure for one summary."""
+
+    def __init__(self, tier_name: str) -> None:
+        self.tier_name = tier_name
+        self.passed: list[str] = []
+        self.failures: list[tuple[str, str]] = []
+
+    def run(self, title: str, action: Callable[[], None]) -> bool:
+        step(title)
+        try:
+            action()
+        except GateStepError as err:
+            self.failures.append((title, str(err)))
+            print(f"STEP FAILED: {title}: {err}", file=sys.stderr)
+            return False
+        except SystemExit as err:
+            detail = f"exited with status {err.code}"
+            self.failures.append((title, detail))
+            print(f"STEP FAILED: {title}: {detail}", file=sys.stderr)
+            return False
+        self.passed.append(title)
+        return True
+
+    def finish(self) -> None:
+        if not self.failures:
+            return
+        total = len(self.passed) + len(self.failures)
+        lines = [f"{self.tier_name} failed {len(self.failures)} of {total} steps:"]
+        for title, detail in self.failures:
+            lines.append(f"  - {title}: {detail}")
+        fail("\n".join(lines))
 
 
 def step(title: str) -> None:
@@ -100,7 +143,10 @@ def find_iphone_simulator_destination() -> str:
     return select_iphone_simulator_destination(data)
 
 
-derived_data = Path("build/DerivedData")
+derived_data = Path(
+    os.environ.get("REFINEID_APPLE_DERIVED_DATA", str(DEFAULT_CACHE_ROOT / "DerivedData"))
+)
+spm_cache_root = Path(os.environ.get("REFINEID_APPLE_SPM_CACHE", str(DEFAULT_CACHE_ROOT / "spm")))
 lsregister = Path(
     "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 )
@@ -143,11 +189,17 @@ def run_command(
     env: dict[str, str] | None = None,
     *,
     deny_warnings: bool = False,
+    raise_on_error: bool = False,
 ) -> None:
+    def report_failure(message: str) -> NoReturn:
+        if raise_on_error:
+            raise GateStepError(message)
+        fail(message)
+
     if not deny_warnings:
         res = subprocess.run(cmd, env=env, check=False)
         if res.returncode != 0:
-            fail(err_msg)
+            report_failure(err_msg)
         return
 
     warning_detected = threading.Event()
@@ -178,9 +230,9 @@ def run_command(
     for thread in threads:
         thread.join(timeout=apple_runner.TERMINATION_GRACE_SECONDS)
     if returncode != 0:
-        fail(err_msg)
+        report_failure(err_msg)
     if warning_detected.is_set():
-        fail(f"{err_msg} (compiler warning detected)")
+        report_failure(f"{err_msg} (compiler warning detected)")
 
 
 def check_testing_tools() -> None:
@@ -204,7 +256,7 @@ def main() -> None:
 
     mode = sys.argv[1] if len(sys.argv) > 1 else "pr"
 
-    if mode in {"commit", "pr"}:
+    if mode in {"commit", "pr", "release"}:
         check_testing_tools()
 
     if mode == "commit":
@@ -245,7 +297,10 @@ def main() -> None:
         )
         print("Commit gate passed.")
 
-    elif mode == "pr":
+    elif mode in {"pr", "release"}:
+        is_release = mode == "release"
+        tier_label = "Release gate" if is_release else "PR gate"
+
         run_command(
             [sys.executable, "-B", "Scripts/TestDocumentationGate.py"],
             "Documentation gate tests failed.",
@@ -276,182 +331,245 @@ def main() -> None:
             fail("failed to resolve HEAD tree")
         checked_tree = tree_res.stdout.strip()
 
-        step("1. Testing exact-tree lint receipts")
-        run_command(
-            [sys.executable, "-B", "Scripts/TestQualityReceipt.py"],
-            "Quality receipt gate tests failed.",
-        )
-
-        step("2. Running lint and layout gate for HEAD")
-        run_command(
-            [sys.executable, "Scripts/QualityReceipt.py", "lint-head"],
-            "Lint gate failed.",
-        )
-
         hide_build_from_spotlight()
+        spm_cache_root.mkdir(parents=True, exist_ok=True)
+        cardcore_scratch = str(spm_cache_root / "CardCore")
+        pkcs11_scratch = str(spm_cache_root / "PKCS11Bridge")
 
-        step("3. Running CardCore package tests")
-        run_command(
-            [
-                "swift",
-                "build",
-                "--package-path",
-                "CardCore",
-                "--scratch-path",
-                "build/spm/CardCore",
-                "--build-tests",
-            ],
-            "CardCore package build failed.",
-            deny_warnings=True,
-        )
-        run_command(
-            [
-                "swift",
-                "test",
-                "--package-path",
-                "CardCore",
-                "--scratch-path",
-                "build/spm/CardCore",
-            ],
-            "CardCore package tests failed.",
-            deny_warnings=True,
+        collector = StepCollector(tier_label)
+
+        collector.run(
+            "1. Testing exact-tree lint receipts",
+            lambda: run_command(
+                [sys.executable, "-B", "Scripts/TestQualityReceipt.py"],
+                "Quality receipt gate tests failed.",
+                raise_on_error=True,
+            ),
         )
 
-        step("4. Running PKCS11Bridge package tests")
-        run_command(
-            [
-                "swift",
-                "test",
-                "--package-path",
-                "PKCS11Bridge",
-                "--scratch-path",
-                "build/spm/PKCS11Bridge",
-            ],
-            "PKCS11Bridge package tests failed.",
-            deny_warnings=True,
+        collector.run(
+            "2. Running lint and layout gate for HEAD",
+            lambda: run_command(
+                [sys.executable, "Scripts/QualityReceipt.py", "lint-head"],
+                "Lint gate failed.",
+                raise_on_error=True,
+            ),
         )
 
-        step("5. Verifying iOS compilation")
-        run_command(
-            [
-                "xcodebuild",
-                "-derivedDataPath",
-                str(derived_data),
-                "-scheme",
-                "RefineID",
-                "-destination",
-                "generic/platform=iOS",
-                "-quiet",
-                "build",
-                "CODE_SIGNING_ALLOWED=NO",
-            ],
-            "iOS build failed. Check for platform-conditional compilation issues.",
-            deny_warnings=True,
+        def run_cardcore_spm() -> None:
+            run_command(
+                [
+                    "swift",
+                    "build",
+                    "--package-path",
+                    "CardCore",
+                    "--scratch-path",
+                    cardcore_scratch,
+                    "--build-tests",
+                ],
+                "CardCore package build failed.",
+                deny_warnings=True,
+                raise_on_error=True,
+            )
+            run_command(
+                [
+                    "swift",
+                    "test",
+                    "--package-path",
+                    "CardCore",
+                    "--scratch-path",
+                    cardcore_scratch,
+                ],
+                "CardCore package tests failed.",
+                deny_warnings=True,
+                raise_on_error=True,
+            )
+
+        collector.run("3. Running CardCore package tests", run_cardcore_spm)
+
+        collector.run(
+            "4. Running PKCS11Bridge package tests",
+            lambda: run_command(
+                [
+                    "swift",
+                    "test",
+                    "--package-path",
+                    "PKCS11Bridge",
+                    "--scratch-path",
+                    pkcs11_scratch,
+                ],
+                "PKCS11Bridge package tests failed.",
+                deny_warnings=True,
+                raise_on_error=True,
+            ),
         )
 
-        step("6. Running unit test suite (RefineIDTests on macOS)")
-        run_command(
-            [
-                sys.executable,
-                "Scripts/RunAppleTests.py",
-                "-derivedDataPath",
-                str(derived_data),
-                "-scheme",
-                "RefineID",
-                "-destination",
-                "platform=macOS",
-                "-only-testing:RefineIDTests",
-                "-quiet",
-            ],
-            "Unit tests failed.",
+        collector.run(
+            "5. Verifying iOS compilation",
+            lambda: run_command(
+                [
+                    "xcodebuild",
+                    "-derivedDataPath",
+                    str(derived_data),
+                    "-scheme",
+                    "RefineID",
+                    "-destination",
+                    "generic/platform=iOS",
+                    "-quiet",
+                    "build",
+                    "CODE_SIGNING_ALLOWED=NO",
+                ],
+                "iOS build failed. Check for platform-conditional compilation issues.",
+                deny_warnings=True,
+                raise_on_error=True,
+            ),
         )
 
-        step("7. Running unit test suite (RefineIDTests on the iOS simulator)")
-        sim_destination = find_iphone_simulator_destination()
-        run_command(
-            [
-                sys.executable,
-                "Scripts/RunAppleTests.py",
-                "-derivedDataPath",
-                str(derived_data),
-                "-scheme",
-                "RefineID",
-                "-destination",
-                sim_destination,
-                "-only-testing:RefineIDTests",
-                "-quiet",
-            ],
-            "Unit tests failed on the iOS simulator.",
+        collector.run(
+            "6. Running unit test suite (RefineIDTests on macOS)",
+            lambda: run_command(
+                [
+                    sys.executable,
+                    "Scripts/RunAppleTests.py",
+                    "-derivedDataPath",
+                    str(derived_data),
+                    "-scheme",
+                    "RefineID",
+                    "-destination",
+                    "platform=macOS",
+                    "-only-testing:RefineIDTests",
+                    "-quiet",
+                ],
+                "Unit tests failed.",
+                raise_on_error=True,
+            ),
         )
 
-        step("8. Running core test suite (CardCoreTests on macOS, without RAPP integration)")
-        run_command(
-            [
-                sys.executable,
-                "Scripts/RunAppleTests.py",
-                "-derivedDataPath",
-                str(derived_data),
-                "-scheme",
-                "RefineID",
-                "-destination",
-                "platform=macOS",
-                "-only-testing:CardCoreTests",
-                "-skip-testing:CardCoreTests/RappIntegrationTests",
-                "-quiet",
-            ],
-            "CardCore tests failed.",
-        )
+        if is_release:
+            sim_destination_box: list[str] = []
 
-        step("9. Running RAPP integration tests (CardCoreTests/RappIntegrationTests on macOS)")
-        run_command(
-            [
-                sys.executable,
-                "Scripts/RunAppleTests.py",
-                "-derivedDataPath",
-                str(derived_data),
-                "-scheme",
-                "RefineID",
-                "-destination",
-                "platform=macOS",
-                "-only-testing:CardCoreTests/RappIntegrationTests",
-                "-quiet",
-            ],
-            "RAPP integration tests failed.",
-        )
+            def resolve_and_run_ios_unit_tests() -> None:
+                sim_dest = find_iphone_simulator_destination()
+                sim_destination_box.append(sim_dest)
+                run_command(
+                    [
+                        sys.executable,
+                        "Scripts/RunAppleTests.py",
+                        "-derivedDataPath",
+                        str(derived_data),
+                        "-scheme",
+                        "RefineID",
+                        "-destination",
+                        sim_dest,
+                        "-only-testing:RefineIDTests",
+                        "-quiet",
+                    ],
+                    "Unit tests failed on the iOS simulator.",
+                    raise_on_error=True,
+                )
 
-        step("10. Running simulator-only engine tests on iOS (Bluetooth-gated, offer handoff)")
-        run_command(
-            [
-                sys.executable,
-                "Scripts/RunAppleTests.py",
-                "-derivedDataPath",
-                str(derived_data),
-                "-scheme",
-                "RefineID",
-                "-destination",
-                sim_destination,
-                "-only-testing:CardCoreTests/RappBleAppearanceWatcherTests",
-                "-only-testing:CardCoreTests/CardCanOfferTests",
-                "-quiet",
-            ],
-            "Simulator-only engine tests failed.",
-        )
+            collector.run(
+                "7. Running unit test suite (RefineIDTests on the iOS simulator)",
+                resolve_and_run_ios_unit_tests,
+            )
 
-        step("11. Judging the Swift signers' documents with EU DSS (Scripts/dss-gate.py)")
-        run_command(
-            [sys.executable, "Scripts/dss-gate.py"],
-            "A Swift signer's document is below the release level in DSS.",
-        )
+            collector.run(
+                "8. Running core test suite (CardCoreTests on macOS, without RAPP integration)",
+                lambda: run_command(
+                    [
+                        sys.executable,
+                        "Scripts/RunAppleTests.py",
+                        "-derivedDataPath",
+                        str(derived_data),
+                        "-scheme",
+                        "RefineID",
+                        "-destination",
+                        "platform=macOS",
+                        "-only-testing:CardCoreTests",
+                        "-skip-testing:CardCoreTests/RappIntegrationTests",
+                        "-quiet",
+                    ],
+                    "CardCore tests failed.",
+                    raise_on_error=True,
+                ),
+            )
 
-        step("12. Running the direct-download DMG builder and release manager command-line tests")
-        run_command(
-            ["swift", "Scripts/TestMacosNotarizedDmgBuilder.swift"],
-            "The direct-download DMG builder command-line tests failed.",
-        )
-        run_command(
-            ["swift", "Scripts/TestAppleAppStoreConnectReleaseManager.swift"],
-            "The App Store Connect release manager command-line tests failed.",
-        )
+            collector.run(
+                "9. Running RAPP integration tests (CardCoreTests/RappIntegrationTests on macOS)",
+                lambda: run_command(
+                    [
+                        sys.executable,
+                        "Scripts/RunAppleTests.py",
+                        "-derivedDataPath",
+                        str(derived_data),
+                        "-scheme",
+                        "RefineID",
+                        "-destination",
+                        "platform=macOS",
+                        "-only-testing:CardCoreTests/RappIntegrationTests",
+                        "-quiet",
+                    ],
+                    "RAPP integration tests failed.",
+                    raise_on_error=True,
+                ),
+            )
+
+            def run_ios_engine_tests() -> None:
+                sim_dest = (
+                    sim_destination_box[0]
+                    if sim_destination_box
+                    else find_iphone_simulator_destination()
+                )
+                run_command(
+                    [
+                        sys.executable,
+                        "Scripts/RunAppleTests.py",
+                        "-derivedDataPath",
+                        str(derived_data),
+                        "-scheme",
+                        "RefineID",
+                        "-destination",
+                        sim_dest,
+                        "-only-testing:CardCoreTests/RappBleAppearanceWatcherTests",
+                        "-only-testing:CardCoreTests/CardCanOfferTests",
+                        "-quiet",
+                    ],
+                    "Simulator-only engine tests failed.",
+                    raise_on_error=True,
+                )
+
+            collector.run(
+                "10. Running simulator-only engine tests on iOS (Bluetooth-gated, offer handoff)",
+                run_ios_engine_tests,
+            )
+
+            collector.run(
+                "11. Judging the Swift signers' documents with EU DSS (Scripts/dss-gate.py)",
+                lambda: run_command(
+                    [sys.executable, "Scripts/dss-gate.py"],
+                    "A Swift signer's document is below the release level in DSS.",
+                    raise_on_error=True,
+                ),
+            )
+
+            def run_release_cli_tests() -> None:
+                run_command(
+                    ["swift", "Scripts/TestMacosNotarizedDmgBuilder.swift"],
+                    "The direct-download DMG builder command-line tests failed.",
+                    raise_on_error=True,
+                )
+                run_command(
+                    ["swift", "Scripts/TestAppleAppStoreConnectReleaseManager.swift"],
+                    "The App Store Connect release manager command-line tests failed.",
+                    raise_on_error=True,
+                )
+
+            collector.run(
+                "12. Running the direct-download DMG builder and release manager CLI tests",
+                run_release_cli_tests,
+            )
+
+        collector.finish()
 
         run_command(
             [
@@ -464,11 +582,19 @@ def main() -> None:
             "The checked-out commit changed during push checks.",
         )
 
-        print(
-            "\nPR gate passed: gate tests, lint, DMG builder tests, CardCore and PKCS11Bridge "
-            "package tests, iOS build, RefineIDTests on macOS and iOS, CardCoreTests, "
-            "RappIntegrationTests, simulator Bluetooth and offer-handoff tests, and the DSS gate."
-        )
+        if is_release:
+            print(
+                "\nRelease gate passed: gate tests, lint, CardCore and PKCS11Bridge "
+                "package tests, iOS build, RefineIDTests on macOS and iOS, CardCoreTests, "
+                "RappIntegrationTests, simulator Bluetooth and offer-handoff tests, "
+                "the DSS gate, and DMG/ASC CLI tests."
+            )
+        else:
+            print(
+                "\nPR gate passed: gate tests, lint, CardCore and PKCS11Bridge package tests, "
+                "iOS build, and macOS RefineIDTests "
+                "(run `Scripts/test.py release` before App Store / DMG release cuts)."
+            )
 
     elif mode == "nfc-signing":
         hide_build_from_spotlight()
@@ -598,7 +724,7 @@ def main() -> None:
 
     else:
         print(
-            f"Usage: {sys.argv[0]} [commit|pr|nfc-signing|macos-mvp|repeat]",
+            f"Usage: {sys.argv[0]} [commit|pr|release|nfc-signing|macos-mvp|repeat]",
             file=sys.stderr,
         )
         sys.exit(2)
