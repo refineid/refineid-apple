@@ -29,6 +29,27 @@ internal struct SecureMessagingChannelTests {
   /// SELECT EF 5031, a plain command with a data field and no Le.
   private static let selectObjectDirectoryHex = "00A4020C025031"
 
+  /// Case 1 empty VERIFY for PIN 1 status: no data field and no Le.
+  private static let emptyVerifyPin1Hex = "00200001"
+
+  /// The same empty VERIFY with the secure-messaging class bits set.
+  private static let protectedEmptyVerifyHeaderHex = "0C200001"
+
+  /// Five retries remaining (`63C5`), answered for an empty VERIFY probe.
+  private static let fiveRetriesRemainingHex = "63C5"
+
+  /// ISO 7816-4 APDU header byte length.
+  private static let apduHeaderLength: Int = 4
+
+  /// Offset of the first body byte in a short-form command APDU.
+  private static let apduBodyOffset: Int = 5
+
+  /// Secure-messaging DO'8E' MAC tag.
+  private static let macTag: UInt8 = 0x8E
+
+  /// ISO 7816-4 padding method 2 marker octet (`0x80`).
+  private static let isoPaddingMarker: UInt8 = 0x80
+
   /// READ BINARY at offset zero with Le, a plain command with no data.
   private static let readBinaryHex = "00B0000010"
 
@@ -83,6 +104,17 @@ internal struct SecureMessagingChannelTests {
       )
     )
     return SecureMessagingChannel(wrapping: card, sessionKeys: keys)
+  }
+
+  /// ISO 7816-4 padding method 2 helper for independent MAC checks.
+  private static func isoPadded(_ data: Data) -> Data {
+    var buffer = data
+    buffer.append(Self.isoPaddingMarker)
+    let remainder = buffer.count % AesCbc.blockSize
+    if remainder != 0 {
+      buffer.append(contentsOf: repeatElement(0, count: AesCbc.blockSize - remainder))
+    }
+    return buffer
   }
 
   @Test
@@ -231,5 +263,39 @@ internal struct SecureMessagingChannelTests {
         WireHex.data(Self.secondCommandCounterHex),
       ]
     )
+  }
+
+  /// BSI TR-03110-3 section F.3 / ISO/IEC 7816-4 section 10.2.3:
+  /// a Case 1 command carries neither DO'87' nor DO'97', so DO'8E' is
+  /// computed over `SSC || pad(header)` with no trailing padding block.
+  @Test
+  internal func case1CommandMacOmitsSpuriousTrailingPaddingBlock() throws {
+    let card = Self.card(responses: [
+      (Data(), WireHex.data(Self.fiveRetriesRemainingHex))
+    ])
+    let channel = try Self.channel(over: card)
+
+    let response = try channel.transmit(WireHex.data(Self.emptyVerifyPin1Hex))
+
+    #expect(response == WireHex.data(Self.fiveRetriesRemainingHex))
+    let protected = try #require(card.receivedCommands.first)
+    let bodyLength = Int(protected[Self.apduHeaderLength])
+    let body = protected.subdata(in: Self.apduBodyOffset..<(Self.apduBodyOffset + bodyLength))
+
+    let macKey = WireHex.data(Self.macKeyHex)
+    let strictInput =
+      WireHex.data(Self.firstCommandCounterHex)
+      + Self.isoPadded(WireHex.data(Self.protectedEmptyVerifyHeaderHex))
+    let expectedMac = try AesCmac.secureMessagingTag(key: macKey, message: strictInput)
+    let expectedBody = try #require(
+      DerTlvRecord.encoded(tag: Self.macTag, value: expectedMac)
+    )
+    #expect(body == expectedBody)
+
+    let doublePaddedMac = try AesCmac.secureMessagingTag(
+      key: macKey,
+      message: Self.isoPadded(strictInput)
+    )
+    #expect(expectedMac != doublePaddedMac)
   }
 }

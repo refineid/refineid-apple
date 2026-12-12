@@ -130,9 +130,8 @@ no slot prompt.
   AT answers the PIN's state, and the retry floor decides on it before
   the first GENERAL AUTHENTICATE, because the card takes a try there and
   returns it only when the handshake completes. A completed PACE counts
-  as the PIN verified: the key signs with no VERIFY, and no VERIFY
-  status probe is sent in the channel, which the card refuses there
-  (`6988`). PIN 1 signs with the authentication key after the chip
+  as the PIN verified: the key signs with no extra VERIFY on the
+  channel. PIN 1 signs with the authentication key after the chip
   serial matches the prime's; PIN 2 signs in DF.ESIGN under the
   organization qualified key reference, the digest inline in one
   PSO:CDS, and the signature is verified against the prime's

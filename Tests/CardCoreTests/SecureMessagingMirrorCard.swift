@@ -229,7 +229,9 @@ internal final class SecureMessagingMirrorCard: CardChannel {
       }
     }
     receivedExpectedLengths.append(enclosedExpectedLength)
-    let computed = try AesCmac.secureMessagingTag(key: macKey, message: Self.padded(macInput))
+    let hasDataObjects = cryptogram != nil || enclosedExpectedLength != nil
+    let macMessage = hasDataObjects ? Self.padded(macInput) : macInput
+    let computed = try AesCmac.secureMessagingTag(key: macKey, message: macMessage)
     guard computed == received else { throw Rejected() }
     guard let cryptogram else { return Data() }
     guard cryptogram.first == Self.paddingContentIndicator else { throw Rejected() }

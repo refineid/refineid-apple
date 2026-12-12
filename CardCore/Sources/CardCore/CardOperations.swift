@@ -29,9 +29,8 @@ public struct CardOperations {
   ///
   /// An organization card counts a completed PACE with a PIN as that PIN
   /// verified (FINEID S1 v4.0, organizational cards, section 2.1): the key
-  /// it gates signs with no VERIFY, and the empty VERIFY status probe is
-  /// refused inside such a channel (`6988`, observed on hardware), so
-  /// nothing on it probes or verifies the PIN again.
+  /// it gates signs with no extra VERIFY, so this path skips re-verifying
+  /// the opening PIN inside the channel.
   public let channelPin: CredentialRole?
 
   /// The plain transport under a channel a credential opened, the one the
