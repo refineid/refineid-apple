@@ -104,5 +104,42 @@ class SimulatorSelectionTests(unittest.TestCase):
         self.assertIn("No iPhone simulator is available", stderr_buf.getvalue())
 
 
+class StepCollectorTests(unittest.TestCase):
+    def test_collects_all_failures_without_stopping_early(self) -> None:
+        collector = test_gate.StepCollector("Release gate")
+        executed: list[str] = []
+
+        def fail_first() -> None:
+            executed.append("first")
+            raise test_gate.GateStepError("first failure")
+
+        def pass_second() -> None:
+            executed.append("second")
+
+        def fail_third() -> None:
+            executed.append("third")
+            raise SystemExit(EXPECTED_FAILURE_CODE)
+
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            self.assertFalse(collector.run("Step 1", fail_first))
+            self.assertTrue(collector.run("Step 2", pass_second))
+            self.assertFalse(collector.run("Step 3", fail_third))
+            with self.assertRaises(SystemExit) as ctx:
+                collector.finish()
+
+        self.assertEqual(executed, ["first", "second", "third"])
+        self.assertEqual(ctx.exception.code, EXPECTED_FAILURE_CODE)
+        err = stderr_buf.getvalue()
+        self.assertIn("Release gate failed 2 of 3 steps:", err)
+        self.assertIn("Step 1: first failure", err)
+        self.assertIn("Step 3: exited with status 1", err)
+
+    def test_finish_succeeds_when_all_steps_pass(self) -> None:
+        collector = test_gate.StepCollector("PR gate")
+        self.assertTrue(collector.run("Only step", lambda: None))
+        collector.finish()
+
+
 if __name__ == "__main__":
     unittest.main()
